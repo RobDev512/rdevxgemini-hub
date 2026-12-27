@@ -702,23 +702,23 @@ window.GRAVITY_PHYSICS = (function () {
         return [];
       case 'solar_full': {
         const mSun = 8000;
-        const rEarth = 168;
-        const mEarth = 28;
+        const rEarth = 235;
+        const mEarth = 62;
         const vEarth = orbitalSpeed(mSun + mEarth, rEarth);
-        const dMoon = 12.2;
-        const vMoonRel = orbitalSpeed(mEarth + 0.08, dMoon);
+        const dMoon = 13.5; // ~42% of Earth's Hill radius (~32.2)
+        const vMoonRel = Math.sqrt((GRAVITY_SCALE * (mEarth + 0.08) * dMoon * dMoon) / Math.pow(dMoon * dMoon + SOFTENING_SQ, 1.5));
         return zeroNetMomentum([
           makeBody({ id: 'sf_sun', name: 'Sol', type: 'star', mass: mSun, radius: 22, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }),
-          makeBody({ id: 'sf_mer', name: 'Mercurio', type: 'asteroid', mass: 0.4, radius: 3.6, x: 72, y: 0, z: 3, vx: 0, vy: orbitalSpeed(mSun + 0.4, 72), vz: -4, color: '#cbd5e1' }),
-          makeBody({ id: 'sf_ven', name: 'Venus', type: 'rocky', mass: 1.5, radius: 5.8, x: -112, y: 0, z: -4, vx: 0, vy: -orbitalSpeed(mSun + 1.5, 112), vz: 4, color: '#fde047' }),
-          makeBody({ id: 'sf_ear', name: 'Tierra', type: 'habitable', mass: mEarth, radius: 7.2, x: 0, y: -rEarth, z: 0, vx: vEarth, vy: 0, vz: 0, color: '#38bdf8' }),
-          makeBody({ id: 'sf_mon', name: 'Luna', type: 'moon', mass: 0.08, radius: 2.1, x: 0, y: -(rEarth + dMoon), z: 0, vx: vEarth + vMoonRel, vy: 0, vz: 0, color: '#e2e8f0' }),
-          makeBody({ id: 'sf_mar', name: 'Marte', type: 'rocky', mass: 1.0, radius: 5.2, x: 228, y: 0, z: 6, vx: 0, vy: orbitalSpeed(mSun + 1.0, 228), vz: -5, color: '#f87171' }),
-          makeBody({ id: 'sf_jup', name: 'Júpiter', type: 'gas', mass: 24, radius: 13.5, x: -315, y: 0, z: -10, vx: 0, vy: -orbitalSpeed(mSun + 24, 315), vz: 5, color: '#fb923c' }),
-          makeBody({ id: 'sf_sat', name: 'Saturno', type: 'gas', mass: 18, radius: 11.8, x: 0, y: 415, z: 12, vx: -orbitalSpeed(mSun + 18, 415), vy: 0, vz: -4, color: '#fbbf24' }),
-          makeBody({ id: 'sf_ura', name: 'Urano', type: 'rocky', mass: 6, radius: 8.8, x: 510, y: 0, z: -14, vx: 0, vy: orbitalSpeed(mSun + 6, 510), vz: 4, color: '#67e8f9' }),
-          makeBody({ id: 'sf_nep', name: 'Neptuno', type: 'rocky', mass: 7, radius: 8.8, x: -600, y: 0, z: 16, vx: 0, vy: -orbitalSpeed(mSun + 7, 600), vz: -4, color: '#3b82f6' }),
-          makeBody({ id: 'sf_plu', name: 'Plutón', type: 'moon', mass: 0.2, radius: 3.2, x: 0, y: -690, z: 65, vx: orbitalSpeed(mSun + 0.2, 690), vy: 0, vz: -12, color: '#cbd5e1' }),
+          makeBody({ id: 'sf_mer', name: 'Mercurio', type: 'asteroid', mass: 0.4, radius: 3.6, x: 85, y: 0, z: 3, vx: 0, vy: orbitalSpeed(mSun + 0.4, 85), vz: -4, color: '#cbd5e1' }),
+          makeBody({ id: 'sf_ven', name: 'Venus', type: 'rocky', mass: 1.5, radius: 5.8, x: -145, y: 0, z: -4, vx: 0, vy: -orbitalSpeed(mSun + 1.5, 145), vz: 4, color: '#fde047' }),
+          makeBody({ id: 'sf_ear', name: 'Tierra', type: 'habitable', mass: mEarth, radius: 6.8, x: 0, y: -rEarth, z: 0, vx: vEarth, vy: 0, vz: 0, color: '#38bdf8' }),
+          makeBody({ id: 'sf_mon', name: 'Luna', type: 'moon', mass: 0.08, radius: 2.0, x: 0, y: -(rEarth + dMoon), z: 0, vx: vEarth + vMoonRel, vy: 0, vz: 0, color: '#e2e8f0' }),
+          makeBody({ id: 'sf_mar', name: 'Marte', type: 'rocky', mass: 1.0, radius: 5.2, x: 305, y: 0, z: 6, vx: 0, vy: orbitalSpeed(mSun + 1.0, 305), vz: -5, color: '#f87171' }),
+          makeBody({ id: 'sf_jup', name: 'Júpiter', type: 'gas', mass: 24, radius: 13.5, x: -395, y: 0, z: -10, vx: 0, vy: -orbitalSpeed(mSun + 24, 395), vz: 5, color: '#fb923c' }),
+          makeBody({ id: 'sf_sat', name: 'Saturno', type: 'gas', mass: 18, radius: 11.8, x: 0, y: 495, z: 12, vx: -orbitalSpeed(mSun + 18, 495), vy: 0, vz: -4, color: '#fbbf24' }),
+          makeBody({ id: 'sf_ura', name: 'Urano', type: 'rocky', mass: 6, radius: 8.8, x: 590, y: 0, z: -14, vx: 0, vy: orbitalSpeed(mSun + 6, 590), vz: 4, color: '#67e8f9' }),
+          makeBody({ id: 'sf_nep', name: 'Neptuno', type: 'rocky', mass: 7, radius: 8.8, x: -685, y: 0, z: 16, vx: 0, vy: -orbitalSpeed(mSun + 7, 685), vz: -4, color: '#3b82f6' }),
+          makeBody({ id: 'sf_plu', name: 'Plutón', type: 'moon', mass: 0.2, radius: 3.2, x: 0, y: -775, z: 65, vx: orbitalSpeed(mSun + 0.2, 775), vy: 0, vz: -12, color: '#cbd5e1' }),
         ]);
       }
       case 'solar_mini':
