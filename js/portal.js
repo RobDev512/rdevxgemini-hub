@@ -148,6 +148,17 @@
       if (cosmosDef) mapped.push(cosmosDef);
     }
 
+    const cosmosIdx = mapped.findIndex(isCosmosMatch);
+    if (cosmosIdx !== -1) {
+      const [cosmosItem] = mapped.splice(cosmosIdx, 1);
+      const gravityIdx = mapped.findIndex((p) => p && p.id === 'proj_gravity');
+      if (gravityIdx !== -1) {
+        mapped.splice(gravityIdx + 1, 0, cosmosItem);
+      } else {
+        mapped.push(cosmosItem);
+      }
+    }
+
     return mapped;
   }
 
