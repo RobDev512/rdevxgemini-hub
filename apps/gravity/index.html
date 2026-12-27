@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sandbox de Gravedad v1.0 · RDev × Gemini • Hub</title>
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white">
+
+  <div id="toast-container" class="fixed bottom-16 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <!-- =========================================================================
+       BARRA SUPERIOR UNIFICADA
+       ========================================================================= -->
+  <header class="w-full border-b border-slate-800/80 bg-[#060a14]/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center">
+          <img src="./favicon.svg" alt="Sandbox de Gravedad" class="w-full h-full drop-shadow-[0_0_10px_rgba(251,146,60,0.35)]" />
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Sandbox de Gravedad</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0">
+              <span>v1.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· N-Cuerpos</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">
+            Lanza planetas por arrastre, ajusta masas, estelas luminosas y fusiones gravitacionales
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="btn-play-pause"
+          type="button"
+          class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 shrink-0"
+          title="Pausar o reanudar la simulación (Espacio)"
+        >
+          <svg id="icon-pause" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          <svg id="icon-play" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="play-pause-label" class="hidden sm:inline">Pausar</span>
+        </button>
+
+        <button
+          id="btn-undo"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition active:scale-95 shrink-0 disabled:opacity-35"
+          title="Deshacer (Ctrl + Z)"
+          aria-label="Deshacer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+
+        <button
+          id="btn-redo"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition active:scale-95 shrink-0 disabled:opacity-35"
+          title="Rehacer (Ctrl + Shift + Z)"
+          aria-label="Rehacer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+
+        <button
+          id="btn-reset"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-amber-200 transition active:scale-95 shrink-0"
+          title="Reiniciar sistema actual (R)"
+          aria-label="Reiniciar sistema"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+
+        <button
+          id="btn-fit"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0"
+          title="Centrar vista en el sistema (F)"
+          aria-label="Centrar vista"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/></svg>
+        </button>
+
+        <button
+          id="btn-export-png"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0"
+          title="Descargar captura PNG HD"
+          aria-label="Descargar PNG"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+
+        <button
+          id="btn-clear"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 transition active:scale-95 shrink-0"
+          title="Vaciar el espacio"
+          aria-label="Vaciar espacio"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>
+        </button>
+
+        <button
+          id="btn-sound"
+          type="button"
+          aria-pressed="true"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0"
+          title="Activar o silenciar sonido"
+          aria-label="Sonido"
+        >
+          <svg id="sound-on-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="sound-off-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button id="rdev-auth-btn" type="button" class="rdev-auth-pill"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       CONTROLES DE SISTEMA, VELOCIDAD, GRAVEDAD Y CUERPOS
+       ========================================================================= -->
+  <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4">
+    <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3 relative z-20">
+      <!-- Fila 1: Preset + Velocidad + Gravedad G + Zoom -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold text-slate-400">Sistema:</span>
+          <div id="preset-dropdown" class="custom-dropdown">
+            <button id="preset-trigger" type="button" class="custom-dropdown-btn" aria-haspopup="listbox" aria-expanded="false">
+              <span id="preset-trigger-label" class="truncate">Sistema Solar Mini</span>
+              <svg class="custom-dropdown-chevron w-4 h-4 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div id="preset-menu" class="custom-dropdown-menu custom-scroll hidden" role="listbox"></div>
+          </div>
+          <button id="btn-load-preset" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">
+            Cargar
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="speed-group" class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Velocidad de tiempo">
+            <button type="button" data-speed="0.25" class="speed-btn">0.25×</button>
+            <button type="button" data-speed="0.5" class="speed-btn">0.5×</button>
+            <button type="button" data-speed="1" class="speed-btn is-active">1×</button>
+            <button type="button" data-speed="2" class="speed-btn">2×</button>
+            <button type="button" data-speed="4" class="speed-btn">4×</button>
+          </div>
+
+          <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] font-bold text-slate-300" title="Constante gravitacional G">
+            <span class="text-cyan-300">G</span>
+            <input id="gravity-slider" type="range" min="0.2" max="2.5" step="0.1" value="1" class="w-16 sm:w-20 accent-cyan-400" />
+            <span id="gravity-val" class="tabular-nums min-w-[30px] text-right text-slate-200">1.0×</span>
+          </label>
+
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button id="btn-zoom-out" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar (Ctrl + rueda)" aria-label="Alejar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <span id="zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[42px] text-center">100%</span>
+            <button id="btn-zoom-in" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar (Ctrl + rueda)" aria-label="Acercar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fila 2: Tipo de cuerpo + Multiplicador de masa + Toggles visuales -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-800/80">
+        <div id="body-type-bar" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tipo de cuerpo a lanzar"></div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] font-bold text-slate-300" title="Multiplicador de masa al crear cuerpos">
+            <span class="text-slate-400">Masa</span>
+            <input id="mass-slider" type="range" min="0.25" max="4" step="0.25" value="1" class="w-16 accent-amber-400" />
+            <span id="mass-val" class="tabular-nums min-w-[32px] text-right text-amber-200">1.0×</span>
+          </label>
+
+          <button id="btn-auto-orbit" type="button" aria-pressed="true" class="toggle-pill is-active" title="Con 1 clic lanza el cuerpo en órbita circular estable">Auto-órbita</button>
+          <button id="btn-trails" type="button" aria-pressed="true" class="toggle-pill is-active" title="Mostrar estelas luminosas">Estelas</button>
+          <button id="btn-vectors" type="button" aria-pressed="false" class="toggle-pill" title="Mostrar vectores de velocidad">Vectores</button>
+          <button id="btn-grid" type="button" aria-pressed="false" class="toggle-pill" title="Mostrar grilla espacial">Grilla</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       LIENZO ESPACIAL INTERACTIVO
+       ========================================================================= -->
+  <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4">
+    <div id="gravity-stage" class="gravity-stage">
+      <canvas id="gravity-canvas" class="gravity-canvas"></canvas>
+
+      <div id="hud-stats" class="pointer-events-none absolute top-3 left-3 z-10 px-3 py-1 rounded-full bg-slate-950/82 border border-slate-700/75 text-[11px] font-bold text-slate-300 tabular-nums backdrop-blur-md">
+        0 cuerpos · 0 fusiones · t = 0.0s
+      </div>
+
+      <div class="pointer-events-none hidden md:block absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-[10px] font-semibold text-slate-400 backdrop-blur-md">
+        Arrastra para lanzar · Auto-órbita: 1 clic · Clic derecho: Mover cámara · Ctrl+Rueda: Zoom · Espacio: Pausa
+      </div>
+
+      <!-- Inspector flotante del cuerpo seleccionado -->
+      <div id="body-inspector" class="body-inspector hidden" role="region" aria-label="Inspector de cuerpo celeste">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="insp-dot" class="w-3 h-3 rounded-full shrink-0 border border-white/40"></span>
+          <div class="min-w-0">
+            <div id="insp-name" class="text-xs font-extrabold text-white truncate max-w-[130px]">Planeta</div>
+            <div id="insp-speed" class="text-[10px] text-slate-400 tabular-nums">v = 0.0</div>
+          </div>
+        </div>
+
+        <span class="w-px h-6 bg-slate-700/80"></span>
+
+        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+          <span class="text-slate-400">Masa</span>
+          <input id="insp-mass" type="range" min="0.5" max="10000" step="0.5" value="12" class="w-20 sm:w-24 accent-cyan-400" />
+          <span id="insp-mass-val" class="tabular-nums text-cyan-200 min-w-[38px] text-right">12</span>
+        </label>
+
+        <button id="btn-insp-follow" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-cyan-200 transition">Seguir</button>
+        <button id="btn-insp-pin" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-amber-200 transition">Fijar</button>
+        <button id="btn-insp-delete" type="button" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-[11px] font-bold text-rose-200 transition" title="Eliminar cuerpo (Supr)">Eliminar</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
+    <strong>Sandbox de Gravedad</strong> · <span class="text-cyan-400/90 font-semibold">v1.0</span> · RDev × Gemini • Hub · Simulación Física N-Cuerpos
+  </footer>
+
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+
+  <script src="./js/audio.js"></script>
+  <script src="./js/physics.js"></script>
+  <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

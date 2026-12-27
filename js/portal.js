@@ -72,6 +72,9 @@
     if (proj.id === 'proj_logicgates' && (!raw || raw === '../logicgates/' || raw === './logicgates/')) {
       return './apps/logicgates/';
     }
+    if (proj.id === 'proj_gravity' && (!raw || raw === '../gravity/' || raw === './gravity/')) {
+      return './apps/gravity/';
+    }
     if (raw.startsWith('../')) {
       return './apps/' + raw.slice(3);
     }
@@ -108,6 +111,9 @@
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_logicgates' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
+        return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
+      }
+      if (p.id === 'proj_gravity' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       return p;
