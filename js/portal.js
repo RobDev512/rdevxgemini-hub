@@ -75,7 +75,7 @@
     if (proj.id === 'proj_gravity' && (!raw || raw === '../gravity/' || raw === './gravity/')) {
       return './apps/gravity/';
     }
-    if (proj.id === 'proj_cosmos_sandbox' && (!raw || raw === '../cosmos/' || raw === './cosmos/')) {
+    if ((proj.id === 'proj_cosmos_sandbox' || /sandbox\s+c[oó]smico/i.test(proj.title || '')) && (!raw || raw === '../cosmos/' || raw === './cosmos/')) {
       return './apps/cosmos/';
     }
     if (raw.startsWith('../')) {
@@ -89,7 +89,28 @@
       return projects;
     }
     const defaultsById = new Map(window.PMG_DATA.DEFAULT_PROJECTS.map((p) => [p.id, p]));
-    return projects.map((p) => {
+    const isCosmosMatch = (p) =>
+      p && (p.id === 'proj_cosmos_sandbox' || /sandbox\s+c[oó]smico/i.test(p.title || '') || /\/cosmos\/?$/i.test(p.url || ''));
+
+    const mapped = projects.map((p) => {
+      if (isCosmosMatch(p)) {
+        const cosmosDef = defaultsById.get('proj_cosmos_sandbox');
+        if (cosmosDef && (p.status !== 'published' || !p.url || !p.version || p.version === 'Idea' || p.version === 'v0.1')) {
+          return {
+            ...p,
+            emoji: cosmosDef.emoji,
+            title: cosmosDef.title,
+            version: cosmosDef.version,
+            status: cosmosDef.status,
+            progress: cosmosDef.progress,
+            url: cosmosDef.url,
+            description: cosmosDef.description,
+            tags: cosmosDef.tags,
+            tasks: cosmosDef.tasks,
+          };
+        }
+        return p;
+      }
       const def = defaultsById.get(p.id);
       if (!def) return p;
       if (p.id === 'proj_proyectmapg' && (!p.version || p.version === 'v1.2')) {
@@ -119,11 +140,15 @@
       if (p.id === 'proj_gravity' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
-      if (p.id === 'proj_cosmos_sandbox' && (!p.version || p.version === 'Idea' || p.status === 'ideas' || p.status === 'pending')) {
-        return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
-      }
       return p;
     });
+
+    if (!mapped.some(isCosmosMatch)) {
+      const cosmosDef = defaultsById.get('proj_cosmos_sandbox');
+      if (cosmosDef) mapped.push(cosmosDef);
+    }
+
+    return mapped;
   }
 
   function isExternalUrl(url) {
