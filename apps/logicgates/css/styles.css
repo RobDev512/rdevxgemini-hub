@@ -352,6 +352,42 @@ select {
   box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.72), 0 0 24px rgba(34, 211, 238, 0.25) !important;
 }
 
+.node-edit-btn {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #0f172a;
+  border: 1px solid rgba(34, 211, 238, 0.65);
+  color: #67e8f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  cursor: pointer;
+  z-index: 5;
+}
+
+.gate-node:hover .node-edit-btn,
+.gate-node-selected .node-edit-btn,
+.gate-node:focus-within .node-edit-btn {
+  opacity: 1;
+}
+
+.node-edit-btn:hover {
+  transform: scale(1.1);
+  background: rgba(34, 211, 238, 0.24);
+}
+
+@media (hover: none) {
+  .node-edit-btn {
+    opacity: 0.92;
+  }
+}
+
 .node-del-btn {
   position: absolute;
   top: -8px;

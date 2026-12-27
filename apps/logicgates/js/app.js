@@ -568,11 +568,12 @@
     }).join('');
   }
 
-  function sevenSegSvg(segments, hex) {
+  function sevenSegSvg(segments, hex, customLabel) {
     const on = '#22d3ee';
     const off = 'rgba(51, 65, 85, 0.35)';
     const c = (i) => (segments[i] ? on : off);
     const glow = (i) => (segments[i] ? 'filter:drop-shadow(0 0 5px rgba(34,211,238,0.85));' : '');
+    const caption = customLabel ? `HEX: ${hex} · ${escapeHtml(customLabel)}` : `HEX: ${hex}`;
     return `
       <div class="flex flex-col items-center gap-1">
         <svg width="58" height="92" viewBox="0 0 58 92" aria-label="Dígito ${hex}">
@@ -584,7 +585,7 @@
           <rect x="8" y="13" width="6" height="30" rx="3" fill="${c(5)}" style="${glow(5)}"/>
           <rect x="13" y="43" width="32" height="6" rx="3" fill="${c(6)}" style="${glow(6)}"/>
         </svg>
-        <span class="text-[10px] font-black text-cyan-300 tabular-nums">HEX: ${hex}</span>
+        <span class="text-[10px] font-black text-cyan-300 tabular-nums truncate max-w-[96px]">${caption}</span>
       </div>
     `;
   }
@@ -1157,7 +1158,7 @@
         const val = state.clockState ? 1 : 0;
         innerHtml = `
           <div class="px-2.5 py-1 rounded-lg font-black text-xs tabular-nums ${val ? 'bg-amber-400/25 text-amber-200 border border-amber-400/60' : 'bg-slate-800 text-slate-400 border border-slate-700'}">
-            CLK ${val}
+            ${escapeHtml(n.label || 'CLK')} ${val}
           </div>
           <span class="text-[9px] font-bold text-slate-500 mt-1">1 Hz</span>
         `;
@@ -1168,7 +1169,8 @@
         `;
       } else if (n.type === 'SEVEN_SEG') {
         const decoded = CIRCUITS.decodeSevenSeg(ins);
-        innerHtml = sevenSegSvg(decoded.segments, decoded.hex);
+        const segTitle = n.label && n.label !== '7-SEG' ? n.label : '';
+        innerHtml = sevenSegSvg(decoded.segments, decoded.hex, segTitle);
       } else if (n.type === 'MUX2') {
         innerHtml = `
           ${gateSymbolSvg('MUX2', isOn, false)}
@@ -1235,8 +1237,11 @@
           data-node-id="${escapeHtml(n.id)}"
           class="${classes}"
           style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;"
-          title="Doble clic para renombrar"
+          title="Doble clic o botón lápiz (F2) para renombrar"
         >
+          <button type="button" data-edit-node="${escapeHtml(n.id)}" class="node-edit-btn" title="Cambiar etiqueta (F2 o doble clic)" aria-label="Editar etiqueta">
+            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
           <button type="button" data-del-node="${escapeHtml(n.id)}" class="node-del-btn" title="Eliminar componente" aria-label="Eliminar">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -1738,8 +1743,15 @@
       }
     });
 
-    // Momentary push buttons & delete & switch toggle
+    // Momentary push buttons & delete & edit label & switch toggle
     el.nodesLayer.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-node]');
+      if (editBtn) {
+        e.stopPropagation();
+        editingNodeId = editBtn.getAttribute('data-edit-node');
+        renderNodes();
+        return;
+      }
       const delBtn = e.target.closest('[data-del-node]');
       if (delBtn) {
         e.stopPropagation();
@@ -1812,7 +1824,7 @@
         }
         return;
       }
-      if (e.target.closest('[data-del-node], [data-toggle-input], [data-hold-btn], [data-label-input], #wire-toolbar')) return;
+      if (e.target.closest('[data-del-node], [data-edit-node], [data-toggle-input], [data-hold-btn], [data-label-input], #wire-toolbar')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
@@ -2161,6 +2173,13 @@
 
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+
+      if (!mod && !e.altKey && e.key === 'F2' && selectedIds.size === 1) {
+        e.preventDefault();
+        editingNodeId = Array.from(selectedIds)[0];
+        renderNodes();
+        return;
+      }
 
       if (!mod && !e.altKey && k === 'g') {
         e.preventDefault();

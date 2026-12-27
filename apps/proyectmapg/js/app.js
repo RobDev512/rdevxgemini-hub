@@ -42,7 +42,7 @@
     projects: [],
     view: 'kanban',
     treeScope: 'published',
-    treeMode: 'diagram',
+    treeMode: 'list',
     treeCollapsed: {},
     treeSelectedNode: null,
     search: '',
@@ -379,7 +379,9 @@
         const parsed = JSON.parse(raw);
         if (typeof parsed.hubTitle === 'string' && parsed.hubTitle.trim()) state.hubTitle = parsed.hubTitle.trim();
         state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : cloneDeep(DEFAULT_PROJECTS);
-        if (['kanban', 'roadmap', 'grid'].includes(parsed.view)) state.view = parsed.view;
+        if (['kanban', 'roadmap', 'grid', 'tree'].includes(parsed.view)) state.view = parsed.view;
+        if (['list', 'diagram'].includes(parsed.treeMode)) state.treeMode = parsed.treeMode;
+        if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
         if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
         UIAudio.setEnabled(state.soundEnabled);
         return;
@@ -446,6 +448,8 @@
       hubTitle: state.hubTitle,
       projects: state.projects,
       view: state.view,
+      treeMode: state.treeMode,
+      treeScope: state.treeScope,
       soundEnabled: state.soundEnabled,
     });
 
@@ -1668,6 +1672,7 @@
           const nextMode = modeBtn.getAttribute('data-tree-mode') === 'list' ? 'list' : 'diagram';
           if (state.treeMode !== nextMode) {
             state.treeMode = nextMode;
+            saveState(false);
             renderAll();
             UIAudio.click();
           }
@@ -1688,6 +1693,7 @@
           state.treeScope = scopeBtn.getAttribute('data-tree-scope') === 'all' ? 'all' : 'published';
           state.treeSelectedNode = null;
           treeCamera.initialized = false;
+          saveState(false);
           renderAll();
           UIAudio.click();
           return;
