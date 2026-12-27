@@ -94,13 +94,13 @@ window.PMG_DATA = {
       id: 'proj_proyectmapg',
       emoji: '🗺️',
       title: 'ProyectMapG · Hub RDev × Gemini',
-      version: 'v1.2',
+      version: 'v1.3',
       status: 'published',
       category: 'Hub / IA',
       priority: 'alta',
       targetDate: 'Dic 2026',
       url: '../../',
-      description: 'Hub central en GitHub Pages con vistas Kanban, Roadmap y Portafolio para organizar todos los proyectos web creados en conjunto con Gemini.',
+      description: 'Hub central en GitHub Pages con vistas Kanban, Roadmap, Tarjetas y Árbol de Versiones para organizar todos los proyectos web creados en conjunto con Gemini.',
       tags: ['GitHub Pages', 'Tailwind', 'Drag & Drop', 'LocalStorage'],
       progress: 100,
       tasks: [
@@ -108,6 +108,7 @@ window.PMG_DATA = {
         { id: 'pm2', text: 'Separar código en múltiples archivos (HTML/CSS/JS)', done: true },
         { id: 'pm3', text: 'Publicar repositorio rdevxgemini-hub en GitHub Pages', done: true },
         { id: 'pm4', text: 'Integrar IAtlas v1.2 y Ruleta Universal v3.2 en el Hub', done: true },
+        { id: 'pm5', text: 'Vista Árbol de Versiones por proyecto con ramas Completadas, En desarrollo y Pendientes (v1.3)', done: true },
       ],
     },
     {
@@ -498,4 +499,40 @@ window.PMG_DATA = {
       tasks: [],
     },
   ],
+
+  DEFAULT_VERSIONS_BY_ID: {
+    proj_proyectmapg: [
+      { id: 'v_pm10', ver: 'v1.0', status: 'done', notes: 'Tablero Kanban, Roadmap y Tarjetas iniciales' },
+      { id: 'v_pm11', ver: 'v1.1', status: 'done', notes: 'Sincronización multi-hoja en Google Sheets' },
+      { id: 'v_pm12', ver: 'v1.2', status: 'done', notes: 'Galería de 1,500+ iconos SVG y sesión Admin unificada' },
+      { id: 'v_pm13', ver: 'v1.3', status: 'done', notes: 'Vista Árbol de Versiones por proyecto con edición Admin' },
+    ],
+    proj_iatlas: [
+      { id: 'v_ia10', ver: 'v1.0', status: 'done', notes: 'Catálogo de 25 plataformas de IA + podio Top 6' },
+      { id: 'v_ia11', ver: 'v1.1', status: 'done', notes: 'Mapa interactivo de interconexiones 2D y Órbita 3D' },
+      { id: 'v_ia12', ver: 'v1.2', status: 'done', notes: 'Modular, Auto-Sync OpenRouter y subsección de 10 herramientas' },
+      { id: 'v_ia13', ver: 'v1.3', status: 'pending', notes: 'Favoritos con notas personales e historial de precios' },
+    ],
+    proj_ruleta: [
+      { id: 'v_ru30', ver: 'v3.0', status: 'done', notes: 'Ruleta Canvas HD con física de flecha y confeti' },
+      { id: 'v_ru31', ver: 'v3.1', status: 'done', notes: 'Arquitectura modular y 7 estilos de Web Audio' },
+      { id: 'v_ru32', ver: 'v3.2', status: 'done', notes: '1 a 6 ruletas (3+3 concéntricas), pesos, velocidades y link compartible' },
+      { id: 'v_ru33', ver: 'v3.3', status: 'pending', notes: 'Temas visuales personalizados y opciones con imágenes' },
+    ],
+    proj_brackets: [
+      { id: 'v_br10', ver: 'v1.0', status: 'done', notes: 'Equipos balanceados y llaves de eliminación directa (2-32)' },
+      { id: 'v_br11', ver: 'v1.1', status: 'done', notes: 'Conectores SVG, Llave de Perdedores (R1) y Limpiar todo' },
+      { id: 'v_br12', ver: 'v1.2', status: 'done', notes: 'Página hermana live.html para seguimiento en vivo' },
+      { id: 'v_br13', ver: 'v1.3', status: 'done', notes: 'Constructor dinámico (chips/Drag & Drop) y Salas Multi-Organizador' },
+      { id: 'v_br14', ver: 'v1.4', status: 'pending', notes: 'Fase de Grupos / Round-Robin y marcador pantalla completa TV' },
+    ],
+    proj_dado3d: [
+      { id: 'v_da10', ver: 'v1.0', status: 'done', notes: 'Física real Three.js + Cannon.js, D6 blanco con puntos, turnos auto y 45 retos' },
+      { id: 'v_da11', ver: 'v1.1', status: 'pending', notes: 'Materiales/skins de dados (madera, cristal, neón) y macros RPG' },
+    ],
+    proj_tierlist: [
+      { id: 'v_tl10', ver: 'v1.0', status: 'done', notes: 'Drag & Drop, imágenes locales/Ctrl+V, filas editables y PNG HD 2×' },
+      { id: 'v_tl11', ver: 'v1.1', status: 'pending', notes: 'Biblioteca de múltiples Tier Lists y proporciones 2:3 / 16:9' },
+    ],
+  },
 };

@@ -80,6 +80,9 @@
     return projects.map((p) => {
       const def = defaultsById.get(p.id);
       if (!def) return p;
+      if (p.id === 'proj_proyectmapg' && (!p.version || p.version === 'v1.2')) {
+        return { ...p, version: def.version, description: def.description, tasks: def.tasks };
+      }
       if (p.id === 'proj_iatlas' && (!p.version || p.version === 'v1.1')) {
         return { ...p, version: def.version, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }

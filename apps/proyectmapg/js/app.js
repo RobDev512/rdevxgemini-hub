@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * PROYECTMAPG v1.2 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
+ * PROYECTMAPG v1.3 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
  * =========================================================================
  */
 (function () {
@@ -16,12 +16,32 @@
     PRIORITY_META,
     DEFAULT_HUB_TITLE,
     DEFAULT_PROJECTS,
+    DEFAULT_VERSIONS_BY_ID = {},
   } = DATA;
+
+  const VERSION_STATUS_META = {
+    done: {
+      label: 'Completada',
+      badgeCls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40',
+      dotCls: 'bg-emerald-400',
+    },
+    in_progress: {
+      label: 'En desarrollo',
+      badgeCls: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/45',
+      dotCls: 'bg-cyan-400',
+    },
+    pending: {
+      label: 'Pendiente',
+      badgeCls: 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/40',
+      dotCls: 'bg-indigo-400',
+    },
+  };
 
   const state = {
     hubTitle: DEFAULT_HUB_TITLE,
     projects: [],
     view: 'kanban',
+    treeScope: 'published',
     search: '',
     category: 'all',
     priority: 'all',
@@ -62,12 +82,14 @@
     viewKanbanBtn: document.getElementById('view-kanban-btn'),
     viewRoadmapBtn: document.getElementById('view-roadmap-btn'),
     viewGridBtn: document.getElementById('view-grid-btn'),
+    viewTreeBtn: document.getElementById('view-tree-btn'),
     searchInput: document.getElementById('search-input'),
     filterCategory: document.getElementById('filter-category'),
     filterPriority: document.getElementById('filter-priority'),
     viewKanban: document.getElementById('view-kanban'),
     viewRoadmap: document.getElementById('view-roadmap'),
     viewGrid: document.getElementById('view-grid'),
+    viewTree: document.getElementById('view-tree'),
     emptyFilterState: document.getElementById('empty-filter-state'),
     btnClearFilters: document.getElementById('btn-clear-filters'),
 
@@ -133,6 +155,19 @@
     inputImportJson: document.getElementById('input-import-json'),
     btnCopySummary: document.getElementById('btn-copy-summary'),
     btnResetDefaults: document.getElementById('btn-reset-defaults'),
+
+    versionModal: document.getElementById('version-modal'),
+    versionCloseX: document.getElementById('version-close-x'),
+    versionModalHeading: document.getElementById('version-modal-heading'),
+    versionProjectName: document.getElementById('version-project-name'),
+    versionForm: document.getElementById('version-form'),
+    versionProjId: document.getElementById('version-proj-id'),
+    versionNodeId: document.getElementById('version-node-id'),
+    versionInputVer: document.getElementById('version-input-ver'),
+    versionInputStatus: document.getElementById('version-input-status'),
+    versionInputNotes: document.getElementById('version-input-notes'),
+    versionDeleteBtn: document.getElementById('version-delete-btn'),
+    versionCancelBtn: document.getElementById('version-cancel-btn'),
   };
 
   function renderProjIconHtml(val, cls = 'w-5 h-5') {
@@ -765,11 +800,211 @@
     }).join('');
   }
 
+  function getProjectVersions(proj) {
+    if (proj && Array.isArray(proj.versions) && proj.versions.length > 0) {
+      return proj.versions;
+    }
+    if (proj && DEFAULT_VERSIONS_BY_ID[proj.id]) {
+      return cloneDeep(DEFAULT_VERSIONS_BY_ID[proj.id]);
+    }
+    if (!proj) return [];
+    const fallbackStatus = proj.status === 'published'
+      ? 'done'
+      : (proj.status === 'in_progress' ? 'in_progress' : 'pending');
+    return [{
+      id: 'v_auto_' + proj.id,
+      ver: proj.version || 'v0.1',
+      status: fallbackStatus,
+      notes: proj.description ? String(proj.description).slice(0, 90) : 'Versión inicial planeada',
+    }];
+  }
+
+  function ensureEditableVersions(proj) {
+    if (!Array.isArray(proj.versions) || proj.versions.length === 0) {
+      proj.versions = cloneDeep(getProjectVersions(proj));
+    }
+  }
+
+  function renderVersionStatusIcon(status) {
+    if (status === 'done') {
+      return '<svg class="w-3.5 h-3.5 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    }
+    if (status === 'in_progress') {
+      return '<svg class="w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
+    }
+    return '<svg class="w-3.5 h-3.5 text-indigo-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>';
+  }
+
+  function renderTree(filtered) {
+    const activeOnly = filtered.filter((p) => p.status === 'published' || p.status === 'in_progress');
+    const items = state.treeScope === 'published'
+      ? (activeOnly.length ? activeOnly : filtered)
+      : filtered;
+
+    let doneCount = 0;
+    let devCount = 0;
+    let pendCount = 0;
+
+    const branchesHtml = items.map((proj) => {
+      const sMeta = STATUS_META[proj.status] || STATUS_META.pending;
+      const versions = getProjectVersions(proj);
+      versions.forEach((v) => {
+        if (v.status === 'done') doneCount += 1;
+        else if (v.status === 'in_progress') devCount += 1;
+        else pendCount += 1;
+      });
+
+      const nodesHtml = versions.map((v, idx) => {
+        const vStatus = VERSION_STATUS_META[v.status] ? v.status : 'pending';
+        const vMeta = VERSION_STATUS_META[vStatus];
+        const connector = idx > 0
+          ? '<span class="tree-connector" aria-hidden="true"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg></span>'
+          : '';
+        const editable = !state.portfolioMode;
+        const attrs = editable
+          ? `type="button" data-edit-version="${escapeHtml(proj.id)}::${escapeHtml(v.id)}" title="Clic para editar versión"`
+          : 'disabled';
+        const nodeBody = `
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-black text-white inline-flex items-center gap-1.5">
+              ${renderVersionStatusIcon(vStatus)}
+              <span>${escapeHtml(v.ver || 'v0.1')}</span>
+            </span>
+            <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${vMeta.badgeCls}">${vMeta.label}</span>
+          </div>
+          <p class="text-[11px] text-slate-300 leading-snug line-clamp-3">${escapeHtml(v.notes || 'Sin notas registradas.')}</p>
+        `;
+        return `${connector}<button ${attrs} class="tree-node tree-node-${vStatus} ${editable ? 'tree-node-editable' : ''}">${nodeBody}</button>`;
+      }).join('');
+
+      const addVersionBtn = `
+        <button type="button" data-add-version="${escapeHtml(proj.id)}" class="edit-only inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-dashed border-cyan-400/45 text-cyan-200 text-[11px] font-bold transition shrink-0" title="Agregar versión a este proyecto">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>Versión</span>
+        </button>
+      `;
+
+      const openLink = proj.url
+        ? `<a href="${escapeHtml(proj.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold transition shrink-0" title="Abrir proyecto">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            <span class="hidden sm:inline">Abrir</span>
+          </a>`
+        : '';
+
+      const emptyVersions = !versions.length
+        ? '<p class="text-xs text-slate-500 italic py-2">Sin versiones aún. Agrega la primera desde "+ Versión".</p>'
+        : '';
+
+      return `
+        <article class="tree-branch tree-branch-${escapeHtml(proj.status)} glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <button type="button" data-open-detail="${escapeHtml(proj.id)}" class="flex items-center gap-3 min-w-0 text-left group">
+              <span class="w-10 h-10 rounded-xl bg-slate-950/90 border border-slate-800 group-hover:border-cyan-400/50 flex items-center justify-center text-cyan-300 shrink-0 transition">${renderProjIconHtml(proj.emoji, 'w-5 h-5')}</span>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-black text-white group-hover:text-cyan-200 transition truncate">${escapeHtml(proj.title)}</h3>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${sMeta.badgeClass}">${escapeHtml(sMeta.label)}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-cyan-200 tabular-nums">${escapeHtml(proj.version || 'v1.0')}</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5">${versions.length} ${versions.length === 1 ? 'versión' : 'versiones'} · ${escapeHtml(proj.category || '')}</p>
+              </div>
+            </button>
+            <div class="flex items-center gap-2">
+              ${openLink}
+              ${addVersionBtn}
+            </div>
+          </div>
+          <div class="tree-subbranch-track custom-scroll">
+            ${nodesHtml || emptyVersions}
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    const scopeBtnCls = (active) => active
+      ? 'px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] transition'
+      : 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white font-bold text-[11px] transition';
+
+    el.viewTree.innerHTML = `
+      <div class="tree-root-card rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500/25 via-cyan-500/20 to-emerald-500/25 border border-cyan-400/40 flex items-center justify-center text-cyan-200 shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+          </div>
+          <div class="min-w-0">
+            <h2 class="text-base sm:text-lg font-black text-white truncate">RDev × Gemini • Hub</h2>
+            <p class="text-[11px] sm:text-xs text-slate-400">Árbol de versiones por proyecto · ${items.length} ${items.length === 1 ? 'rama visible' : 'ramas visibles'}${state.portfolioMode ? '' : ' · Clic en un nodo para editar'}</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 lg:justify-end">
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 tabular-nums">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>${doneCount} Completadas
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 tabular-nums">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>${devCount} En desarrollo
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 tabular-nums">
+              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>${pendCount} Pendientes
+            </span>
+          </div>
+
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button type="button" data-tree-scope="published" class="${scopeBtnCls(state.treeScope === 'published')}">Activos (${activeOnly.length})</button>
+            <button type="button" data-tree-scope="all" class="${scopeBtnCls(state.treeScope === 'all')}">Todos (${filtered.length})</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tree-trunk">
+        ${branchesHtml}
+      </div>
+    `;
+  }
+
+  function openVersionModal(projId, nodeId = null) {
+    if (state.portfolioMode) return;
+    const proj = state.projects.find((p) => p.id === projId);
+    if (!proj) return;
+    const versions = getProjectVersions(proj);
+    const existing = nodeId ? versions.find((v) => v.id === nodeId) : null;
+
+    el.versionProjId.value = proj.id;
+    el.versionNodeId.value = existing ? existing.id : '';
+    el.versionProjectName.textContent = proj.title;
+
+    if (existing) {
+      el.versionModalHeading.textContent = 'Editar Versión';
+      el.versionInputVer.value = existing.ver || '';
+      el.versionInputStatus.value = VERSION_STATUS_META[existing.status] ? existing.status : 'pending';
+      el.versionInputNotes.value = existing.notes || '';
+      el.versionDeleteBtn.classList.remove('hidden');
+    } else {
+      el.versionModalHeading.textContent = 'Nueva Versión';
+      el.versionInputVer.value = '';
+      el.versionInputStatus.value = 'pending';
+      el.versionInputNotes.value = '';
+      el.versionDeleteBtn.classList.add('hidden');
+    }
+
+    el.versionModal.classList.remove('hidden');
+    el.versionModal.classList.add('flex');
+    setTimeout(() => el.versionInputVer.focus(), 60);
+  }
+
+  function closeVersionModal() {
+    if (!el.versionModal) return;
+    el.versionModal.classList.add('hidden');
+    el.versionModal.classList.remove('flex');
+  }
+
   function updateViewTabsUI() {
     [
       { key: 'kanban', btn: el.viewKanbanBtn, sec: el.viewKanban },
       { key: 'roadmap', btn: el.viewRoadmapBtn, sec: el.viewRoadmap },
       { key: 'grid', btn: el.viewGridBtn, sec: el.viewGrid },
+      { key: 'tree', btn: el.viewTreeBtn, sec: el.viewTree },
     ].forEach((v) => {
       const active = state.view === v.key;
       v.btn.className = active
@@ -791,6 +1026,9 @@
     } else if (state.view === 'roadmap') {
       el.viewRoadmap.classList.toggle('hidden', isEmpty);
       if (!isEmpty) renderRoadmap(filtered);
+    } else if (state.view === 'tree') {
+      el.viewTree.classList.toggle('hidden', isEmpty);
+      if (!isEmpty) renderTree(filtered);
     } else {
       el.viewGrid.classList.toggle('hidden', isEmpty);
       if (!isEmpty) renderGrid(filtered);
@@ -998,6 +1236,9 @@
     el.viewKanbanBtn.addEventListener('click', () => { state.view = 'kanban'; saveState(false); renderAll(); UIAudio.click(); });
     el.viewRoadmapBtn.addEventListener('click', () => { state.view = 'roadmap'; saveState(false); renderAll(); UIAudio.click(); });
     el.viewGridBtn.addEventListener('click', () => { state.view = 'grid'; saveState(false); renderAll(); UIAudio.click(); });
+    if (el.viewTreeBtn) {
+      el.viewTreeBtn.addEventListener('click', () => { state.view = 'tree'; saveState(false); renderAll(); UIAudio.click(); });
+    }
 
     el.searchInput.addEventListener('input', (e) => { state.search = e.target.value; renderAll(); });
     el.filterCategory.addEventListener('change', (e) => { state.category = e.target.value; renderAll(); });
@@ -1017,6 +1258,43 @@
         openDetailModal(card.dataset.projectId);
       });
     });
+
+    if (el.viewTree) {
+      el.viewTree.addEventListener('click', (e) => {
+        const scopeBtn = e.target.closest('[data-tree-scope]');
+        if (scopeBtn) {
+          state.treeScope = scopeBtn.getAttribute('data-tree-scope') === 'all' ? 'all' : 'published';
+          renderAll();
+          UIAudio.click();
+          return;
+        }
+        const addBtn = e.target.closest('[data-add-version]');
+        if (addBtn) {
+          if (!state.portfolioMode) {
+            UIAudio.click();
+            openVersionModal(addBtn.getAttribute('data-add-version'), null);
+          }
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-version]');
+        if (editBtn) {
+          if (!state.portfolioMode) {
+            const raw = editBtn.getAttribute('data-edit-version') || '';
+            const sep = raw.indexOf('::');
+            if (sep > 0) {
+              UIAudio.click();
+              openVersionModal(raw.slice(0, sep), raw.slice(sep + 2));
+            }
+          }
+          return;
+        }
+        const detailBtn = e.target.closest('[data-open-detail]');
+        if (detailBtn) {
+          UIAudio.click();
+          openDetailModal(detailBtn.getAttribute('data-open-detail'));
+        }
+      });
+    }
 
     el.viewKanban.addEventListener('dragstart', (e) => {
       const card = e.target.closest('[data-project-id]');
@@ -1147,6 +1425,62 @@
     });
 
     el.dataCloseX.addEventListener('click', closeDataModal);
+
+    if (el.versionCloseX) el.versionCloseX.addEventListener('click', closeVersionModal);
+    if (el.versionCancelBtn) el.versionCancelBtn.addEventListener('click', closeVersionModal);
+    if (el.versionForm) {
+      el.versionForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.portfolioMode) return;
+        const projId = el.versionProjId.value.trim();
+        const nodeId = el.versionNodeId.value.trim();
+        const ver = el.versionInputVer.value.trim();
+        const status = VERSION_STATUS_META[el.versionInputStatus.value] ? el.versionInputStatus.value : 'pending';
+        const notes = el.versionInputNotes.value.trim();
+        if (!projId || !ver) return;
+        const proj = state.projects.find((p) => p.id === projId);
+        if (!proj) return;
+
+        ensureEditableVersions(proj);
+        if (nodeId) {
+          const target = proj.versions.find((v) => v.id === nodeId);
+          if (target) {
+            target.ver = ver;
+            target.status = status;
+            target.notes = notes;
+          }
+          showToast(`Versión "${ver}" actualizada en ${proj.title}.`);
+        } else {
+          proj.versions.push({
+            id: 'v_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            ver,
+            status,
+            notes,
+          });
+          showToast(`Versión "${ver}" añadida a ${proj.title}.`);
+        }
+        saveState(true);
+        closeVersionModal();
+        renderAll();
+        UIAudio.save();
+      });
+    }
+    if (el.versionDeleteBtn) {
+      el.versionDeleteBtn.addEventListener('click', () => {
+        if (state.portfolioMode) return;
+        const projId = el.versionProjId.value.trim();
+        const nodeId = el.versionNodeId.value.trim();
+        const proj = state.projects.find((p) => p.id === projId);
+        if (!proj || !nodeId) return;
+        ensureEditableVersions(proj);
+        proj.versions = proj.versions.filter((v) => v.id !== nodeId);
+        saveState(true);
+        closeVersionModal();
+        renderAll();
+        UIAudio.del();
+        showToast('Versión eliminada.');
+      });
+    }
     el.btnDownloadDataJs.addEventListener('click', downloadUpdatedDataJs);
     el.btnCopyDataJs.addEventListener('click', copyUpdatedDataJs);
     el.btnExportJson.addEventListener('click', exportJSON);
@@ -1169,6 +1503,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (el.iconPickerModal && !el.iconPickerModal.classList.contains('hidden')) closeIconPickerModal();
+        else if (el.versionModal && !el.versionModal.classList.contains('hidden')) closeVersionModal();
         else if (!el.editorModal.classList.contains('hidden')) closeEditorModal();
         else if (!el.detailModal.classList.contains('hidden')) closeDetailModal();
         else if (!el.dataModal.classList.contains('hidden')) closeDataModal();
