@@ -588,10 +588,13 @@ window.PMG_DATA = {
       { id: 'v_lg20', ver: 'v2.0', status: 'pending', notes: 'Exportación a JSON/Verilog básico y galería de CPUs de 4 bits' },
     ],
     proj_gravity: [
-      { id: 'v_gr10', ver: 'v1.0', status: 'done', notes: '2D/3D (Three.js), 10 tipos de cuerpos, 8 presets, Órbita 1 clic, cometas y cinturón' },
+      { id: 'v_gr10', ver: 'v1.0', status: 'done', notes: '2D/3D (Three.js), 10 cuerpos con texturas procedurales, 8 presets, Órbita 1 clic, cometas y cinturón' },
       { id: 'v_gr11', ver: 'v1.1', status: 'pending', notes: 'Curvatura espaciotemporal 3D (malla tipo Einstein) y lente gravitacional' },
-      { id: 'v_gr12', ver: 'v1.2', status: 'pending', notes: 'Telemetría en vivo (energía/excentricidad) y fragmentos físicos en colisión' },
-      { id: 'v_gr20', ver: 'v2.0', status: 'pending', notes: 'Modo Misión Espacial (sonda/Hohmann), export GIF/WebM y links compartibles' },
+      { id: 'v_gr12', ver: 'v1.2', status: 'pending', notes: 'Telemetría en vivo (gráficas de energía, velocidad y excentricidad orbital)' },
+      { id: 'v_gr13', ver: 'v1.3', status: 'pending', notes: 'Fragmentación física en colisiones (escombros, anillos de choque y acreción)' },
+      { id: 'v_gr14', ver: 'v1.4', status: 'pending', notes: 'Editor avanzado de planetas (atmósfera, inclinación, temperatura y zona habitable)' },
+      { id: 'v_gr15', ver: 'v1.5', status: 'pending', notes: 'Sistemas compartibles por enlace, import/export JSON y galería de presets de usuario' },
+      { id: 'v_gr20', ver: 'v2.0', status: 'pending', notes: 'Modo Misión Espacial (sonda, transferencias de Hohmann, asistencia gravitacional) y export GIF/WebM' },
     ],
   },
 };

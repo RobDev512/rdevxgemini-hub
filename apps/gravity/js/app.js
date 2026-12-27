@@ -738,23 +738,35 @@
       const def = PHYSICS.BODY_TYPES[b.type] || PHYSICS.BODY_TYPES.rocky;
       const r = b.radius;
 
-      // Comet tail pointing away from nearest star
+      // Comet dual tails (ion + dust) pointing away from nearest star
       if (b.type === 'comet') {
         const star = PHYSICS.findNearestStar(b, state.bodies);
         if (star) {
           const dx = b.x - star.x;
           const dy = b.y - star.y;
           const d = Math.hypot(dx, dy) || 1;
-          const len = Math.max(22, Math.min(85, 2600 / (d + 50)));
-          const grad = targetCtx.createLinearGradient(b.x, b.y, b.x + (dx / d) * len, b.y + (dy / d) * len);
-          grad.addColorStop(0, 'rgba(186, 230, 253, 0.82)');
-          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-          targetCtx.strokeStyle = grad;
-          targetCtx.lineWidth = Math.max(2.2, r * 1.15);
+          const ux = dx / d;
+          const uy = dy / d;
+          const len = Math.max(26, Math.min(95, 2900 / (d + 50)));
+          const dustGrad = targetCtx.createLinearGradient(b.x, b.y, b.x + ux * len * 0.72 - uy * 6, b.y + uy * len * 0.72 + ux * 6);
+          dustGrad.addColorStop(0, 'rgba(253, 230, 138, 0.42)');
+          dustGrad.addColorStop(1, 'rgba(253, 230, 138, 0)');
+          targetCtx.strokeStyle = dustGrad;
+          targetCtx.lineWidth = Math.max(3.6, r * 1.9);
           targetCtx.lineCap = 'round';
           targetCtx.beginPath();
           targetCtx.moveTo(b.x, b.y);
-          targetCtx.lineTo(b.x + (dx / d) * len, b.y + (dy / d) * len);
+          targetCtx.lineTo(b.x + ux * len * 0.72 - uy * 6, b.y + uy * len * 0.72 + ux * 6);
+          targetCtx.stroke();
+
+          const ionGrad = targetCtx.createLinearGradient(b.x, b.y, b.x + ux * len, b.y + uy * len);
+          ionGrad.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+          ionGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          targetCtx.strokeStyle = ionGrad;
+          targetCtx.lineWidth = Math.max(2.0, r * 0.95);
+          targetCtx.beginPath();
+          targetCtx.moveTo(b.x, b.y);
+          targetCtx.lineTo(b.x + ux * len, b.y + uy * len);
           targetCtx.stroke();
         }
       }
@@ -769,37 +781,159 @@
         targetCtx.setLineDash([]);
       }
 
+      const spinSec = performance.now() * 0.001;
       if (b.type === 'blackhole') {
-        const halo = targetCtx.createRadialGradient(b.x, b.y, r * 0.8, b.x, b.y, r * 2.8);
-        halo.addColorStop(0, 'rgba(249, 115, 22, 0.92)');
-        halo.addColorStop(0.45, 'rgba(251, 146, 60, 0.35)');
-        halo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        // Warped gravitational-lensing halo (Gargantua)
+        const halo = targetCtx.createRadialGradient(b.x, b.y, r * 0.85, b.x, b.y, r * 3.1);
+        halo.addColorStop(0, 'rgba(255, 240, 210, 0.96)');
+        halo.addColorStop(0.28, 'rgba(251, 146, 60, 0.65)');
+        halo.addColorStop(0.6, 'rgba(194, 65, 12, 0.22)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
         targetCtx.fillStyle = halo;
         targetCtx.beginPath();
-        targetCtx.arc(b.x, b.y, r * 2.8, 0, Math.PI * 2);
+        targetCtx.arc(b.x, b.y, r * 3.1, 0, Math.PI * 2);
         targetCtx.fill();
 
+        // Back half of tilted accretion disk
         targetCtx.save();
         targetCtx.translate(b.x, b.y);
-        targetCtx.rotate(-0.32);
-        targetCtx.strokeStyle = 'rgba(253, 186, 116, 0.85)';
-        targetCtx.lineWidth = Math.max(2, r * 0.22);
+        targetCtx.rotate(-0.28);
+        targetCtx.strokeStyle = 'rgba(234, 88, 12, 0.72)';
+        targetCtx.lineWidth = Math.max(3, r * 0.45);
         targetCtx.beginPath();
-        targetCtx.ellipse(0, 0, r * 2.05, r * 0.52, 0, 0, Math.PI * 2);
+        targetCtx.ellipse(0, 0, r * 2.55, r * 0.62, 0, Math.PI, Math.PI * 2);
         targetCtx.stroke();
         targetCtx.restore();
 
-        targetCtx.fillStyle = '#020617';
-        targetCtx.strokeStyle = '#fb923c';
-        targetCtx.lineWidth = 1.6;
+        // Pure black event horizon + photon ring
+        targetCtx.fillStyle = '#000000';
         targetCtx.beginPath();
         targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
         targetCtx.fill();
+        targetCtx.strokeStyle = '#ffedd5';
+        targetCtx.lineWidth = Math.max(1.8, r * 0.12);
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r * 1.04, 0, Math.PI * 2);
         targetCtx.stroke();
+
+        // Front half of accretion disk crossing across the black shadow
+        targetCtx.save();
+        targetCtx.translate(b.x, b.y);
+        targetCtx.rotate(-0.28);
+        targetCtx.strokeStyle = 'rgba(253, 186, 116, 0.92)';
+        targetCtx.lineWidth = Math.max(2.4, r * 0.34);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, r * 2.55, r * 0.62, 0, 0, Math.PI);
+        targetCtx.stroke();
+        targetCtx.strokeStyle = 'rgba(255, 250, 225, 0.9)';
+        targetCtx.lineWidth = Math.max(1.2, r * 0.12);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, r * 1.9, r * 0.44, 0, 0, Math.PI);
+        targetCtx.stroke();
+        targetCtx.restore();
+      } else if (b.type === 'neutron') {
+        const glow = targetCtx.createRadialGradient(b.x, b.y, r * 0.1, b.x, b.y, r * 3.4);
+        glow.addColorStop(0, '#f5f3ff');
+        glow.addColorStop(0.35, 'rgba(167, 139, 250, 0.85)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        targetCtx.fillStyle = glow;
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r * 3.4, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Rotating pulsar relativistic beams
+        targetCtx.save();
+        targetCtx.translate(b.x, b.y);
+        targetCtx.rotate(spinSec * 3.6);
+        const beamGrad = targetCtx.createLinearGradient(-r * 4.2, 0, r * 4.2, 0);
+        beamGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
+        beamGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.72)');
+        beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+        targetCtx.strokeStyle = beamGrad;
+        targetCtx.lineWidth = Math.max(2, r * 0.36);
+        targetCtx.beginPath();
+        targetCtx.moveTo(-r * 4.2, 0);
+        targetCtx.lineTo(r * 4.2, 0);
+        targetCtx.stroke();
+        targetCtx.restore();
+
+        targetCtx.fillStyle = '#f5f3ff';
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        targetCtx.fill();
+      } else if (b.type === 'gas' || def.rings) {
+        // Back ring arc
+        targetCtx.save();
+        targetCtx.translate(b.x, b.y);
+        targetCtx.rotate(-0.35);
+        targetCtx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+        targetCtx.lineWidth = Math.max(2.2, r * 0.28);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, r * 2.05, r * 0.56, 0, Math.PI, Math.PI * 2);
+        targetCtx.stroke();
+        targetCtx.restore();
+
+        // Banded gas giant sphere
+        targetCtx.save();
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        targetCtx.clip();
+        const bandG = targetCtx.createLinearGradient(b.x, b.y - r, b.x, b.y + r);
+        bandG.addColorStop(0, '#92400e');
+        bandG.addColorStop(0.22, '#fcd34d');
+        bandG.addColorStop(0.4, '#d97706');
+        bandG.addColorStop(0.62, '#fde68a');
+        bandG.addColorStop(0.8, '#b45309');
+        bandG.addColorStop(1, '#451a03');
+        targetCtx.fillStyle = bandG;
+        targetCtx.fillRect(b.x - r, b.y - r, r * 2, r * 2);
+        targetCtx.restore();
+
+        // Front ring arc with Cassini gap feel
+        targetCtx.save();
+        targetCtx.translate(b.x, b.y);
+        targetCtx.rotate(-0.35);
+        targetCtx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+        targetCtx.lineWidth = Math.max(1.8, r * 0.2);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, r * 2.05, r * 0.56, 0, 0, Math.PI);
+        targetCtx.stroke();
+        targetCtx.strokeStyle = 'rgba(217, 179, 120, 0.5)';
+        targetCtx.lineWidth = Math.max(1, r * 0.09);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, r * 1.56, r * 0.42, 0, 0, Math.PI);
+        targetCtx.stroke();
+        targetCtx.restore();
+      } else if (b.type === 'habitable') {
+        // Atmospheric blue rim
+        const atmo = targetCtx.createRadialGradient(b.x, b.y, r * 0.82, b.x, b.y, r * 1.55);
+        atmo.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+        atmo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        targetCtx.fillStyle = atmo;
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r * 1.55, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.save();
+        targetCtx.beginPath();
+        targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        targetCtx.clip();
+        targetCtx.fillStyle = '#0369a1';
+        targetCtx.fillRect(b.x - r, b.y - r, r * 2, r * 2);
+        targetCtx.fillStyle = '#22c55e';
+        targetCtx.beginPath();
+        targetCtx.ellipse(b.x - r * 0.25, b.y - r * 0.12, r * 0.45, r * 0.3, -0.3, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.ellipse(b.x + r * 0.32, b.y + r * 0.2, r * 0.35, r * 0.22, 0.4, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = 'rgba(255,255,255,0.45)';
+        targetCtx.fillRect(b.x - r, b.y - r, r * 2, r * 0.22);
+        targetCtx.restore();
       } else {
-        const glowR = def.emissive ? r * 3.1 : r * 2.1;
-        const glow = targetCtx.createRadialGradient(b.x, b.y, r * 0.2, b.x, b.y, glowR);
-        glow.addColorStop(0, b.type === 'star' ? '#fef08a' : b.color);
+        const glowR = def.emissive ? r * 3.3 : r * 1.9;
+        const glow = targetCtx.createRadialGradient(b.x, b.y, r * 0.18, b.x, b.y, glowR);
+        glow.addColorStop(0, b.type === 'star' ? '#fef9c3' : b.color);
         glow.addColorStop(0.45, def.glow);
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         targetCtx.fillStyle = glow;
@@ -807,26 +941,28 @@
         targetCtx.arc(b.x, b.y, glowR, 0, Math.PI * 2);
         targetCtx.fill();
 
-        if (b.type === 'gas' || def.rings) {
-          targetCtx.save();
-          targetCtx.translate(b.x, b.y);
-          targetCtx.rotate(-0.35);
-          targetCtx.strokeStyle = 'rgba(253, 224, 71, 0.5)';
-          targetCtx.lineWidth = Math.max(1.8, r * 0.22);
-          targetCtx.beginPath();
-          targetCtx.ellipse(0, 0, r * 1.9, r * 0.55, 0, 0, Math.PI * 2);
-          targetCtx.stroke();
-          targetCtx.restore();
-        }
-
-        const grad = targetCtx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, r * 0.1, b.x, b.y, r);
-        grad.addColorStop(0, b.type === 'star' ? '#fef9c3' : '#f8fafc');
-        grad.addColorStop(0.35, b.color);
-        grad.addColorStop(1, b.type === 'star' || b.type === 'red_giant' ? '#7f1d1d' : '#0f172a');
+        const grad = targetCtx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, r * 0.08, b.x, b.y, r);
+        grad.addColorStop(0, b.type === 'star' ? '#fef9c3' : (b.type === 'red_giant' ? '#fecdd3' : '#f8fafc'));
+        grad.addColorStop(0.38, b.color);
+        grad.addColorStop(1, b.type === 'star' ? '#c2410c' : (b.type === 'red_giant' ? '#881337' : '#0f172a'));
         targetCtx.fillStyle = grad;
-        targetCtx.beginPath();
-        targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
-        targetCtx.fill();
+        if (b.type === 'asteroid') {
+          targetCtx.beginPath();
+          for (let k = 0; k < 6; k += 1) {
+            const ang = (k / 6) * Math.PI * 2 + 0.3;
+            const rad = r * (k % 2 === 0 ? 1.05 : 0.78);
+            const px = b.x + Math.cos(ang) * rad;
+            const py = b.y + Math.sin(ang) * rad;
+            if (k === 0) targetCtx.moveTo(px, py);
+            else targetCtx.lineTo(px, py);
+          }
+          targetCtx.closePath();
+          targetCtx.fill();
+        } else {
+          targetCtx.beginPath();
+          targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
       }
     });
 

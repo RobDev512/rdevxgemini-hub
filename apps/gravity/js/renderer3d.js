@@ -1,13 +1,48 @@
 /**
  * =========================================================================
- * SANDBOX DE GRAVEDAD · RENDERIZADOR 3D THREE.JS (window.GRAVITY_RENDERER_3D)
- * - Mapeo de simulación (x, y, z) -> Three.js (x, z, y) (Y arriba)
- * - Estrellas luminosas, discos de acreción, anillos, colas de cometas
- * - Cámara orbital suave, raycast sobre el plano ecuatorial y proyección 2D
+ * SANDBOX DE GRAVEDAD · RENDERIZADOR 3D REALISTA (window.GRAVITY_RENDERER_3D)
+ * - Texturas procedurales equirectangulares (soles, gaseosos, habitables, rocosos)
+ * - Agujero negro estilo Gargantua (sombra, anillo de fotones, disco espiral y jets)
+ * - Púlsar con haces relativistas rotatorios, cometas con doble cola y asteroides 3D
  * =========================================================================
  */
 window.GRAVITY_RENDERER_3D = (function () {
   'use strict';
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '#38bdf8').replace('#', '');
+    const n = parseInt(clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean, 16);
+    if (Number.isNaN(n)) return { r: 56, g: 189, b: 248 };
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function clamp255(v) {
+    return Math.max(0, Math.min(255, Math.round(v)));
+  }
+
+  function rgbStr(r, g, b, a) {
+    if (a == null) return `rgb(${clamp255(r)},${clamp255(g)},${clamp255(b)})`;
+    return `rgba(${clamp255(r)},${clamp255(g)},${clamp255(b)},${a})`;
+  }
+
+  function seededRand(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
 
   function create(canvas) {
     const THREE = window.THREE;
@@ -28,37 +63,36 @@ window.GRAVITY_RENDERER_3D = (function () {
     }
 
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.setClearColor(0x04070f, 1);
+    renderer.setClearColor(0x03060d, 1);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x04070f, 0.00028);
+    scene.fog = new THREE.FogExp2(0x03060d, 0.00024);
 
-    const cam = new THREE.PerspectiveCamera(48, 16 / 9, 1, 12000);
+    const cam = new THREE.PerspectiveCamera(48, 16 / 9, 1, 14000);
     const orbit = {
       yaw: 0.65,
-      pitch: 0.58,
+      pitch: 0.46,
       distance: 920,
       target: new THREE.Vector3(0, 0, 0),
     };
 
     // Lights
-    const amb = new THREE.AmbientLight(0x5a6e94, 0.72);
-    scene.add(amb);
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.45);
-    scene.add(hemi);
+    scene.add(new THREE.AmbientLight(0x52658a, 0.58));
+    scene.add(new THREE.HemisphereLight(0x93c5fd, 0x090f1d, 0.38));
 
-    // 360° starfield
-    const starCount = 1600;
+    // 360° starfield with subtle nebula dust
+    const starCount = 1800;
     const starPos = new Float32Array(starCount * 3);
     const starCols = new Float32Array(starCount * 3);
+    const sRng = seededRand(42019);
     for (let i = 0; i < starCount; i += 1) {
-      const r = 2400 + Math.random() * 2600;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
+      const r = 2400 + sRng() * 2800;
+      const theta = sRng() * Math.PI * 2;
+      const phi = Math.acos(2 * sRng() - 1);
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const tint = i % 9 === 0 ? [0.7, 0.9, 1.0] : (i % 13 === 0 ? [1.0, 0.85, 0.65] : [0.95, 0.97, 1.0]);
+      const tint = i % 9 === 0 ? [0.68, 0.9, 1.0] : (i % 13 === 0 ? [1.0, 0.84, 0.62] : [0.95, 0.97, 1.0]);
       starCols[i * 3] = tint[0];
       starCols[i * 3 + 1] = tint[1];
       starCols[i * 3 + 2] = tint[2];
@@ -66,11 +100,10 @@ window.GRAVITY_RENDERER_3D = (function () {
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starCols, 3));
-    const starPoints = new THREE.Points(
+    scene.add(new THREE.Points(
       starGeo,
-      new THREE.PointsMaterial({ size: 2.6, vertexColors: true, transparent: true, opacity: 0.82 })
-    );
-    scene.add(starPoints);
+      new THREE.PointsMaterial({ size: 2.5, vertexColors: true, transparent: true, opacity: 0.86 })
+    ));
 
     // Optional equatorial grid
     const gridHelper = new THREE.GridHelper(1800, 36, 0x1e3a5f, 0x0f1f36);
@@ -78,38 +111,328 @@ window.GRAVITY_RENDERER_3D = (function () {
     gridHelper.visible = false;
     scene.add(gridHelper);
 
-    // Shared glow texture cache
+    // Procedural texture caches
+    const texCache = new Map();
     const glowTexCache = new Map();
-    function getGlowTexture(hexColor) {
-      if (glowTexCache.has(hexColor)) return glowTexCache.get(hexColor);
+
+    function getGlowTexture(hexColor, innerStop) {
+      const key = `${hexColor}:${innerStop || 0.25}`;
+      if (glowTexCache.has(key)) return glowTexCache.get(key);
       const cv = document.createElement('canvas');
-      cv.width = 128;
-      cv.height = 128;
+      cv.width = 192;
+      cv.height = 192;
       const c = cv.getContext('2d');
-      const g = c.createRadialGradient(64, 64, 6, 64, 64, 62);
+      const g = c.createRadialGradient(96, 96, 4, 96, 96, 94);
       g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.28, hexColor);
+      g.addColorStop(innerStop || 0.24, hexColor);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
+      c.fillRect(0, 0, 192, 192);
       const tex = new THREE.CanvasTexture(cv);
-      glowTexCache.set(hexColor, tex);
+      glowTexCache.set(key, tex);
       return tex;
     }
 
-    const sphereGeo = new THREE.SphereGeometry(1, 24, 18);
-    const ringGeo = new THREE.RingGeometry(1.38, 2.05, 48);
-    const bhRingGeo = new THREE.RingGeometry(1.25, 2.4, 48);
-    const selRingGeo = new THREE.RingGeometry(1.45, 1.58, 36);
-    const tailGeo = new THREE.ConeGeometry(0.55, 1, 10, 1, true);
+    function makeSolarTexture(baseHex, isRedGiant) {
+      const key = `solar:${baseHex}:${isRedGiant}`;
+      if (texCache.has(key)) return texCache.get(key);
+      const w = 256, h = 128;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      const base = hexToRgb(baseHex);
+      const rng = seededRand(hashString(key));
+
+      c.fillStyle = rgbStr(base.r, base.g, base.b);
+      c.fillRect(0, 0, w, h);
+
+      // Plasma granulation cells
+      for (let i = 0; i < 420; i += 1) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const r = 3 + rng() * 14;
+        const hot = rng() > 0.34;
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        if (hot) {
+          g.addColorStop(0, isRedGiant ? 'rgba(255, 196, 120, 0.55)' : 'rgba(255, 250, 200, 0.72)');
+          g.addColorStop(1, 'rgba(255, 140, 40, 0)');
+        } else {
+          g.addColorStop(0, isRedGiant ? 'rgba(95, 12, 24, 0.65)' : 'rgba(180, 55, 10, 0.5)');
+          g.addColorStop(1, 'rgba(120, 30, 0, 0)');
+        }
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+      }
+      // Subtle sunspots
+      for (let i = 0; i < 7; i += 1) {
+        const x = rng() * w;
+        const y = 24 + rng() * (h - 48);
+        const r = 3 + rng() * 6;
+        c.fillStyle = isRedGiant ? 'rgba(55, 6, 16, 0.72)' : 'rgba(120, 32, 6, 0.65)';
+        c.beginPath();
+        c.ellipse(x, y, r * 1.3, r, rng() * Math.PI, 0, Math.PI * 2);
+        c.fill();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makeGasGiantTexture(baseHex) {
+      const key = `gas:${baseHex}`;
+      if (texCache.has(key)) return texCache.get(key);
+      const w = 256, h = 128;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      const base = hexToRgb(baseHex);
+      const rng = seededRand(hashString(key));
+
+      // Multi-layered atmospheric bands
+      for (let y = 0; y < h; y += 1) {
+        const wave = Math.sin((y / h) * Math.PI * 11) * 24 + Math.cos((y / h) * Math.PI * 23) * 14 + (rng() - 0.5) * 6;
+        const poleDark = 1 - Math.pow(Math.abs(y / h - 0.5) * 2, 2.2) * 0.35;
+        c.fillStyle = rgbStr((base.r + wave) * poleDark, (base.g + wave * 0.85) * poleDark, (base.b + wave * 0.65) * poleDark);
+        c.fillRect(0, y, w, 1);
+      }
+      // Subtle cloud turbulence streaks
+      for (let i = 0; i < 48; i += 1) {
+        const y = rng() * h;
+        const thick = 1 + rng() * 3.5;
+        c.fillStyle = rng() > 0.5 ? 'rgba(255,248,220,0.18)' : 'rgba(92,52,18,0.18)';
+        c.fillRect(rng() * w, y, 25 + rng() * 80, thick);
+      }
+      // Great storm oval
+      const sx = 80 + rng() * 96;
+      const sy = h * (0.58 + rng() * 0.14);
+      const sg = c.createRadialGradient(sx, sy, 2, sx, sy, 16);
+      sg.addColorStop(0, 'rgba(186, 68, 36, 0.82)');
+      sg.addColorStop(0.55, 'rgba(220, 118, 62, 0.55)');
+      sg.addColorStop(1, 'rgba(220, 118, 62, 0)');
+      c.fillStyle = sg;
+      c.beginPath();
+      c.ellipse(sx, sy, 18, 10, 0, 0, Math.PI * 2);
+      c.fill();
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makeGasRingTexture() {
+      const key = 'gas_ring';
+      if (texCache.has(key)) return texCache.get(key);
+      const w = 256, h = 16;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      for (let x = 0; x < w; x += 1) {
+        const t = x / w;
+        const edgeFade = Math.sin(t * Math.PI);
+        // Cassini division gap around t = 0.62..0.69
+        const cassini = (t > 0.62 && t < 0.69) ? 0.1 : 1;
+        const fine = 0.62 + 0.38 * Math.sin(t * 95) * Math.cos(t * 37);
+        const alpha = Math.max(0, Math.min(0.85, edgeFade * cassini * fine * 0.92));
+        const r = 218 + 30 * Math.sin(t * 42);
+        const g = 195 + 28 * Math.sin(t * 42);
+        const b = 148 + 20 * Math.cos(t * 28);
+        c.fillStyle = rgbStr(r, g, b, alpha);
+        c.fillRect(x, 0, 1, h);
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makeHabitableTexture(baseHex) {
+      const key = `hab:${baseHex}`;
+      if (texCache.has(key)) return texCache.get(key);
+      const w = 256, h = 128;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      const rng = seededRand(hashString(key));
+
+      // Deep ocean gradient
+      const og = c.createLinearGradient(0, 0, 0, h);
+      og.addColorStop(0, '#0c4a6e');
+      og.addColorStop(0.5, '#0369a1');
+      og.addColorStop(1, '#0c4a6e');
+      c.fillStyle = og;
+      c.fillRect(0, 0, w, h);
+
+      // Continents
+      for (let i = 0; i < 24; i += 1) {
+        const cx = rng() * w;
+        const cy = 22 + rng() * (h - 44);
+        const rx = 12 + rng() * 28;
+        const ry = 8 + rng() * 18;
+        c.fillStyle = rng() > 0.3 ? 'rgba(34, 150, 92, 0.88)' : 'rgba(180, 150, 88, 0.78)';
+        c.beginPath();
+        c.ellipse(cx, cy, rx, ry, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      // Polar ice caps
+      c.fillStyle = 'rgba(241, 245, 249, 0.85)';
+      c.fillRect(0, 0, w, 10);
+      c.fillRect(0, h - 10, w, 10);
+      // Swirling clouds
+      c.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      for (let i = 0; i < 28; i += 1) {
+        c.beginPath();
+        c.ellipse(rng() * w, 10 + rng() * (h - 20), 16 + rng() * 34, 2 + rng() * 4, (rng() - 0.5) * 0.25, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makeRockyTexture(baseHex, craters) {
+      const key = `rocky:${baseHex}:${craters}`;
+      if (texCache.has(key)) return texCache.get(key);
+      const w = 256, h = 128;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      const base = hexToRgb(baseHex);
+      const rng = seededRand(hashString(key));
+
+      c.fillStyle = rgbStr(base.r, base.g, base.b);
+      c.fillRect(0, 0, w, h);
+
+      // Mottled regolith patches
+      for (let i = 0; i < 160; i += 1) {
+        const delta = (rng() - 0.5) * 58;
+        c.fillStyle = rgbStr(base.r + delta, base.g + delta, base.b + delta, 0.32);
+        c.beginPath();
+        c.arc(rng() * w, rng() * h, 4 + rng() * 14, 0, Math.PI * 2);
+        c.fill();
+      }
+      // Impact craters with dark bowl and subtle bright rim
+      for (let i = 0; i < craters; i += 1) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const r = 2.2 + rng() * 7;
+        c.fillStyle = rgbStr(base.r * 0.55, base.g * 0.55, base.b * 0.55, 0.58);
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = rgbStr(base.r + 45, base.g + 45, base.b + 45, 0.38);
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(x - 0.6, y - 0.6, r, 0, Math.PI * 2);
+        c.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makeAccretionDiskTexture() {
+      const key = 'accretion_disk';
+      if (texCache.has(key)) return texCache.get(key);
+      const size = 256;
+      const cv = document.createElement('canvas');
+      cv.width = size; cv.height = size;
+      const c = cv.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+      const g = c.createRadialGradient(cx, cy, size * 0.16, cx, cy, size * 0.5);
+      g.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+      g.addColorStop(0.18, 'rgba(255, 250, 225, 0.98)');
+      g.addColorStop(0.32, 'rgba(253, 186, 116, 0.92)');
+      g.addColorStop(0.55, 'rgba(234, 88, 12, 0.62)');
+      g.addColorStop(0.82, 'rgba(153, 27, 27, 0.24)');
+      g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, size, size);
+
+      // Swirling plasma streaks
+      const rng = seededRand(9907);
+      for (let i = 0; i < 65; i += 1) {
+        const rad = size * (0.2 + rng() * 0.27);
+        const start = rng() * Math.PI * 2;
+        const arc = 0.5 + rng() * 1.4;
+        c.strokeStyle = rng() > 0.45 ? 'rgba(255, 244, 210, 0.36)' : 'rgba(251, 146, 60, 0.28)';
+        c.lineWidth = 1.2 + rng() * 2.8;
+        c.beginPath();
+        c.arc(cx, cy, rad, start, start + arc);
+        c.stroke();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    function makePhotonRingTexture() {
+      const key = 'photon_ring';
+      if (texCache.has(key)) return texCache.get(key);
+      const size = 256;
+      const cv = document.createElement('canvas');
+      cv.width = size; cv.height = size;
+      const c = cv.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+      const g = c.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.48);
+      g.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+      g.addColorStop(0.28, 'rgba(255, 248, 220, 0.96)');
+      g.addColorStop(0.36, 'rgba(251, 146, 60, 0.72)');
+      g.addColorStop(0.54, 'rgba(194, 65, 12, 0.22)');
+      g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(cv);
+      texCache.set(key, tex);
+      return tex;
+    }
+
+    // Shared geometries
+    const sphereGeo = new THREE.SphereGeometry(1, 32, 24);
+    const asteroidGeo = new THREE.IcosahedronGeometry(1, 1);
+    const aPos = asteroidGeo.attributes.position;
+    const aRng = seededRand(7721);
+    for (let i = 0; i < aPos.count; i += 1) {
+      const vx = aPos.getX(i);
+      const vy = aPos.getY(i);
+      const vz = aPos.getZ(i);
+      const scale = 0.76 + (Math.sin(vx * 3.1 + vy * 2.4) * Math.cos(vz * 2.7) * 0.16) + (aRng() - 0.5) * 0.08;
+      aPos.setXYZ(i, vx * scale, vy * scale, vz * scale);
+    }
+    asteroidGeo.computeVertexNormals();
+
+    const gasRingGeo = new THREE.RingGeometry(1.36, 2.28, 64);
+    // Map ring UVs radially from inner (u=0) to outer (u=1)
+    const rPos = gasRingGeo.attributes.position;
+    const rUv = gasRingGeo.attributes.uv;
+    for (let i = 0; i < rPos.count; i += 1) {
+      const x = rPos.getX(i);
+      const y = rPos.getY(i);
+      const dist = Math.hypot(x, y);
+      rUv.setXY(i, (dist - 1.36) / (2.28 - 1.36), 0.5);
+    }
+
+    const diskPlaneGeo = new THREE.PlaneGeometry(6.4, 6.4);
+    const photonGeo = new THREE.RingGeometry(0.98, 1.48, 64);
+    const selRingGeo = new THREE.RingGeometry(1.5, 1.62, 40);
+    const tailGeo = new THREE.ConeGeometry(0.45, 1, 12, 1, true);
     tailGeo.translate(0, -0.5, 0);
     tailGeo.rotateX(Math.PI / 2);
+    const jetGeo = new THREE.ConeGeometry(0.28, 5.2, 14, 1, true);
 
-    const meshPool = new Map(); // id -> { group, sphere, glow, ring, tail, trailLine, trailMat, selRing, light }
+    const meshPool = new Map();
     const fxGroup = new THREE.Group();
     scene.add(fxGroup);
 
-    // Preview trajectory line + ghost sphere
+    // Trajectory preview
     const previewGeo = new THREE.BufferGeometry();
     const previewLine = new THREE.Line(
       previewGeo,
@@ -120,12 +443,11 @@ window.GRAVITY_RENDERER_3D = (function () {
 
     const ghostMesh = new THREE.Mesh(
       sphereGeo,
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6, wireframe: false })
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.58 })
     );
     ghostMesh.visible = false;
     scene.add(ghostMesh);
 
-    // Raycaster & reusable vectors
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     const tmpVec = new THREE.Vector3();
@@ -139,7 +461,7 @@ window.GRAVITY_RENDERER_3D = (function () {
 
     function updateCamera() {
       orbit.pitch = Math.max(-1.42, Math.min(1.42, orbit.pitch));
-      orbit.distance = Math.max(90, Math.min(4800, orbit.distance));
+      orbit.distance = Math.max(85, Math.min(4800, orbit.distance));
       const cp = Math.cos(orbit.pitch);
       const sp = Math.sin(orbit.pitch);
       cam.position.set(
@@ -162,73 +484,280 @@ window.GRAVITY_RENDERER_3D = (function () {
     function createPoolEntry(body, PHYSICS) {
       const def = PHYSICS.BODY_TYPES[body.type] || PHYSICS.BODY_TYPES.rocky;
       const group = new THREE.Group();
+      const baseColor = body.color || def.color;
 
-      let mat;
-      if (body.type === 'blackhole') {
-        mat = new THREE.MeshBasicMaterial({ color: 0x020617 });
-      } else if (def.emissive) {
-        mat = new THREE.MeshBasicMaterial({ color: body.color || def.color });
-      } else {
-        mat = new THREE.MeshStandardMaterial({
-          color: body.color || def.color,
-          roughness: body.type === 'gas' ? 0.55 : 0.72,
-          metalness: body.type === 'asteroid' ? 0.25 : 0.08,
-          emissive: body.type === 'habitable' ? 0x064e3b : 0x000000,
-          emissiveIntensity: body.type === 'habitable' ? 0.35 : 0,
-        });
-      }
-
-      const sphere = new THREE.Mesh(sphereGeo, mat);
-      group.add(sphere);
-
-      // Glow sprite
-      const spriteColor = body.type === 'blackhole' ? '#f97316' : (body.color || def.color);
-      const glowMat = new THREE.SpriteMaterial({
-        map: getGlowTexture(spriteColor),
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        opacity: def.emissive || body.type === 'blackhole' ? 0.92 : (def.atmosphere ? 0.55 : 0.28),
-      });
-      const glow = new THREE.Sprite(glowMat);
-      group.add(glow);
-
-      // Ring (for gas giant or black hole accretion disk)
+      let sphere;
+      let glow;
       let ring = null;
-      if (body.type === 'gas' || body.type === 'blackhole') {
-        const isBh = body.type === 'blackhole';
-        ring = new THREE.Mesh(
-          isBh ? bhRingGeo : ringGeo,
+      let lensedHalo = null;
+      let photonRing = null;
+      let jets = null;
+      let atmo = null;
+      let tail = null;
+      let dustTail = null;
+      let light = null;
+
+      if (body.type === 'blackhole') {
+        // Pure dark event horizon shadow
+        sphere = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color: 0x000000 }));
+        group.add(sphere);
+
+        // Camera-facing gravitational lensing halo + photon ring (Gargantua look)
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: makePhotonRingTexture(),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.96,
+        }));
+        group.add(glow);
+
+        photonRing = new THREE.Mesh(
+          photonGeo,
           new THREE.MeshBasicMaterial({
-            color: isBh ? 0xfb923c : 0xfde047,
+            color: 0xffedd5,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: isBh ? 0.85 : 0.45,
-          })
-        );
-        ring.rotation.x = Math.PI / 2 - 0.35;
-        ring.rotation.z = 0.2;
-        group.add(ring);
-      }
-
-      // Comet tail
-      let tail = null;
-      if (body.type === 'comet') {
-        tail = new THREE.Mesh(
-          tailGeo,
-          new THREE.MeshBasicMaterial({
-            color: 0x7dd3fc,
-            transparent: true,
-            opacity: 0.48,
+            opacity: 0.92,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            side: THREE.DoubleSide,
           })
         );
-        scene.add(tail);
+        group.add(photonRing);
+
+        // Warped top/bottom lensed vertical halo ring
+        lensedHalo = new THREE.Mesh(
+          new THREE.RingGeometry(1.06, 1.55, 64),
+          new THREE.MeshBasicMaterial({
+            color: 0xfb923c,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.42,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        group.add(lensedHalo);
+
+        // Swirling accretion disk
+        ring = new THREE.Mesh(
+          diskPlaneGeo,
+          new THREE.MeshBasicMaterial({
+            map: makeAccretionDiskTexture(),
+            side: THREE.DoubleSide,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.95,
+          })
+        );
+        ring.rotation.x = Math.PI / 2 - 0.18;
+        group.add(ring);
+
+        // Faint relativistic polar jets
+        jets = new THREE.Group();
+        const jetMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.18,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const jTop = new THREE.Mesh(jetGeo, jetMat);
+        jTop.position.y = 3.2;
+        jTop.rotation.x = Math.PI;
+        const jBot = new THREE.Mesh(jetGeo, jetMat);
+        jBot.position.y = -3.2;
+        jets.add(jTop, jBot);
+        group.add(jets);
+      } else if (body.type === 'neutron') {
+        sphere = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color: 0xf5f3ff }));
+        group.add(sphere);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture('#a78bfa', 0.22),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.96,
+        }));
+        group.add(glow);
+
+        jets = new THREE.Group();
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const b1 = new THREE.Mesh(jetGeo, beamMat);
+        b1.position.y = 3.4;
+        b1.rotation.x = Math.PI;
+        const b2 = new THREE.Mesh(jetGeo, beamMat);
+        b2.position.y = -3.4;
+        jets.add(b1, b2);
+        jets.rotation.z = 0.52;
+        group.add(jets);
+
+        light = new THREE.PointLight(0xc4b5fd, 1.35, 2200, 1.2);
+        group.add(light);
+      } else if (body.type === 'star' || body.type === 'red_giant') {
+        const isRG = body.type === 'red_giant';
+        sphere = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshBasicMaterial({ map: makeSolarTexture(baseColor, isRG) })
+        );
+        group.add(sphere);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture(isRG ? '#fb7185' : '#fb923c', 0.22),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.88,
+        }));
+        group.add(glow);
+
+        light = new THREE.PointLight(isRG ? 0xfb7185 : 0xffedd5, isRG ? 1.5 : 1.75, 2800, 1.15);
+        group.add(light);
+      } else if (body.type === 'gas') {
+        sphere = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshStandardMaterial({
+            map: makeGasGiantTexture(baseColor),
+            roughness: 0.62,
+            metalness: 0.05,
+          })
+        );
+        group.add(sphere);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture(baseColor, 0.3),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.22,
+        }));
+        group.add(glow);
+
+        ring = new THREE.Mesh(
+          gasRingGeo,
+          new THREE.MeshBasicMaterial({
+            map: makeGasRingTexture(),
+            side: THREE.DoubleSide,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.9,
+          })
+        );
+        ring.rotation.x = Math.PI / 2 - 0.36;
+        ring.rotation.z = 0.22;
+        group.add(ring);
+      } else if (body.type === 'habitable') {
+        sphere = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshStandardMaterial({
+            map: makeHabitableTexture(baseColor),
+            roughness: 0.56,
+            metalness: 0.1,
+          })
+        );
+        group.add(sphere);
+
+        // Translucent atmospheric scattering shell
+        atmo = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.22,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.BackSide,
+          })
+        );
+        atmo.scale.setScalar(1.12);
+        group.add(atmo);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture('#38bdf8', 0.32),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.38,
+        }));
+        group.add(glow);
+      } else if (body.type === 'asteroid' || body.type === 'comet') {
+        const isComet = body.type === 'comet';
+        sphere = new THREE.Mesh(
+          asteroidGeo,
+          new THREE.MeshStandardMaterial({
+            map: makeRockyTexture(isComet ? '#cffafe' : baseColor, 18),
+            roughness: isComet ? 0.45 : 0.92,
+            metalness: isComet ? 0.15 : 0.22,
+          })
+        );
+        group.add(sphere);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture(isComet ? '#bae6fd' : baseColor, 0.25),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: isComet ? 0.9 : 0.15,
+        }));
+        group.add(glow);
+
+        if (isComet) {
+          tail = new THREE.Mesh(
+            tailGeo,
+            new THREE.MeshBasicMaterial({
+              color: 0x38bdf8,
+              transparent: true,
+              opacity: 0.55,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            })
+          );
+          dustTail = new THREE.Mesh(
+            tailGeo,
+            new THREE.MeshBasicMaterial({
+              color: 0xfde68a,
+              transparent: true,
+              opacity: 0.25,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            })
+          );
+          scene.add(tail, dustTail);
+        }
+      } else {
+        // rocky & moon
+        sphere = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshStandardMaterial({
+            map: makeRockyTexture(baseColor, body.type === 'moon' ? 28 : 16),
+            roughness: 0.85,
+            metalness: 0.08,
+          })
+        );
+        group.add(sphere);
+
+        glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getGlowTexture(baseColor, 0.35),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.18,
+        }));
+        group.add(glow);
       }
 
-      // Selection ring
       const selRing = new THREE.Mesh(
         selRingGeo,
         new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
@@ -236,25 +765,20 @@ window.GRAVITY_RENDERER_3D = (function () {
       selRing.visible = false;
       group.add(selRing);
 
-      // Optional point light for stars
-      let light = null;
-      if (body.type === 'star' || body.type === 'red_giant' || body.type === 'neutron') {
-        light = new THREE.PointLight(body.color || def.color, body.type === 'neutron' ? 1.15 : 1.5, 2200, 1.2);
-        group.add(light);
-      }
-
-      // 3D Trail line
       const trailGeo = new THREE.BufferGeometry();
       const trailMat = new THREE.LineBasicMaterial({
-        color: body.type === 'blackhole' ? 0xf97316 : (body.color || def.trailColor),
+        color: body.type === 'blackhole' ? 0xf97316 : (baseColor || def.trailColor),
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.52,
       });
       const trailLine = new THREE.Line(trailGeo, trailMat);
       scene.add(trailLine);
 
       scene.add(group);
-      return { group, sphere, glow, ring, tail, selRing, light, trailLine, trailGeo, trailMat, type: body.type };
+      return {
+        group, sphere, glow, ring, lensedHalo, photonRing, jets, atmo,
+        tail, dustTail, selRing, light, trailLine, trailGeo, trailMat, type: body.type,
+      };
     }
 
     function disposeEntry(entry) {
@@ -263,6 +787,7 @@ window.GRAVITY_RENDERER_3D = (function () {
       entry.trailGeo.dispose();
       entry.trailMat.dispose();
       if (entry.tail) scene.remove(entry.tail);
+      if (entry.dustTail) scene.remove(entry.dustTail);
       if (entry.sphere.material) entry.sphere.material.dispose();
       if (entry.glow.material) entry.glow.material.dispose();
       if (entry.ring && entry.ring.material) entry.ring.material.dispose();
@@ -270,8 +795,9 @@ window.GRAVITY_RENDERER_3D = (function () {
 
     function syncBodies(bodies, selectedId, showTrails, showGrid, PHYSICS, shockwaves) {
       gridHelper.visible = Boolean(showGrid);
-
+      const nowSec = performance.now() * 0.001;
       const alive = new Set();
+
       bodies.forEach((b) => {
         alive.add(b.id);
         let entry = meshPool.get(b.id);
@@ -285,12 +811,46 @@ window.GRAVITY_RENDERER_3D = (function () {
         entry.group.position.set(b.x, b.z || 0, b.y);
         entry.sphere.scale.setScalar(b.radius);
 
-        const glowScale = def.emissive ? b.radius * 5.2 : (b.type === 'blackhole' ? b.radius * 4.4 : b.radius * 2.8);
-        entry.glow.scale.set(glowScale, glowScale, 1);
+        // Realistic gentle axial spin
+        if (b.type === 'asteroid' || b.type === 'comet') {
+          entry.sphere.rotation.x += 0.012;
+          entry.sphere.rotation.y += 0.018;
+        } else if (b.type === 'star' || b.type === 'red_giant') {
+          entry.sphere.rotation.y += 0.0025;
+        } else if (b.type === 'gas' || b.type === 'habitable' || b.type === 'rocky' || b.type === 'moon') {
+          entry.sphere.rotation.y += 0.006;
+        }
 
-        if (entry.ring) {
-          entry.ring.scale.setScalar(b.radius);
-          if (b.type === 'blackhole') entry.ring.rotation.z += 0.02;
+        if (b.type === 'blackhole') {
+          entry.glow.scale.set(b.radius * 4.4, b.radius * 4.4, 1);
+          if (entry.photonRing) {
+            entry.photonRing.scale.setScalar(b.radius);
+            entry.photonRing.lookAt(cam.position);
+          }
+          if (entry.lensedHalo) {
+            entry.lensedHalo.scale.set(b.radius * 1.05, b.radius * 1.48, 1);
+            entry.lensedHalo.lookAt(cam.position);
+          }
+          if (entry.ring) {
+            entry.ring.scale.setScalar(b.radius);
+            entry.ring.rotation.z = -nowSec * 0.9;
+          }
+          if (entry.jets) {
+            entry.jets.scale.setScalar(b.radius);
+          }
+        } else if (b.type === 'neutron') {
+          entry.glow.scale.set(b.radius * 4.8, b.radius * 4.8, 1);
+          if (entry.jets) {
+            entry.jets.scale.setScalar(b.radius);
+            entry.jets.rotation.y = nowSec * 4.5;
+          }
+        } else {
+          const glowScale = def.emissive
+            ? b.radius * 5.0
+            : (b.type === 'comet' ? b.radius * 4.6 : (b.type === 'habitable' ? b.radius * 3.1 : b.radius * 2.5));
+          entry.glow.scale.set(glowScale, glowScale, 1);
+          if (entry.ring) entry.ring.scale.setScalar(b.radius);
+          if (entry.atmo) entry.atmo.scale.setScalar(b.radius * 1.13);
         }
 
         entry.selRing.visible = b.id === selectedId;
@@ -299,7 +859,7 @@ window.GRAVITY_RENDERER_3D = (function () {
           entry.selRing.lookAt(cam.position);
         }
 
-        // Comet tail away from nearest star
+        // Comet dual tails (ion + dust) pointing away from nearest star
         if (entry.tail) {
           const star = PHYSICS.findNearestStar(b, bodies);
           if (star) {
@@ -307,14 +867,22 @@ window.GRAVITY_RENDERER_3D = (function () {
             const dy = b.y - star.y;
             const dz = (b.z || 0) - (star.z || 0);
             const dist = Math.hypot(dx, dy, dz) || 1;
-            const tailLen = Math.max(26, Math.min(95, 2800 / (dist + 60)));
+            const tailLen = Math.max(28, Math.min(108, 3200 / (dist + 60)));
             entry.tail.visible = true;
             entry.tail.position.set(b.x, b.z || 0, b.y);
-            entry.tail.scale.set(b.radius * 1.4, b.radius * 1.4, tailLen);
-            tmpVec.set(b.x + dx / dist * 10, (b.z || 0) + dz / dist * 10, b.y + dy / dist * 10);
+            entry.tail.scale.set(b.radius * 1.2, b.radius * 1.2, tailLen);
+            tmpVec.set(b.x + (dx / dist) * 10, (b.z || 0) + (dz / dist) * 10, b.y + (dy / dist) * 10);
             entry.tail.lookAt(tmpVec);
+            if (entry.dustTail) {
+              entry.dustTail.visible = true;
+              entry.dustTail.position.set(b.x, b.z || 0, b.y);
+              entry.dustTail.scale.set(b.radius * 2.2, b.radius * 2.2, tailLen * 0.72);
+              tmpVec.set(b.x + (dx / dist) * 10 - (b.vx || 0) * 0.015, (b.z || 0) + (dz / dist) * 10, b.y + (dy / dist) * 10 - (b.vy || 0) * 0.015);
+              entry.dustTail.lookAt(tmpVec);
+            }
           } else {
             entry.tail.visible = false;
+            if (entry.dustTail) entry.dustTail.visible = false;
           }
         }
 
@@ -334,7 +902,6 @@ window.GRAVITY_RENDERER_3D = (function () {
         }
       });
 
-      // Remove dead meshes
       for (const [id, entry] of meshPool.entries()) {
         if (!alive.has(id)) {
           disposeEntry(entry);
@@ -342,7 +909,6 @@ window.GRAVITY_RENDERER_3D = (function () {
         }
       }
 
-      // Sync shockwaves
       while (fxGroup.children.length) {
         const ch = fxGroup.children.pop();
         if (ch.material) ch.material.dispose();
@@ -418,7 +984,7 @@ window.GRAVITY_RENDERER_3D = (function () {
         orbit.target.set(0, 0, 0);
         orbit.distance = 820;
         orbit.yaw = 0.55;
-        orbit.pitch = 0.56;
+        orbit.pitch = 0.44;
         updateCamera();
         return;
       }
@@ -431,7 +997,7 @@ window.GRAVITY_RENDERER_3D = (function () {
       });
       orbit.target.set(cx, cz, cy);
       orbit.distance = Math.max(260, Math.min(2800, maxR * 2.15));
-      orbit.pitch = Math.max(0.32, Math.min(0.75, orbit.pitch));
+      orbit.pitch = Math.max(0.28, Math.min(0.68, orbit.pitch));
       updateCamera();
     }
 
