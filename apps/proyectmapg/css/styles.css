@@ -97,167 +97,215 @@ body.portfolio-mode .edit-only {
 }
 
 /* =========================================================================
-   VISTA ÁRBOL DE VERSIONES POR PROYECTO
+   VISTA ÁRBOL INTERACTIVO DE VERSIONES (NODOS, CURVAS SVG, PAN & ZOOM)
    ========================================================================= */
-.tree-root-card {
+.tree-stage {
   position: relative;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(17, 24, 39, 0.82));
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  width: 100%;
+  height: 68vh;
+  min-height: 500px;
+  max-height: 820px;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background-color: #060a14;
+  background-image:
+    radial-gradient(circle at 12% 50%, rgba(99, 102, 241, 0.14), transparent 36%),
+    radial-gradient(circle at 86% 24%, rgba(6, 182, 212, 0.10), transparent 34%),
+    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: inset 0 0 48px rgba(2, 6, 23, 0.72);
 }
 
-.tree-trunk {
-  position: relative;
-  padding-left: 1.75rem;
+.tree-stage.is-panning {
+  cursor: grabbing;
+}
+
+.tree-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.tree-svg-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tree-edge-pending {
+  stroke-dasharray: 6 5;
+}
+
+.tree-root-node {
+  position: absolute;
+  width: 210px;
+  height: 112px;
+  border-radius: 1.25rem;
+  padding: 0.9rem 1rem;
+  background: linear-gradient(145deg, rgba(30, 27, 75, 0.92), rgba(15, 23, 42, 0.94));
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.18), 0 12px 28px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
-}
-
-.tree-trunk::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: -0.75rem;
-  bottom: 1.65rem;
-  width: 2px;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    rgba(99, 102, 241, 0.72) 0%,
-    rgba(34, 211, 238, 0.62) 48%,
-    rgba(52, 211, 153, 0.52) 100%
-  );
-}
-
-.tree-branch {
-  position: relative;
-}
-
-.tree-branch::before {
-  content: '';
-  position: absolute;
-  left: -1.75rem;
-  top: 1.65rem;
-  width: 1.75rem;
-  height: 2px;
-  background: linear-gradient(90deg, rgba(34, 211, 238, 0.6), rgba(148, 163, 184, 0.32));
-}
-
-.tree-branch::after {
-  content: '';
-  position: absolute;
-  left: calc(-1.75rem - 3px);
-  top: calc(1.65rem - 3px);
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: #22d3ee;
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.75);
-}
-
-.tree-branch-published::after {
-  background: #34d399;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
-}
-
-.tree-branch-in_progress::after {
-  background: #22d3ee;
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.75);
-}
-
-.tree-branch-pending::after {
-  background: #818cf8;
-  box-shadow: 0 0 10px rgba(129, 140, 248, 0.75);
-}
-
-.tree-branch-ideas::after {
-  background: #e879f9;
-  box-shadow: 0 0 10px rgba(232, 121, 249, 0.75);
-}
-
-.tree-subbranch-track {
-  display: flex;
-  align-items: stretch;
-  gap: 0.45rem;
-  overflow-x: auto;
-  padding-bottom: 0.4rem;
-}
-
-.tree-connector {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  color: rgba(148, 163, 184, 0.55);
-  flex: 0 0 auto;
+  gap: 0.35rem;
 }
 
-.tree-node {
-  min-width: 168px;
-  max-width: 230px;
-  flex: 0 0 auto;
-  border-radius: 1rem;
-  padding: 0.72rem 0.82rem;
+.tree-proj-node {
+  position: absolute;
+  width: 236px;
+  height: 82px;
+  border-radius: 1.1rem;
+  padding: 0.65rem 0.8rem;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tree-proj-node:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: 0 10px 26px rgba(6, 182, 212, 0.15);
+}
+
+.tree-proj-published {
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.tree-proj-in_progress {
+  border-color: rgba(34, 211, 238, 0.46);
+}
+
+.tree-proj-pending {
+  border-color: rgba(129, 140, 248, 0.38);
+}
+
+.tree-proj-ideas {
+  border-color: rgba(232, 121, 249, 0.38);
+}
+
+.tree-ver-node {
+  position: absolute;
+  width: 176px;
+  height: 84px;
+  border-radius: 0.95rem;
+  padding: 0.58rem 0.7rem;
   border-width: 1px;
   text-align: left;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.tree-node-editable {
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
-.tree-node-editable:hover {
+.tree-ver-node:hover {
   transform: translateY(-2px);
 }
 
-.tree-node-done {
+.tree-ver-done {
   border-style: solid;
-  border-color: rgba(52, 211, 153, 0.42);
-  background: rgba(16, 185, 129, 0.10);
+  border-color: rgba(52, 211, 153, 0.48);
+  background: rgba(16, 185, 129, 0.14);
 }
 
-.tree-node-editable.tree-node-done:hover {
-  border-color: rgba(52, 211, 153, 0.78);
-  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.16);
+.tree-ver-done:hover {
+  border-color: rgba(52, 211, 153, 0.85);
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.22);
 }
 
-.tree-node-in_progress {
+.tree-ver-in_progress {
   border-style: solid;
-  border-color: rgba(34, 211, 238, 0.52);
-  background: rgba(6, 182, 212, 0.12);
-  box-shadow: 0 0 16px rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.6);
+  background: rgba(6, 182, 212, 0.16);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
 }
 
-.tree-node-editable.tree-node-in_progress:hover {
-  border-color: rgba(34, 211, 238, 0.88);
-  box-shadow: 0 6px 20px rgba(34, 211, 238, 0.22);
+.tree-ver-in_progress:hover {
+  border-color: rgba(34, 211, 238, 0.92);
+  box-shadow: 0 8px 22px rgba(34, 211, 238, 0.28);
 }
 
-.tree-node-pending {
+.tree-ver-pending {
   border-style: dashed;
-  border-color: rgba(129, 140, 248, 0.46);
-  background: rgba(99, 102, 241, 0.08);
+  border-color: rgba(129, 140, 248, 0.5);
+  background: rgba(30, 41, 59, 0.72);
 }
 
-.tree-node-editable.tree-node-pending:hover {
-  border-color: rgba(129, 140, 248, 0.82);
-  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.18);
+.tree-ver-pending:hover {
+  border-color: rgba(129, 140, 248, 0.85);
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.22);
+}
+
+.tree-ver-major {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(168, 85, 247, 0.12));
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.14);
+}
+
+.tree-ver-major:hover {
+  border-color: rgba(251, 191, 36, 0.95);
+  box-shadow: 0 8px 24px rgba(251, 191, 36, 0.28);
+}
+
+.tree-ver-selected {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.tree-add-node {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed rgba(34, 211, 238, 0.55);
+  background: rgba(15, 23, 42, 0.86);
+  color: #67e8f9;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.tree-add-node:hover {
+  transform: scale(1.08);
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.22);
+}
+
+.tree-inspector-bar {
+  position: absolute;
+  left: 0.85rem;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  z-index: 20;
+  border-radius: 1rem;
+  background: rgba(7, 11, 20, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  cursor: default;
 }
 
 @media (max-width: 639px) {
-  .tree-trunk {
-    padding-left: 1.15rem;
-  }
-  .tree-branch::before {
-    left: -1.15rem;
-    width: 1.15rem;
-  }
-  .tree-branch::after {
-    left: calc(-1.15rem - 3px);
-  }
-  .tree-node {
-    min-width: 152px;
+  .tree-stage {
+    height: 62vh;
+    min-height: 440px;
   }
 }
 

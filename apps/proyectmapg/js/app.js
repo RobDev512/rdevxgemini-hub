@@ -42,6 +42,8 @@
     projects: [],
     view: 'kanban',
     treeScope: 'published',
+    treeCollapsed: {},
+    treeSelectedNode: null,
     search: '',
     category: 'all',
     priority: 'all',
@@ -835,132 +837,368 @@
     return '<svg class="w-3.5 h-3.5 text-indigo-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>';
   }
 
+  const treeCamera = {
+    x: 24,
+    y: 24,
+    scale: 0.9,
+    initialized: false,
+    worldW: 1200,
+    worldH: 700,
+    panning: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  };
+
+  function isMajorVersion(ver) {
+    return /^v?([2-9]|\d{2,})\.0$/i.test(String(ver || '').trim());
+  }
+
+  function clampNum(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function applyTreeTransform() {
+    const world = document.getElementById('tree-world');
+    if (world) {
+      world.style.transform = `translate(${treeCamera.x}px, ${treeCamera.y}px) scale(${treeCamera.scale})`;
+    }
+    const label = document.getElementById('tree-zoom-label');
+    if (label) {
+      label.textContent = `${Math.round(treeCamera.scale * 100)}%`;
+    }
+  }
+
+  function fitTreeCamera(fitAll) {
+    const stage = document.getElementById('tree-stage');
+    if (!stage) return;
+    const stageW = stage.clientWidth || 960;
+    const stageH = stage.clientHeight || 560;
+    if (fitAll) {
+      const sx = (stageW - 40) / treeCamera.worldW;
+      const sy = (stageH - 40) / treeCamera.worldH;
+      treeCamera.scale = clampNum(Math.min(sx, sy), 0.32, 1.05);
+      treeCamera.x = Math.round((stageW - treeCamera.worldW * treeCamera.scale) / 2);
+      treeCamera.y = Math.round((stageH - treeCamera.worldH * treeCamera.scale) / 2);
+    } else {
+      const sy = (stageH - 32) / treeCamera.worldH;
+      treeCamera.scale = clampNum(Math.min(0.92, sy), 0.65, 0.95);
+      treeCamera.x = 24;
+      treeCamera.y = Math.round(Math.max(16, (stageH - treeCamera.worldH * treeCamera.scale) / 2));
+    }
+    treeCamera.initialized = true;
+    applyTreeTransform();
+  }
+
+  function zoomTreeAt(factor, clientX, clientY) {
+    const stage = document.getElementById('tree-stage');
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const px = clientX != null ? clientX - rect.left : rect.width / 2;
+    const py = clientY != null ? clientY - rect.top : rect.height / 2;
+    const prev = treeCamera.scale;
+    const next = clampNum(prev * factor, 0.3, 1.6);
+    if (next === prev) return;
+    const worldX = (px - treeCamera.x) / prev;
+    const worldY = (py - treeCamera.y) / prev;
+    treeCamera.scale = next;
+    treeCamera.x = Math.round(px - worldX * next);
+    treeCamera.y = Math.round(py - worldY * next);
+    applyTreeTransform();
+  }
+
   function renderTree(filtered) {
     const activeOnly = filtered.filter((p) => p.status === 'published' || p.status === 'in_progress');
     const items = state.treeScope === 'published'
       ? (activeOnly.length ? activeOnly : filtered)
       : filtered;
 
+    const PAD_X = 36;
+    const PAD_Y = 36;
+    const ROOT_W = 210;
+    const ROOT_H = 112;
+    const PROJ_X = PAD_X + ROOT_W + 78;
+    const PROJ_W = 236;
+    const PROJ_H = 82;
+    const VER_START_X = PROJ_X + PROJ_W + 58;
+    const VER_W = 176;
+    const VER_H = 84;
+    const VER_GAP_X = 36;
+    const ROW_H = 112;
+
+    const worldH = Math.max(460, PAD_Y * 2 + items.length * ROW_H);
+    const rootY = Math.round((worldH - ROOT_H) / 2);
+    const rootRightX = PAD_X + ROOT_W;
+    const rootMidY = Math.round(rootY + ROOT_H / 2);
+
     let doneCount = 0;
     let devCount = 0;
     let pendCount = 0;
+    let majorCount = 0;
+    let maxRight = VER_START_X + 220;
 
-    const branchesHtml = items.map((proj) => {
+    const edgesSvg = [];
+    const nodesHtml = [];
+
+    const edgeColorForProj = (st) => {
+      if (st === 'published') return '#34d399';
+      if (st === 'in_progress') return '#22d3ee';
+      if (st === 'ideas') return '#e879f9';
+      return '#818cf8';
+    };
+
+    const edgeColorForVer = (status, isMajor) => {
+      if (status === 'done') return '#34d399';
+      if (status === 'in_progress') return '#22d3ee';
+      if (isMajor) return '#fbbf24';
+      return '#818cf8';
+    };
+
+    let selectedProj = null;
+    let selectedVer = null;
+
+    items.forEach((proj, i) => {
       const sMeta = STATUS_META[proj.status] || STATUS_META.pending;
       const versions = getProjectVersions(proj);
+      const isCollapsed = Boolean(state.treeCollapsed[proj.id]);
+
       versions.forEach((v) => {
         if (v.status === 'done') doneCount += 1;
         else if (v.status === 'in_progress') devCount += 1;
         else pendCount += 1;
+        if (isMajorVersion(v.ver)) majorCount += 1;
       });
 
-      const nodesHtml = versions.map((v, idx) => {
-        const vStatus = VERSION_STATUS_META[v.status] ? v.status : 'pending';
-        const vMeta = VERSION_STATUS_META[vStatus];
-        const connector = idx > 0
-          ? '<span class="tree-connector" aria-hidden="true"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg></span>'
-          : '';
-        const editable = !state.portfolioMode;
-        const attrs = editable
-          ? `type="button" data-edit-version="${escapeHtml(proj.id)}::${escapeHtml(v.id)}" title="Clic para editar versión"`
-          : 'disabled';
-        const nodeBody = `
-          <div class="flex items-center justify-between gap-2 mb-1.5">
-            <span class="text-xs font-black text-white inline-flex items-center gap-1.5">
-              ${renderVersionStatusIcon(vStatus)}
-              <span>${escapeHtml(v.ver || 'v0.1')}</span>
-            </span>
-            <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${vMeta.badgeCls}">${vMeta.label}</span>
-          </div>
-          <p class="text-[11px] text-slate-300 leading-snug line-clamp-3">${escapeHtml(v.notes || 'Sin notas registradas.')}</p>
-        `;
-        return `${connector}<button ${attrs} class="tree-node tree-node-${vStatus} ${editable ? 'tree-node-editable' : ''}">${nodeBody}</button>`;
-      }).join('');
+      const projY = PAD_Y + i * ROW_H + Math.round((ROW_H - PROJ_H) / 2);
+      const projMidY = Math.round(projY + PROJ_H / 2);
+      const cxRoot = Math.round((rootRightX + PROJ_X) / 2);
+      const pEdgeColor = edgeColorForProj(proj.status);
+      edgesSvg.push(
+        `<path d="M ${rootRightX} ${rootMidY} C ${cxRoot} ${rootMidY}, ${cxRoot} ${projMidY}, ${PROJ_X} ${projMidY}" fill="none" stroke="${pEdgeColor}" stroke-opacity="0.58" stroke-width="2.2" />` +
+        `<circle cx="${PROJ_X}" cy="${projMidY}" r="3.5" fill="${pEdgeColor}" />`
+      );
 
-      const addVersionBtn = `
-        <button type="button" data-add-version="${escapeHtml(proj.id)}" class="edit-only inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-dashed border-cyan-400/45 text-cyan-200 text-[11px] font-bold transition shrink-0" title="Agregar versión a este proyecto">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>Versión</span>
-        </button>
-      `;
+      const toggleIcon = isCollapsed
+        ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>'
+        : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
 
-      const openLink = proj.url
-        ? `<a href="${escapeHtml(proj.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold transition shrink-0" title="Abrir proyecto">
+      const openAnchor = proj.url
+        ? `<a href="${escapeHtml(proj.url)}" target="_blank" rel="noopener noreferrer" data-stop-pan="true" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition shrink-0" title="Abrir proyecto">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            <span class="hidden sm:inline">Abrir</span>
           </a>`
         : '';
 
-      const emptyVersions = !versions.length
-        ? '<p class="text-xs text-slate-500 italic py-2">Sin versiones aún. Agrega la primera desde "+ Versión".</p>'
-        : '';
-
-      return `
-        <article class="tree-branch tree-branch-${escapeHtml(proj.status)} glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <button type="button" data-open-detail="${escapeHtml(proj.id)}" class="flex items-center gap-3 min-w-0 text-left group">
-              <span class="w-10 h-10 rounded-xl bg-slate-950/90 border border-slate-800 group-hover:border-cyan-400/50 flex items-center justify-center text-cyan-300 shrink-0 transition">${renderProjIconHtml(proj.emoji, 'w-5 h-5')}</span>
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="text-sm sm:text-base font-black text-white group-hover:text-cyan-200 transition truncate">${escapeHtml(proj.title)}</h3>
-                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${sMeta.badgeClass}">${escapeHtml(sMeta.label)}</span>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-cyan-200 tabular-nums">${escapeHtml(proj.version || 'v1.0')}</span>
-                </div>
-                <p class="text-[11px] text-slate-400 mt-0.5">${versions.length} ${versions.length === 1 ? 'versión' : 'versiones'} · ${escapeHtml(proj.category || '')}</p>
+      nodesHtml.push(`
+        <div class="tree-proj-node tree-proj-${escapeHtml(proj.status)}" style="left:${PROJ_X}px; top:${projY}px;">
+          <button type="button" data-open-detail="${escapeHtml(proj.id)}" class="flex items-center gap-2.5 flex-1 min-w-0 text-left group">
+            <span class="w-9 h-9 rounded-xl bg-slate-950/90 border border-slate-800 group-hover:border-cyan-400/50 flex items-center justify-center text-cyan-300 shrink-0 transition">${renderProjIconHtml(proj.emoji, 'w-5 h-5')}</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-black text-white group-hover:text-cyan-200 truncate transition">${escapeHtml(proj.title)}</p>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[10px] font-bold text-cyan-300 tabular-nums">${escapeHtml(proj.version || 'v1.0')}</span>
+                <span class="text-[9px] text-slate-400">· ${versions.length} ver.</span>
               </div>
-            </button>
-            <div class="flex items-center gap-2">
-              ${openLink}
-              ${addVersionBtn}
+              <span class="inline-block mt-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${sMeta.badgeClass}">${escapeHtml(sMeta.label)}</span>
             </div>
+          </button>
+          <div class="flex flex-col items-center gap-1 shrink-0">
+            <button type="button" data-toggle-branch="${escapeHtml(proj.id)}" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition" title="${isCollapsed ? 'Expandir rama' : 'Colapsar rama'}">
+              ${toggleIcon}
+            </button>
+            ${openAnchor}
           </div>
-          <div class="tree-subbranch-track custom-scroll">
-            ${nodesHtml || emptyVersions}
+        </div>
+      `);
+
+      if (isCollapsed) {
+        maxRight = Math.max(maxRight, PROJ_X + PROJ_W + 40);
+        return;
+      }
+
+      versions.forEach((v, j) => {
+        const vStatus = VERSION_STATUS_META[v.status] ? v.status : 'pending';
+        const vMeta = VERSION_STATUS_META[vStatus];
+        const major = isMajorVersion(v.ver);
+        const vx = VER_START_X + j * (VER_W + VER_GAP_X);
+        const vy = PAD_Y + i * ROW_H + Math.round((ROW_H - VER_H) / 2);
+        const vMidY = Math.round(vy + VER_H / 2);
+        const prevRightX = j === 0 ? PROJ_X + PROJ_W : vx - VER_GAP_X;
+        const eColor = edgeColorForVer(vStatus, major && vStatus === 'pending');
+        const dashCls = vStatus === 'pending' ? ' tree-edge-pending' : '';
+
+        edgesSvg.push(
+          `<path d="M ${prevRightX} ${projMidY} L ${vx} ${vMidY}" fill="none" stroke="${eColor}" stroke-opacity="${vStatus === 'pending' ? '0.62' : '0.78'}" stroke-width="2" class="${dashCls}" />` +
+          `<circle cx="${vx}" cy="${vMidY}" r="3" fill="${eColor}" />`
+        );
+
+        const isSelected = Boolean(
+          state.portfolioMode &&
+          state.treeSelectedNode &&
+          state.treeSelectedNode.projId === proj.id &&
+          state.treeSelectedNode.nodeId === v.id
+        );
+        if (isSelected) {
+          selectedProj = proj;
+          selectedVer = v;
+        }
+
+        const majorBadge = major
+          ? '<span class="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/45 uppercase tracking-wide shrink-0">Mayor</span>'
+          : '';
+        const nodeClasses = [
+          'tree-ver-node',
+          `tree-ver-${vStatus}`,
+          major && vStatus === 'pending' ? 'tree-ver-major' : '',
+          isSelected ? 'tree-ver-selected' : '',
+        ].filter(Boolean).join(' ');
+
+        const tooltip = state.portfolioMode
+          ? `${v.ver || ''} · ${vMeta.label} (clic para ver detalle)`
+          : `${v.ver || ''} · ${vMeta.label} (clic para editar)`;
+
+        nodesHtml.push(`
+          <button type="button" data-edit-version="${escapeHtml(proj.id)}::${escapeHtml(v.id)}" class="${nodeClasses}" style="left:${vx}px; top:${vy}px;" title="${escapeHtml(tooltip)}">
+            <div class="flex items-center justify-between gap-1.5 w-full">
+              <span class="text-xs font-black text-white inline-flex items-center gap-1 min-w-0">
+                ${renderVersionStatusIcon(vStatus)}
+                <span class="truncate">${escapeHtml(v.ver || 'v0.1')}</span>
+              </span>
+              ${majorBadge || `<span class="text-[8px] font-extrabold px-1.5 py-0.5 rounded-full ${vMeta.badgeCls} shrink-0">${vMeta.label === 'En desarrollo' ? 'En curso' : vMeta.label}</span>`}
+            </div>
+            <p class="text-[10px] text-slate-300 leading-snug line-clamp-2 w-full">${escapeHtml(v.notes || 'Sin notas registradas.')}</p>
+          </button>
+        `);
+
+        maxRight = Math.max(maxRight, vx + VER_W);
+      });
+
+      if (!state.portfolioMode) {
+        const addX = VER_START_X + versions.length * (VER_W + VER_GAP_X);
+        const addY = projMidY - 20;
+        const prevRightX = versions.length === 0 ? PROJ_X + PROJ_W : addX - VER_GAP_X;
+        edgesSvg.push(
+          `<path d="M ${prevRightX} ${projMidY} L ${addX} ${projMidY}" fill="none" stroke="rgba(34, 211, 238, 0.5)" stroke-width="1.8" class="tree-edge-pending" />`
+        );
+        nodesHtml.push(`
+          <button type="button" data-add-version="${escapeHtml(proj.id)}" class="tree-add-node edit-only" style="left:${addX}px; top:${addY}px;" title="Agregar versión a ${escapeHtml(proj.title)}" aria-label="Agregar versión">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          </button>
+        `);
+        maxRight = Math.max(maxRight, addX + 52);
+      }
+    });
+
+    const worldW = Math.max(960, maxRight + PAD_X + 40);
+    treeCamera.worldW = worldW;
+    treeCamera.worldH = worldH;
+
+    const rootNodeHtml = `
+      <div class="tree-root-node" style="left:${PAD_X}px; top:${rootY}px;">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/35 via-cyan-500/30 to-emerald-500/35 border border-cyan-400/50 flex items-center justify-center text-cyan-200 shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
           </div>
-        </article>
+          <div class="min-w-0">
+            <p class="text-xs font-black text-white leading-tight truncate">RDev × Gemini</p>
+            <p class="text-[10px] font-bold text-cyan-300">Hub Raíz</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-slate-300 pt-1 border-t border-slate-700/60 tabular-nums">
+          <span>${items.length} ramas</span>
+          <span>${doneCount + devCount + pendCount} versiones</span>
+        </div>
+      </div>
+    `;
+
+    let inspectorHtml = '';
+    if (selectedProj && selectedVer) {
+      const sV = VERSION_STATUS_META[selectedVer.status] ? selectedVer.status : 'pending';
+      const vMeta = VERSION_STATUS_META[sV];
+      const majorTag = isMajorVersion(selectedVer.ver)
+        ? '<span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/45 uppercase">Versión Mayor</span>'
+        : '';
+      inspectorHtml = `
+        <div class="tree-inspector-bar p-3.5 sm:px-4 flex items-start justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-black text-cyan-300">${escapeHtml(selectedProj.title)}</span>
+              <span class="text-xs font-black text-white inline-flex items-center gap-1">${renderVersionStatusIcon(sV)}${escapeHtml(selectedVer.ver || '')}</span>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${vMeta.badgeCls}">${vMeta.label}</span>
+              ${majorTag}
+            </div>
+            <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(selectedVer.notes || 'Sin notas registradas para esta versión.')}</p>
+          </div>
+          <button type="button" data-close-inspector="true" class="w-8 h-8 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0" aria-label="Cerrar inspector">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
       `;
-    }).join('');
+    }
 
     const scopeBtnCls = (active) => active
       ? 'px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] transition'
       : 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white font-bold text-[11px] transition';
 
     el.viewTree.innerHTML = `
-      <div class="tree-root-card rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500/25 via-cyan-500/20 to-emerald-500/25 border border-cyan-400/40 flex items-center justify-center text-cyan-200 shrink-0">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
-          </div>
-          <div class="min-w-0">
-            <h2 class="text-base sm:text-lg font-black text-white truncate">RDev × Gemini • Hub</h2>
-            <p class="text-[11px] sm:text-xs text-slate-400">Árbol de versiones por proyecto · ${items.length} ${items.length === 1 ? 'rama visible' : 'ramas visibles'}${state.portfolioMode ? '' : ' · Clic en un nodo para editar'}</p>
-          </div>
+      <div class="glass-card rounded-2xl p-3 sm:px-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 tabular-nums">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>${doneCount} Completadas
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 tabular-nums">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>${devCount} En desarrollo
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 tabular-nums">
+            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>${pendCount} Pendientes
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 tabular-nums">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>${majorCount} Mayores
+          </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 lg:justify-end">
-          <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 tabular-nums">
-              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>${doneCount} Completadas
-            </span>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 tabular-nums">
-              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>${devCount} En desarrollo
-            </span>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 tabular-nums">
-              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>${pendCount} Pendientes
-            </span>
-          </div>
-
+        <div class="flex flex-wrap items-center gap-2 lg:justify-end">
           <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800">
             <button type="button" data-tree-scope="published" class="${scopeBtnCls(state.treeScope === 'published')}">Activos (${activeOnly.length})</button>
             <button type="button" data-tree-scope="all" class="${scopeBtnCls(state.treeScope === 'all')}">Todos (${filtered.length})</button>
           </div>
+
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button type="button" data-tree-zoom="out" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar" aria-label="Alejar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <span id="tree-zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">${Math.round(treeCamera.scale * 100)}%</span>
+            <button type="button" data-tree-zoom="in" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar" aria-label="Acercar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <button type="button" data-tree-zoom="fit" class="px-2.5 h-7 inline-flex items-center justify-center rounded-lg text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/15 transition" title="Ajustar todo el árbol a la pantalla">
+              Ajustar todo
+            </button>
+          </div>
         </div>
       </div>
 
-      <div class="tree-trunk">
-        ${branchesHtml}
+      <div id="tree-stage" class="tree-stage">
+        <div class="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
+          Arrastra para mover · Rueda para zoom${state.portfolioMode ? ' · Clic en nodo para detalle' : ' · Clic en nodo para editar'}
+        </div>
+        <div id="tree-world" class="tree-world" style="width:${worldW}px; height:${worldH}px;">
+          <svg class="tree-svg-edges" width="${worldW}" height="${worldH}" viewBox="0 0 ${worldW} ${worldH}" aria-hidden="true">
+            ${edgesSvg.join('')}
+          </svg>
+          ${rootNodeHtml}
+          ${nodesHtml.join('')}
+        </div>
+        ${inspectorHtml}
       </div>
     `;
+
+    if (!treeCamera.initialized) {
+      requestAnimationFrame(() => fitTreeCamera(false));
+    } else {
+      applyTreeTransform();
+    }
   }
 
   function openVersionModal(projId, nodeId = null) {
@@ -1261,11 +1499,40 @@
 
     if (el.viewTree) {
       el.viewTree.addEventListener('click', (e) => {
+        const zoomBtn = e.target.closest('[data-tree-zoom]');
+        if (zoomBtn) {
+          const action = zoomBtn.getAttribute('data-tree-zoom');
+          if (action === 'in') zoomTreeAt(1.18);
+          else if (action === 'out') zoomTreeAt(1 / 1.18);
+          else if (action === 'fit') fitTreeCamera(true);
+          else if (action === 'reset') fitTreeCamera(false);
+          UIAudio.click();
+          return;
+        }
         const scopeBtn = e.target.closest('[data-tree-scope]');
         if (scopeBtn) {
           state.treeScope = scopeBtn.getAttribute('data-tree-scope') === 'all' ? 'all' : 'published';
+          state.treeSelectedNode = null;
+          treeCamera.initialized = false;
           renderAll();
           UIAudio.click();
+          return;
+        }
+        const toggleBranchBtn = e.target.closest('[data-toggle-branch]');
+        if (toggleBranchBtn) {
+          const pid = toggleBranchBtn.getAttribute('data-toggle-branch');
+          state.treeCollapsed[pid] = !state.treeCollapsed[pid];
+          if (state.treeSelectedNode && state.treeSelectedNode.projId === pid && state.treeCollapsed[pid]) {
+            state.treeSelectedNode = null;
+          }
+          renderAll();
+          UIAudio.click();
+          return;
+        }
+        const closeInspBtn = e.target.closest('[data-close-inspector]');
+        if (closeInspBtn) {
+          state.treeSelectedNode = null;
+          renderAll();
           return;
         }
         const addBtn = e.target.closest('[data-add-version]');
@@ -1278,12 +1545,17 @@
         }
         const editBtn = e.target.closest('[data-edit-version]');
         if (editBtn) {
-          if (!state.portfolioMode) {
-            const raw = editBtn.getAttribute('data-edit-version') || '';
-            const sep = raw.indexOf('::');
-            if (sep > 0) {
-              UIAudio.click();
-              openVersionModal(raw.slice(0, sep), raw.slice(sep + 2));
+          const raw = editBtn.getAttribute('data-edit-version') || '';
+          const sep = raw.indexOf('::');
+          if (sep > 0) {
+            const pid = raw.slice(0, sep);
+            const nid = raw.slice(sep + 2);
+            UIAudio.click();
+            if (!state.portfolioMode) {
+              openVersionModal(pid, nid);
+            } else {
+              state.treeSelectedNode = { projId: pid, nodeId: nid };
+              renderAll();
             }
           }
           return;
@@ -1294,6 +1566,45 @@
           openDetailModal(detailBtn.getAttribute('data-open-detail'));
         }
       });
+
+      el.viewTree.addEventListener('pointerdown', (e) => {
+        const stage = e.target.closest('#tree-stage');
+        if (!stage) return;
+        if (e.target.closest('button, a, .tree-inspector-bar')) return;
+        treeCamera.panning = true;
+        treeCamera.pointerId = e.pointerId;
+        treeCamera.startX = e.clientX;
+        treeCamera.startY = e.clientY;
+        treeCamera.origX = treeCamera.x;
+        treeCamera.origY = treeCamera.y;
+        stage.classList.add('is-panning');
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      el.viewTree.addEventListener('pointermove', (e) => {
+        if (!treeCamera.panning || e.pointerId !== treeCamera.pointerId) return;
+        treeCamera.x = Math.round(treeCamera.origX + (e.clientX - treeCamera.startX));
+        treeCamera.y = Math.round(treeCamera.origY + (e.clientY - treeCamera.startY));
+        applyTreeTransform();
+      });
+
+      const endTreePan = (e) => {
+        if (!treeCamera.panning || (e.pointerId != null && e.pointerId !== treeCamera.pointerId)) return;
+        treeCamera.panning = false;
+        treeCamera.pointerId = null;
+        const stage = document.getElementById('tree-stage');
+        if (stage) stage.classList.remove('is-panning');
+      };
+      el.viewTree.addEventListener('pointerup', endTreePan);
+      el.viewTree.addEventListener('pointercancel', endTreePan);
+
+      el.viewTree.addEventListener('wheel', (e) => {
+        const stage = e.target.closest('#tree-stage');
+        if (!stage) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+        zoomTreeAt(factor, e.clientX, e.clientY);
+      }, { passive: false });
     }
 
     el.viewKanban.addEventListener('dragstart', (e) => {
