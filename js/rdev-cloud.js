@@ -231,12 +231,13 @@ window.RDEV_CLOUD = (function () {
       '.rdev-auth-pill.is-user{border:2px solid #f43f5e;color:#fda4af;background:rgba(244,63,94,.14);box-shadow:0 0 0 2px rgba(244,63,94,.16);}',
       '.rdev-auth-pill.is-user:hover{background:rgba(244,63,94,.24);border-color:#fb7185;color:#ffe4e6;}',
       '.rdev-auth-pill svg{width:18px;height:18px;display:block;}',
+      '.rdev-auth-row{flex:1 1 auto;min-width:0;}',
       '.rdev-auth-slot{display:inline-flex;align-items:center;gap:9px;margin-left:auto;padding-left:12px;border-left:1px solid rgba(148,163,184,.24);flex-shrink:0;cursor:pointer;}',
-      '.rdev-auth-username{display:none;font-family:Inter,system-ui,-apple-system,sans-serif;font-size:.78rem;font-weight:700;color:#94a3b8;white-space:nowrap;max-width:165px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;user-select:none;transition:color .15s ease;}',
+      '.rdev-auth-username{display:none;font-family:Inter,system-ui,-apple-system,sans-serif;font-size:.78rem;font-weight:700;color:#94a3b8;white-space:nowrap;max-width:155px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;user-select:none;transition:color .15s ease;}',
       '.rdev-auth-slot:hover .rdev-auth-username{color:#e2e8f0;}',
       '.rdev-auth-slot.is-admin .rdev-auth-username{color:#a7f3d0;}',
       '.rdev-auth-slot.is-user .rdev-auth-username{color:#fecdd3;}',
-      '@media (min-width:900px){.rdev-auth-username{display:inline-block;}}',
+      '@media (min-width:640px){.rdev-auth-username{display:inline-block;}}',
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -504,6 +505,7 @@ window.RDEV_CLOUD = (function () {
       slot.className = 'rdev-auth-slot';
       const nameSpan = document.createElement('span');
       nameSpan.className = 'rdev-auth-username';
+      buttonEl.parentElement.classList.add('rdev-auth-row');
       buttonEl.parentElement.insertBefore(slot, buttonEl);
       slot.appendChild(nameSpan);
       slot.appendChild(buttonEl);
