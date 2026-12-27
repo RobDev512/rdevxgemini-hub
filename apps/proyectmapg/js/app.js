@@ -391,7 +391,57 @@
     UIAudio.setEnabled(state.soundEnabled);
   }
 
+  const historyStack = { undo: [], redo: [], lastSnap: null, restoring: false };
+
+  function pushPmgHistory() {
+    if (historyStack.restoring || state.portfolioMode) return;
+    const cur = JSON.stringify({ hubTitle: state.hubTitle, projects: state.projects });
+    if (historyStack.lastSnap && historyStack.lastSnap !== cur) {
+      historyStack.undo.push(historyStack.lastSnap);
+      if (historyStack.undo.length > 35) historyStack.undo.shift();
+      historyStack.redo.length = 0;
+    }
+    historyStack.lastSnap = cur;
+  }
+
+  function applyPmgSnapshot(raw) {
+    try {
+      const snap = JSON.parse(raw);
+      historyStack.restoring = true;
+      state.hubTitle = snap.hubTitle || DEFAULT_HUB_TITLE;
+      state.projects = Array.isArray(snap.projects) ? snap.projects : [];
+      historyStack.lastSnap = raw;
+      if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
+      saveState(true);
+      renderAll();
+    } finally {
+      historyStack.restoring = false;
+    }
+  }
+
+  function undoPmg() {
+    if (state.portfolioMode || !historyStack.undo.length) return;
+    const cur = JSON.stringify({ hubTitle: state.hubTitle, projects: state.projects });
+    historyStack.redo.push(cur);
+    applyPmgSnapshot(historyStack.undo.pop());
+    UIAudio.click();
+    showToast('Cambio deshecho.');
+  }
+
+  function redoPmg() {
+    if (state.portfolioMode || !historyStack.redo.length) return;
+    const cur = JSON.stringify({ hubTitle: state.hubTitle, projects: state.projects });
+    historyStack.undo.push(cur);
+    applyPmgSnapshot(historyStack.redo.pop());
+    UIAudio.click();
+    showToast('Cambio rehecho.');
+  }
+
   function saveState(markUnsaved = true) {
+    if (markUnsaved) pushPmgHistory();
+    else if (!historyStack.lastSnap) {
+      historyStack.lastSnap = JSON.stringify({ hubTitle: state.hubTitle, projects: state.projects });
+    }
     const serialized = JSON.stringify({
       hubTitle: state.hubTitle,
       projects: state.projects,
@@ -1726,8 +1776,14 @@
         const stage = e.target.closest('#tree-stage');
         if (!stage) return;
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        zoomTreeAt(factor, e.clientX, e.clientY);
+        if (e.ctrlKey || e.metaKey) {
+          const factor = Math.exp(-e.deltaY * 0.0045);
+          zoomTreeAt(Math.max(0.8, Math.min(1.25, factor)), e.clientX, e.clientY);
+        } else {
+          treeCamera.x = Math.round(treeCamera.x - e.deltaX);
+          treeCamera.y = Math.round(treeCamera.y - e.deltaY);
+          applyTreeTransform();
+        }
       }, { passive: false });
     }
 
@@ -1942,6 +1998,28 @@
         else if (!el.editorModal.classList.contains('hidden')) closeEditorModal();
         else if (!el.detailModal.classList.contains('hidden')) closeDetailModal();
         else if (!el.dataModal.classList.contains('hidden')) closeDataModal();
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'k' && el.searchInput) {
+        e.preventDefault();
+        el.searchInput.focus();
+        el.searchInput.select();
+        return;
+      }
+
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
+      if (editing) return;
+
+      if (mod && k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoPmg();
+      } else if ((mod && k === 'z' && e.shiftKey) || (mod && k === 'y')) {
+        e.preventDefault();
+        redoPmg();
       }
     });
   }

@@ -114,6 +114,55 @@
     };
   }
 
+  const pathUndoStack = [];
+  const pathRedoStack = [];
+
+  function snapshotGrid() {
+    return JSON.stringify({
+      rows: state.rows,
+      cols: state.cols,
+      start: state.start,
+      goal: state.goal,
+      grid: state.grid,
+    });
+  }
+
+  function pushGridHistory() {
+    pathUndoStack.push(snapshotGrid());
+    if (pathUndoStack.length > 35) pathUndoStack.shift();
+    pathRedoStack.length = 0;
+  }
+
+  function restoreGridSnapshot(raw) {
+    try {
+      const snap = JSON.parse(raw);
+      if (!snap || !Array.isArray(snap.grid)) return;
+      state.rows = snap.rows;
+      state.cols = snap.cols;
+      state.start = snap.start;
+      state.goal = snap.goal;
+      state.grid = snap.grid;
+      buildArena();
+      saveState(true);
+    } catch (_) {}
+  }
+
+  function undoGrid() {
+    if (!pathUndoStack.length) return;
+    pathRedoStack.push(snapshotGrid());
+    restoreGridSnapshot(pathUndoStack.pop());
+    AUDIO.click();
+    showToast('Trazo deshecho.');
+  }
+
+  function redoGrid() {
+    if (!pathRedoStack.length) return;
+    pathUndoStack.push(snapshotGrid());
+    restoreGridSnapshot(pathRedoStack.pop());
+    AUDIO.click();
+    showToast('Trazo rehecho.');
+  }
+
   function saveState(syncCloud) {
     const payload = buildSerializableState();
     try {
@@ -121,7 +170,7 @@
     } catch (_) {}
     if (syncCloud && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.isAdmin === 'function' && window.RDEV_CLOUD.isAdmin()) {
       if (typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
-        window.RDEV_CLOUD.scheduleAutoSave('pathfinding', payload, 1200);
+        window.RDEV_CLOUD.scheduleAutoSave('pathfinding', buildSerializableState, null, 1400);
       }
     }
   }
@@ -826,6 +875,7 @@
         AUDIO.unlock();
         const cell = pointerToCell(cv, e.clientX, e.clientY);
         if (!cell) return;
+        pushGridHistory();
         if (cell.r === state.start.r && cell.c === state.start.c) {
           sim.activePointer = { mode: 'start', drawVal: 0, lastKey: null };
         } else if (cell.r === state.goal.r && cell.c === state.goal.c) {
@@ -932,6 +982,7 @@
       AUDIO.click();
     });
     el.btnClearAll.addEventListener('click', () => {
+      pushGridHistory();
       state.grid = ALGO.createEmptyGrid(state.rows, state.cols);
       resetPathsOnly();
       saveState(true);
@@ -1005,6 +1056,7 @@
     });
 
     el.btnGenerateMaze.addEventListener('click', () => {
+      pushGridHistory();
       state.mazeType = el.mazeTypeSelect.value;
       state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal);
       resetPathsOnly();
@@ -1042,9 +1094,25 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !e.target.matches('input, select, textarea, button')) {
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      const editing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
+      if (editing) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (e.code === 'Space' && tag !== 'BUTTON') {
         e.preventDefault();
         toggleRunPause();
+      } else if (mod && k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoGrid();
+      } else if ((mod && k === 'z' && e.shiftKey) || (mod && k === 'y')) {
+        e.preventDefault();
+        redoGrid();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        resetPathsOnly();
+        AUDIO.click();
       }
     });
 

@@ -98,7 +98,51 @@
     el.tierCloudStatus.textContent = text;
   }
 
+  const tierHistory = { undo: [], redo: [], lastSnap: null, restoring: false };
+
+  function recordTierHistory() {
+    if (tierHistory.restoring) return;
+    const cur = JSON.stringify({ title: state.title, cardStyle: state.cardStyle, tiers: state.tiers, pool: state.pool });
+    if (tierHistory.lastSnap && tierHistory.lastSnap !== cur) {
+      tierHistory.undo.push(tierHistory.lastSnap);
+      if (tierHistory.undo.length > 35) tierHistory.undo.shift();
+      tierHistory.redo.length = 0;
+    }
+    tierHistory.lastSnap = cur;
+  }
+
+  function applyTierSnapshot(raw) {
+    try {
+      const snap = JSON.parse(raw);
+      tierHistory.restoring = true;
+      state.title = snap.title;
+      state.cardStyle = snap.cardStyle;
+      state.tiers = snap.tiers;
+      state.pool = snap.pool;
+      tierHistory.lastSnap = raw;
+      saveState();
+      renderAll();
+    } finally {
+      tierHistory.restoring = false;
+    }
+  }
+
+  function undoTier() {
+    if (!tierHistory.undo.length) return;
+    tierHistory.redo.push(tierHistory.lastSnap || JSON.stringify({ title: state.title, cardStyle: state.cardStyle, tiers: state.tiers, pool: state.pool }));
+    applyTierSnapshot(tierHistory.undo.pop());
+    showToast('Cambio deshecho.');
+  }
+
+  function redoTier() {
+    if (!tierHistory.redo.length) return;
+    tierHistory.undo.push(tierHistory.lastSnap || JSON.stringify({ title: state.title, cardStyle: state.cardStyle, tiers: state.tiers, pool: state.pool }));
+    applyTierSnapshot(tierHistory.redo.pop());
+    showToast('Cambio rehecho.');
+  }
+
   function saveState() {
+    recordTierHistory();
     const ok = STORAGE.saveState(state);
     if (!ok) showToast('Advertencia: almacenamiento local lleno. Quita algunas imágenes.');
     if (isAdminMode() && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
@@ -659,6 +703,19 @@
       if (e.key === 'Escape') {
         if (!el.quickRankModal.classList.contains('hidden')) closeQuickRankModal();
         else if (!el.dataModal.classList.contains('hidden')) closeDataModal();
+        return;
+      }
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
+      if (editing) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoTier();
+      } else if ((mod && k === 'z' && e.shiftKey) || (mod && k === 'y')) {
+        e.preventDefault();
+        redoTier();
       }
     });
   }
