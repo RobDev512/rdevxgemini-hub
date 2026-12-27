@@ -438,73 +438,68 @@
             </button>
 
             <button
-              id="simulate-round-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-              title="Resolver al azar los partidos pendientes de la ronda actual"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>Simular ronda</span>
-            </button>
-
-            <button
-              id="reset-bracket-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
-              <span>Reiniciar</span>
-            </button>
-
-            <button
-              id="copy-bracket-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-              <span>WhatsApp</span>
-            </button>
-
-            <button
-              id="export-bracket-excel-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
-              <span>Excel</span>
-            </button>
-
-            <button
-              id="room-status-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5"
-              title="Cuenta de Organizador y gestión de salas en vivo"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Cuenta Organizador</span>
-            </button>
-
-            <button
               id="open-live-btn"
               type="button"
-              class="px-3 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5"
+              class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-bold text-xs sm:text-sm transition active:scale-95 flex items-center gap-2"
               title="Publicar y abrir vista en vivo para árbitros y espectadores"
             >
               <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
-              <span>Vista en Vivo</span>
+              <span id="open-live-label">Vista en Vivo</span>
             </button>
 
-            <button
-              id="copy-live-link-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5"
-              title="Copiar enlace de la vista en vivo para compartir"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-              <span class="hidden sm:inline">Link en Vivo</span>
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="simulate-round-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Simular ronda al azar"
+                aria-label="Simular ronda al azar"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </button>
 
-            <div class="flex flex-wrap items-center gap-3 ml-auto px-2 py-1">
+              <button
+                id="reset-bracket-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Reiniciar avances del torneo"
+                aria-label="Reiniciar avances del torneo"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+              </button>
+
+              <button
+                id="copy-live-link-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 transition active:scale-95"
+                title="Copiar enlace de Vista en Vivo"
+                aria-label="Copiar enlace de Vista en Vivo"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              </button>
+
+              <button
+                id="copy-bracket-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Copiar llaves para WhatsApp"
+                aria-label="Copiar llaves para WhatsApp"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
+
+              <button
+                id="export-bracket-excel-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Exportar llaves a Excel (.xlsx)"
+                aria-label="Exportar llaves a Excel (.xlsx)"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 ml-auto px-1 py-1">
               <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer select-none">
                 <input id="third-place-toggle" type="checkbox" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" checked />
                 <span>3er Lugar</span>

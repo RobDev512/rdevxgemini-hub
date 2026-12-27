@@ -34,8 +34,6 @@
     liveRoomBadge: document.getElementById('live-room-badge'),
     liveRefreshBtn: document.getElementById('live-refresh-btn'),
     liveCopyLinkBtn: document.getElementById('live-copy-link-btn'),
-    liveEditorLink: document.getElementById('live-editor-link'),
-    liveOrgBtn: document.getElementById('live-org-btn'),
     rdevAuthBtn: document.getElementById('rdev-auth-btn'),
 
     liveRoleBanner: document.getElementById('live-role-banner'),
@@ -348,18 +346,10 @@
 
   function updateRoleUI() {
     const admin = canReferee();
-    const org = ROOMS ? ROOMS.getOrgUser() : null;
     if (el.liveRoomBadge) {
       el.liveRoomBadge.classList.toggle('hidden', !roomCodeParam);
       if (roomCodeParam) el.liveRoomBadge.textContent = 'Sala: ' + roomCodeParam;
     }
-    if (el.liveOrgBtn) {
-      const span = el.liveOrgBtn.querySelector('span');
-      if (span) span.textContent = org ? ('@' + org.username) : 'Organizador';
-    }
-
-    el.liveEditorLink.classList.toggle('hidden', !admin);
-    el.liveEditorLink.classList.toggle('flex', admin);
 
     const roomTag = roomCodeParam ? (' · Sala ' + roomCodeParam) : '';
     if (admin) {
@@ -698,14 +688,6 @@
       });
     });
 
-    if (el.liveOrgBtn && ROOMS) {
-      el.liveOrgBtn.addEventListener('click', function () {
-        ROOMS.openOrgModal(function () {
-          renderAll();
-        });
-      });
-    }
-
     function onPick(e) {
       if (!canReferee()) return;
       const btn = e.target.closest('[data-pick-tree]');
@@ -745,11 +727,16 @@
 
   function init() {
     bindEvents();
-    if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
+    if (ROOMS && typeof ROOMS.bindUnifiedAuthButton === 'function') {
+      ROOMS.bindUnifiedAuthButton(el.rdevAuthBtn, function () {
+        renderAll();
+      });
+    } else if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
       window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, function () {
         renderAll();
       }, { variant: 'header' });
     }
+    window.addEventListener('rdev:admin-changed', renderAll);
     window.addEventListener('brackets:org-changed', renderAll);
     fetchLiveData(false);
     refreshTimer = setInterval(function () { fetchLiveData(false); }, REFRESH_INTERVAL_MS);

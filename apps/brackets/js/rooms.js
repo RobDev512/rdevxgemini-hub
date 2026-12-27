@@ -211,7 +211,11 @@ window.BRACKETS_ROOMS = (function () {
         emitChange();
         return { ok: true, user: getOrgUser() };
       }
-      return { ok: false, error: (json && json.error) || 'Usuario o contraseña incorrectos.' };
+      return {
+        ok: false,
+        authError: Boolean(json && json.authError),
+        error: (json && json.error) || 'Usuario o contraseña incorrectos.',
+      };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || 'Error de conexión') };
     }
@@ -372,7 +376,7 @@ window.BRACKETS_ROOMS = (function () {
               '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' +
             '</div>' +
             '<div>' +
-              '<h2 class="br-org-title">Cuenta de Organizador</h2>' +
+              '<h2 class="br-org-title">Acceder · Torneo &amp; Salas</h2>' +
               '<p class="br-org-sub">Publica y arbitra tus propias salas en vivo</p>' +
             '</div>' +
           '</div>' +
@@ -382,8 +386,8 @@ window.BRACKETS_ROOMS = (function () {
           '</div>' +
           '<form id="br-org-form">' +
             '<div class="br-org-field">' +
-              '<label class="br-org-label" for="br-org-user">Usuario (3-24 letras o números)</label>' +
-              '<input id="br-org-user" class="br-org-input" type="text" maxlength="24" placeholder="ej. carlos_gg" autocomplete="username" required />' +
+              '<label class="br-org-label" for="br-org-user">' + (isReg ? 'Usuario (3-24 letras o números)' : 'Usuario o correo') + '</label>' +
+              '<input id="br-org-user" class="br-org-input" type="text" maxlength="' + (isReg ? '24' : '64') + '" placeholder="' + (isReg ? 'ej. carlos_gg' : 'ej. carlos_gg o tu correo') + '" autocomplete="username" required />' +
             '</div>' +
             (isReg
               ? '<div class="br-org-field">' +
@@ -393,14 +397,14 @@ window.BRACKETS_ROOMS = (function () {
               : '') +
             '<div class="br-org-field">' +
               '<label class="br-org-label" for="br-org-pass">Contraseña ' + (isReg ? '(mín. 6 caracteres)' : '') + '</label>' +
-              '<input id="br-org-pass" class="br-org-input" type="password" minlength="6" placeholder="••••••••" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" required />' +
+              '<input id="br-org-pass" class="br-org-input" type="password"' + (isReg ? ' minlength="6"' : '') + ' placeholder="••••••••" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" required />' +
             '</div>' +
             '<p id="br-org-err" class="br-org-error is-hidden"></p>' +
             '<button id="br-org-submit" type="submit" class="br-org-btn br-org-btn-primary">' +
-              (isReg ? 'Crear cuenta y continuar' : 'Entrar a mis salas') +
+              (isReg ? 'Crear cuenta y continuar' : 'Entrar') +
             '</button>' +
           '</form>' +
-          '<p class="br-org-note">Tu cuenta es independiente y gratuita. Solo puedes administrar las salas de torneo que tú crees.</p>' +
+          '<p class="br-org-note">Si eres espectador no necesitas cuenta. Las cuentas gratuitas solo administran sus propias salas de torneo.</p>' +
         '</div>';
 
       modal.querySelector('[data-org-close]').addEventListener('click', closeOrgModal);
@@ -422,18 +426,40 @@ window.BRACKETS_ROOMS = (function () {
         const dEl = modal.querySelector('#br-org-display');
         const d = dEl ? dEl.value.trim() : '';
 
+        if (isReg && u.indexOf('@') !== -1) {
+          errEl.textContent = 'Para crear cuenta usa un nombre de usuario corto sin @ (ej. carlos_gg).';
+          errEl.classList.remove('is-hidden');
+          return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = isReg ? 'Creando cuenta...' : 'Verificando...';
-        const res = isReg ? await registerOrg(u, d, p) : await loginOrg(u, p);
-        if (res.ok) {
+
+        let res;
+        if (isReg) {
+          res = await registerOrg(u, d, p);
+        } else if (u.indexOf('@') !== -1 && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.verifyCredentials === 'function') {
+          const adm = await window.RDEV_CLOUD.verifyCredentials(u, p);
+          res = adm && adm.ok ? { ok: true, user: { isMaster: true } } : { ok: false, error: (adm && adm.error) || 'Usuario o contraseña incorrectos.' };
+        } else {
+          res = await loginOrg(u, p);
+          if (!res.ok && res.authError && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.verifyCredentials === 'function') {
+            const adm = await window.RDEV_CLOUD.verifyCredentials(u, p);
+            if (adm && adm.ok) {
+              res = { ok: true, user: { isMaster: true } };
+            }
+          }
+        }
+
+        if (res && res.ok) {
           closeOrgModal();
           notifyModalAuth(res.user);
           return;
         }
-        errEl.textContent = res.error || 'Ocurrió un error.';
+        errEl.textContent = (res && res.error) || 'Ocurrió un error.';
         errEl.classList.remove('is-hidden');
         submitBtn.disabled = false;
-        submitBtn.textContent = isReg ? 'Crear cuenta y continuar' : 'Entrar a mis salas';
+        submitBtn.textContent = isReg ? 'Crear cuenta y continuar' : 'Entrar';
       });
     }
     draw();
@@ -530,15 +556,120 @@ window.BRACKETS_ROOMS = (function () {
     });
   }
 
-  function openOrgModal(onChange, options) {
+  function renderMasterAdminProfileView(modal, options) {
+    const opts = options || {};
+    const displayName = (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getDisplayUser === 'function')
+      ? window.RDEV_CLOUD.getDisplayUser()
+      : 'RobDev - Admin';
+    const activeCode = getActiveRoom();
+    const initial = (displayName.charAt(0) || 'A').toUpperCase();
+
+    modal.innerHTML =
+      '<div class="br-org-card">' +
+        '<div class="br-org-bar"></div>' +
+        '<button type="button" class="br-org-close" data-org-close aria-label="Cerrar">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+        '</button>' +
+        '<div class="br-org-head">' +
+          '<div class="br-org-logo">' +
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' +
+          '</div>' +
+          '<div>' +
+            '<h2 class="br-org-title">Sesión activa · Admin y Salas</h2>' +
+            '<p class="br-org-sub">Acceso completo al Hub y a todas las salas</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="br-org-profile">' +
+          '<div class="br-org-avatar" style="background:linear-gradient(135deg,#34d399,#22d3ee);">' + escapeHtml(initial) + '</div>' +
+          '<div style="min-width:0;flex:1;">' +
+            '<p style="margin:0;font-size:.94rem;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(displayName) + '</p>' +
+            '<p style="margin:2px 0 0;font-size:.72rem;color:#6ee7b7;font-weight:700;">' + (activeCode ? ('Sala activa: ' + escapeHtml(activeCode)) : 'Admin Maestro · Auto-Sync activo') + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+          '<button type="button" id="br-new-room-btn" class="br-org-btn br-org-btn-primary">+ Nueva sala</button>' +
+          (activeCode
+            ? '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary">Copiar link (' + escapeHtml(activeCode) + ')</button>'
+            : '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary" disabled>Sin sala activa</button>') +
+        '</div>' +
+        '<button type="button" id="br-open-hub-admin-btn" class="br-org-btn br-org-btn-secondary" style="margin-bottom:8px;">Editar nombre visible / Hub Admin</button>' +
+        '<button type="button" id="br-org-logout-btn" class="br-org-btn br-org-btn-danger">Cerrar sesión</button>' +
+      '</div>';
+
+    modal.querySelector('[data-org-close]').addEventListener('click', closeOrgModal);
+    modal.querySelector('#br-new-room-btn').addEventListener('click', function () {
+      const code = generateRoomCode();
+      setActiveRoom(code);
+      if (typeof opts.onNewRoom === 'function') opts.onNewRoom(code);
+      closeOrgModal();
+    });
+    modal.querySelector('#br-copy-room-btn').addEventListener('click', function () {
+      if (!activeCode) return;
+      copyLinkForRoom(activeCode);
+      this.textContent = 'Link copiado';
+    });
+    modal.querySelector('#br-open-hub-admin-btn').addEventListener('click', function () {
+      closeOrgModal();
+      if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.openAuthModal === 'function') {
+        window.RDEV_CLOUD.openAuthModal();
+      }
+    });
+    modal.querySelector('#br-org-logout-btn').addEventListener('click', function () {
+      if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.logoutAdmin === 'function') {
+        window.RDEV_CLOUD.logoutAdmin();
+      }
+      logoutOrg();
+      closeOrgModal();
+    });
+  }
+
+  function openUnifiedModal(onChange, options) {
     if (typeof onChange === 'function') modalOnChange = onChange;
     const modal = getOrCreateModal();
-    if (isOrgLoggedIn()) {
+    if (isMasterAdmin()) {
+      renderMasterAdminProfileView(modal, options);
+    } else if (isOrgLoggedIn()) {
       renderProfileView(modal, options);
     } else {
       renderAuthView(modal, (options && options.tab) || 'login');
     }
     modal.classList.remove('is-hidden');
+  }
+
+  function bindUnifiedAuthButton(btnEl, onChange, options) {
+    if (!btnEl) return;
+    function refreshBtn() {
+      if (isMasterAdmin()) {
+        const name = (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getDisplayUser === 'function')
+          ? window.RDEV_CLOUD.getDisplayUser()
+          : 'RobDev - Admin';
+        btnEl.classList.add('is-admin');
+        btnEl.title = 'Sesión Admin activa · ' + name;
+        btnEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>' +
+          '<span class="rdev-auth-label-sm">' + escapeHtml(name) + '</span>';
+      } else if (isOrgLoggedIn()) {
+        const org = getOrgUser();
+        const label = (org && (org.displayName || ('@' + org.username))) || 'Organizador';
+        btnEl.classList.add('is-admin');
+        btnEl.title = 'Cuenta de Organizador · @' + (org ? org.username : '');
+        btnEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' +
+          '<span class="rdev-auth-label-sm">' + escapeHtml(label) + '</span>';
+      } else {
+        btnEl.classList.remove('is-admin');
+        btnEl.title = 'Iniciar sesión o crear cuenta de organizador';
+        btnEl.innerHTML =
+          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.6 9.6"/><path d="m15.5 7.5 3 3"/></svg>' +
+          '<span class="rdev-auth-label-sm">Acceder</span>';
+      }
+    }
+    refreshBtn();
+    btnEl.addEventListener('click', function () {
+      openUnifiedModal(onChange, options);
+    });
+    window.addEventListener('rdev:admin-changed', refreshBtn);
+    window.addEventListener('brackets:org-changed', refreshBtn);
   }
 
   return {
@@ -551,7 +682,9 @@ window.BRACKETS_ROOMS = (function () {
     generateRoomCode,
     publishRoom,
     fetchRoom,
-    openOrgModal,
+    openOrgModal: openUnifiedModal,
+    openUnifiedModal,
+    bindUnifiedAuthButton,
     closeOrgModal,
     logoutOrg,
     sanitizeRoomCode,

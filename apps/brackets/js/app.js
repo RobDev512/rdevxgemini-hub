@@ -122,8 +122,8 @@
     resetBracketBtn: document.getElementById('reset-bracket-btn'),
     copyBracketBtn: document.getElementById('copy-bracket-btn'),
     exportBracketExcelBtn: document.getElementById('export-bracket-excel-btn'),
-    roomStatusBtn: document.getElementById('room-status-btn'),
     openLiveBtn: document.getElementById('open-live-btn'),
+    openLiveLabel: document.getElementById('open-live-label'),
     copyLiveLinkBtn: document.getElementById('copy-live-link-btn'),
     thirdPlaceToggle: document.getElementById('third-place-toggle'),
     consolationToggle: document.getElementById('consolation-toggle'),
@@ -1443,22 +1443,12 @@
   }
 
   function updateRoomStatusUI() {
-    if (!el.roomStatusBtn || !ROOMS) return;
+    if (!el.openLiveLabel || !ROOMS) return;
     const activeRoom = ROOMS.getActiveRoom();
-    const org = ROOMS.getOrgUser();
-    const isMaster = isAdminMode();
-    if (activeRoom && (org || isMaster)) {
-      el.roomStatusBtn.className = 'px-3 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5';
-      el.roomStatusBtn.querySelector('span').textContent = 'Sala: ' + activeRoom;
-    } else if (org) {
-      el.roomStatusBtn.className = 'px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5';
-      el.roomStatusBtn.querySelector('span').textContent = '@' + org.username;
-    } else if (isMaster) {
-      el.roomStatusBtn.className = 'px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5';
-      el.roomStatusBtn.querySelector('span').textContent = 'Nueva Sala (Admin)';
+    if (activeRoom && ROOMS.hasEditorSession()) {
+      el.openLiveLabel.textContent = 'Vista en Vivo · ' + activeRoom;
     } else {
-      el.roomStatusBtn.className = 'px-3 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 font-bold text-xs transition active:scale-95 flex items-center gap-1.5';
-      el.roomStatusBtn.querySelector('span').textContent = 'Cuenta Organizador';
+      el.openLiveLabel.textContent = 'Vista en Vivo';
     }
   }
 
@@ -2131,27 +2121,6 @@
     el.copyBracketBtn.addEventListener('click', copyBracket);
     el.exportBracketExcelBtn.addEventListener('click', exportBracket);
 
-    if (el.roomStatusBtn && ROOMS) {
-      el.roomStatusBtn.addEventListener('click', function () {
-        ROOMS.openOrgModal(function () {
-          updateRoomStatusUI();
-        }, {
-          onNewRoom: async function (newCode) {
-            const published = await ROOMS.publishRoom(newCode, buildActiveStateSnapshot());
-            updateRoomStatusUI();
-            if (published && published.ok) {
-              AUDIO.playAdd();
-              showToast('Nueva sala creada: ' + newCode);
-            }
-          },
-          onSelectRoom: function (code) {
-            updateRoomStatusUI();
-            showToast('Sala activa: ' + code);
-          },
-        });
-      });
-    }
-
     if (el.openLiveBtn) {
       el.openLiveBtn.addEventListener('click', async function () {
         if (!ROOMS || !ROOMS.hasEditorSession()) {
@@ -2340,13 +2309,36 @@
     bindEvents();
     updateAdminUI();
 
-    if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
+    if (ROOMS && typeof ROOMS.bindUnifiedAuthButton === 'function') {
+      ROOMS.bindUnifiedAuthButton(el.rdevAuthBtn, function (user) {
+        updateAdminUI();
+        updateRoomStatusUI();
+        if (user && user.isMaster) syncFromCloud(false);
+      }, {
+        onNewRoom: async function (newCode) {
+          const published = await ROOMS.publishRoom(newCode, buildActiveStateSnapshot());
+          updateRoomStatusUI();
+          if (published && published.ok) {
+            AUDIO.playAdd();
+            showToast('Nueva sala creada: ' + newCode);
+          }
+        },
+        onSelectRoom: function (code) {
+          updateRoomStatusUI();
+          showToast('Sala activa: ' + code);
+        },
+      });
+    } else if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
       window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, function (isAdmin) {
         updateAdminUI();
         updateRoomStatusUI();
         if (isAdmin) syncFromCloud(false);
       }, { variant: 'header' });
     }
+    window.addEventListener('rdev:admin-changed', function () {
+      updateAdminUI();
+      updateRoomStatusUI();
+    });
     window.addEventListener('brackets:org-changed', updateRoomStatusUI);
     updateRoomStatusUI();
     if (isAdminMode()) {
