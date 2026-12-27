@@ -1,0 +1,800 @@
+/**
+ * =========================================================================
+ * SANDBOX CÓSMICO MULTIESCALA · CONTROLADOR PRINCIPAL (app.js)
+ * - Zoom continuo logarítmico (0..6) con scroll normal = Pan/Orbit y
+ *   Ctrl+Rueda / Pellizco = Zoom de escala
+ * - Tour Cósmico, parámetros H₀ / Rotación / Energía Oscura Λ, comparador
+ *   seguro, PNG HD 2×, localStorage y Auto-Sync Admin en Google Sheets
+ * =========================================================================
+ */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'rdev_cosmos_v1';
+  const APP_CLOUD_ID = 'cosmos';
+
+  const S = window.COSMOS_SCALES;
+  const A = window.COSMOS_AUDIO;
+  const Scene = window.COSMOS_SCENE3D;
+
+  const state = {
+    logScale: 1.0,
+    targetLogScale: 1.0,
+    playing: true,
+    speed: 1,
+    expansion: 1.0,
+    rotation: 1.0,
+    darkEnergy: 1.0,
+    showLabels: true,
+    showGuides: true,
+    soundOn: true,
+    musicOn: true,
+    musicVolume: 0.65,
+    tourActive: false,
+    cmpA: 'earth',
+    cmpB: 'sun',
+    selectedLmId: null,
+  };
+
+  let lastScaleIdx = 1;
+  let lastFrameTime = performance.now();
+  let lastHudUpdate = 0;
+  let audioUnlocked = false;
+  let cloudReady = false;
+  let tourHoldTimer = 0;
+  let dragging = false;
+  let dragButton = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let pinchDist = 0;
+
+  const labelEls = new Map();
+
+  const el = {
+    toast: document.getElementById('toast-container'),
+    btnTour: document.getElementById('btn-tour'),
+    tourPlayIcon: document.getElementById('tour-play-icon'),
+    tourStopIcon: document.getElementById('tour-stop-icon'),
+    tourLabel: document.getElementById('tour-label'),
+    btnCompare: document.getElementById('btn-compare'),
+    btnDockCompare: document.getElementById('btn-dock-compare'),
+    btnFit: document.getElementById('btn-fit'),
+    btnExportPng: document.getElementById('btn-export-png'),
+    btnMusic: document.getElementById('btn-music'),
+    musicWrap: document.getElementById('music-popover-wrap'),
+    musicPopover: document.getElementById('music-popover'),
+    btnMusicToggle: document.getElementById('btn-music-toggle'),
+    musicVolSlider: document.getElementById('music-vol-slider'),
+    musicVolVal: document.getElementById('music-vol-val'),
+    btnSound: document.getElementById('btn-sound'),
+    soundOnIcon: document.getElementById('sound-on-icon'),
+    soundOffIcon: document.getElementById('sound-off-icon'),
+    btnAuth: document.getElementById('rdev-auth-btn'),
+
+    scalePills: document.getElementById('scale-pills'),
+    scaleSlider: document.getElementById('scale-slider'),
+    scaleSliderVal: document.getElementById('scale-slider-val'),
+
+    stage: document.getElementById('cosmos-stage'),
+    canvas3d: document.getElementById('cosmos-canvas-3d'),
+    overlay: document.getElementById('cosmos-overlay'),
+
+    hudDot: document.getElementById('hud-dot'),
+    hudScaleName: document.getElementById('hud-scale-name'),
+    hudScaleSub: document.getElementById('hud-scale-sub'),
+    hudDiameter: document.getElementById('hud-diameter'),
+    hudLighttime: document.getElementById('hud-lighttime'),
+    hudFact: document.getElementById('hud-fact'),
+
+    btnLabels: document.getElementById('btn-labels'),
+    btnGuides: document.getElementById('btn-guides'),
+
+    lmCard: document.getElementById('landmark-card'),
+    lmDot: document.getElementById('lm-dot'),
+    lmTitle: document.getElementById('lm-title'),
+    lmSub: document.getElementById('lm-sub'),
+    lmFact: document.getElementById('lm-fact'),
+    btnCloseLm: document.getElementById('btn-close-lm'),
+
+    btnPlayPause: document.getElementById('btn-play-pause'),
+    ppPause: document.getElementById('play-pause-pause'),
+    ppPlay: document.getElementById('play-pause-play'),
+    ppText: document.getElementById('play-pause-text'),
+    speedGroup: document.getElementById('speed-group'),
+
+    btnParams: document.getElementById('btn-params'),
+    paramsPopover: document.getElementById('params-popover'),
+    btnParamsReset: document.getElementById('btn-params-reset'),
+    paramExpansion: document.getElementById('param-expansion'),
+    paramExpansionVal: document.getElementById('param-expansion-val'),
+    paramRotation: document.getElementById('param-rotation'),
+    paramRotationVal: document.getElementById('param-rotation-val'),
+    paramDark: document.getElementById('param-dark'),
+    paramDarkVal: document.getElementById('param-dark-val'),
+
+    compareModal: document.getElementById('compare-modal'),
+    btnCompareX: document.getElementById('btn-compare-x'),
+    btnCompareClose: document.getElementById('btn-compare-close'),
+    cmpSelectA: document.getElementById('cmp-select-a'),
+    cmpSelectB: document.getElementById('cmp-select-b'),
+    cmpCircleA: document.getElementById('cmp-circle-a'),
+    cmpCircleB: document.getElementById('cmp-circle-b'),
+    cmpNameA: document.getElementById('cmp-name-a'),
+    cmpNameB: document.getElementById('cmp-name-b'),
+    cmpLabelA: document.getElementById('cmp-label-a'),
+    cmpLabelB: document.getElementById('cmp-label-b'),
+    cmpRatio: document.getElementById('cmp-ratio'),
+    cmpVol: document.getElementById('cmp-vol'),
+    cmpOrders: document.getElementById('cmp-orders'),
+    cmpSummary: document.getElementById('cmp-summary'),
+    cmpDescTitleA: document.getElementById('cmp-desc-title-a'),
+    cmpDescTitleB: document.getElementById('cmp-desc-title-b'),
+    cmpDescA: document.getElementById('cmp-desc-a'),
+    cmpDescB: document.getElementById('cmp-desc-b'),
+    cmpLightA: document.getElementById('cmp-light-a'),
+    cmpLightB: document.getElementById('cmp-light-b'),
+  };
+
+  function showToast(msg, tone) {
+    if (!el.toast) return;
+    const div = document.createElement('div');
+    const cls = tone === 'warn'
+      ? 'border-amber-400/50 text-amber-100'
+      : 'border-cyan-400/45 text-cyan-50';
+    div.className = `px-3.5 py-2 rounded-xl bg-slate-950/92 border ${cls} text-xs font-bold shadow-xl backdrop-blur-md transition-opacity duration-300`;
+    div.textContent = msg;
+    el.toast.appendChild(div);
+    setTimeout(() => {
+      div.style.opacity = '0';
+      setTimeout(() => div.remove(), 320);
+    }, 2400);
+  }
+
+  function unlockAudioOnce() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    if (A) A.unlock();
+  }
+
+  function buildPayload() {
+    return {
+      version: 'v1.0',
+      logScale: Number(state.targetLogScale.toFixed(2)),
+      speed: state.speed,
+      expansion: state.expansion,
+      rotation: state.rotation,
+      darkEnergy: state.darkEnergy,
+      showLabels: state.showLabels,
+      showGuides: state.showGuides,
+      musicOn: state.musicOn,
+      musicVolume: state.musicVolume,
+      cmpA: state.cmpA,
+      cmpB: state.cmpB,
+    };
+  }
+
+  function persistLocalAndCloud() {
+    const payload = buildPayload();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+    if (cloudReady && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
+      window.RDEV_CLOUD.scheduleAutoSave(APP_CLOUD_ID, () => buildPayload(), null, 1600);
+    }
+  }
+
+  function applySavedData(data) {
+    if (!data || typeof data !== 'object') return;
+    if (Number.isFinite(Number(data.logScale))) {
+      state.targetLogScale = Math.max(0, Math.min(6, Number(data.logScale)));
+      state.logScale = state.targetLogScale;
+    }
+    if (Number.isFinite(Number(data.speed))) state.speed = Number(data.speed);
+    if (Number.isFinite(Number(data.expansion))) state.expansion = Math.max(0.5, Math.min(2.5, Number(data.expansion)));
+    if (Number.isFinite(Number(data.rotation))) state.rotation = Math.max(0, Math.min(3, Number(data.rotation)));
+    if (Number.isFinite(Number(data.darkEnergy))) state.darkEnergy = Math.max(0.2, Math.min(2.5, Number(data.darkEnergy)));
+    if (typeof data.showLabels === 'boolean') state.showLabels = data.showLabels;
+    if (typeof data.showGuides === 'boolean') state.showGuides = data.showGuides;
+    if (typeof data.musicOn === 'boolean') state.musicOn = data.musicOn;
+    if (Number.isFinite(Number(data.musicVolume))) state.musicVolume = Math.max(0, Math.min(1, Number(data.musicVolume)));
+    if (typeof data.cmpA === 'string') state.cmpA = data.cmpA;
+    if (typeof data.cmpB === 'string') state.cmpB = data.cmpB;
+  }
+
+  function renderScalePills() {
+    if (!el.scalePills || !S) return;
+    el.scalePills.innerHTML = '';
+    S.SCALES.forEach((sc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'scale-pill';
+      btn.dataset.scaleIndex = String(sc.index);
+      btn.setAttribute('role', 'tab');
+      btn.textContent = sc.shortName;
+      btn.addEventListener('click', () => {
+        unlockAudioOnce();
+        stopTour();
+        jumpToScale(sc.index, true);
+      });
+      el.scalePills.appendChild(btn);
+    });
+  }
+
+  function jumpToScale(target, playSfx) {
+    const prev = state.targetLogScale;
+    state.targetLogScale = Math.max(0, Math.min(6, Number(target) || 0));
+    if (playSfx && A && Math.abs(state.targetLogScale - prev) > 0.2) {
+      A.whoosh(state.targetLogScale >= prev ? 1 : -1);
+    }
+    state.selectedLmId = null;
+    el.lmCard.classList.add('hidden');
+    persistLocalAndCloud();
+  }
+
+  function syncControlsUI() {
+    if (el.btnLabels) {
+      el.btnLabels.classList.toggle('is-active', state.showLabels);
+      el.btnLabels.setAttribute('aria-pressed', String(state.showLabels));
+    }
+    if (el.btnGuides) {
+      el.btnGuides.classList.toggle('is-active', state.showGuides);
+      el.btnGuides.setAttribute('aria-pressed', String(state.showGuides));
+      Scene.setShowGuides(state.showGuides);
+    }
+
+    el.ppPause.classList.toggle('hidden', !state.playing);
+    el.ppPlay.classList.toggle('hidden', state.playing);
+    el.ppText.textContent = state.playing ? 'Pausa' : 'Reanudar';
+
+    el.speedGroup.querySelectorAll('.speed-btn').forEach((b) => {
+      b.classList.toggle('is-active', Number(b.dataset.speed) === state.speed);
+    });
+
+    el.paramExpansion.value = String(state.expansion);
+    el.paramExpansionVal.textContent = state.expansion.toFixed(1) + '×';
+    el.paramRotation.value = String(state.rotation);
+    el.paramRotationVal.textContent = state.rotation.toFixed(1) + '×';
+    el.paramDark.value = String(state.darkEnergy);
+    el.paramDarkVal.textContent = state.darkEnergy.toFixed(1) + '×';
+
+    const pct = Math.round(state.musicVolume * 100);
+    el.musicVolSlider.value = String(pct);
+    el.musicVolVal.textContent = pct + '%';
+    el.btnMusicToggle.textContent = state.musicOn ? 'Activa' : 'Pausada';
+    el.btnMusic.classList.toggle('bg-cyan-500/20', state.musicOn);
+    el.btnMusic.classList.toggle('border-cyan-400/45', state.musicOn);
+    el.btnMusic.classList.toggle('text-cyan-200', state.musicOn);
+    el.btnMusic.classList.toggle('bg-slate-900/90', !state.musicOn);
+    el.btnMusic.classList.toggle('border-slate-700/80', !state.musicOn);
+    el.btnMusic.classList.toggle('text-slate-400', !state.musicOn);
+    el.btnMusic.setAttribute('aria-pressed', String(state.musicOn));
+
+    el.soundOnIcon.classList.toggle('hidden', !state.soundOn);
+    el.soundOffIcon.classList.toggle('hidden', state.soundOn);
+    el.btnSound.setAttribute('aria-pressed', String(state.soundOn));
+
+    el.tourPlayIcon.classList.toggle('hidden', state.tourActive);
+    el.tourStopIcon.classList.toggle('hidden', !state.tourActive);
+    el.tourLabel.textContent = state.tourActive ? 'Detener Tour' : 'Tour Cósmico';
+
+    if (A) {
+      A.setAmbientVolume(state.musicVolume);
+      A.setAmbient(state.musicOn);
+      A.setEnabled(state.soundOn);
+    }
+  }
+
+  function updateHudTelemetry(force) {
+    const now = performance.now();
+    if (!force && now - lastHudUpdate < 70) return;
+    lastHudUpdate = now;
+
+    const tel = S.formatScaleTelemetry(state.logScale);
+    el.scaleSlider.value = state.logScale.toFixed(2);
+    el.scaleSliderVal.textContent = tel.metersLabel;
+
+    el.hudDot.style.backgroundColor = tel.nearest.color;
+    el.hudScaleName.textContent = tel.nearest.name;
+    el.hudScaleSub.textContent = tel.nearest.subtitle;
+    el.hudDiameter.textContent = tel.humanLabel;
+    el.hudLighttime.textContent = tel.lightTimeLabel;
+    el.hudFact.textContent = tel.nearest.fact;
+
+    if (tel.nearestIdx !== lastScaleIdx) {
+      lastScaleIdx = tel.nearestIdx;
+    }
+
+    el.scalePills.querySelectorAll('.scale-pill').forEach((b) => {
+      const idx = Number(b.dataset.scaleIndex);
+      const active = idx === tel.nearestIdx;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  function renderFloatingLabels() {
+    if (!state.showLabels) {
+      labelEls.forEach((node) => { node.style.display = 'none'; });
+      return;
+    }
+    const items = Scene.projectLandmarks(state.logScale);
+    const seen = new Set();
+
+    items.forEach((it) => {
+      seen.add(it.id);
+      let node = labelEls.get(it.id);
+      if (!node) {
+        node = document.createElement('button');
+        node.type = 'button';
+        node.className = 'landmark-label';
+        const dot = document.createElement('span');
+        dot.className = 'landmark-dot';
+        const txt = document.createElement('span');
+        node.appendChild(dot);
+        node.appendChild(txt);
+        node.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          unlockAudioOnce();
+          if (A) A.select();
+          openLandmarkCard(it);
+        });
+        el.overlay.appendChild(node);
+        labelEls.set(it.id, node);
+      }
+      node.style.display = 'inline-flex';
+      node.style.left = it.x.toFixed(1) + 'px';
+      node.style.top = it.y.toFixed(1) + 'px';
+      node.style.opacity = it.alpha.toFixed(2);
+      node.firstChild.style.backgroundColor = it.color;
+      node.lastChild.textContent = it.name;
+    });
+
+    labelEls.forEach((node, id) => {
+      if (!seen.has(id)) {
+        node.style.display = 'none';
+      }
+    });
+  }
+
+  function openLandmarkCard(it) {
+    state.selectedLmId = it.id;
+    el.lmDot.style.backgroundColor = it.color;
+    el.lmTitle.textContent = it.name;
+    el.lmSub.textContent = it.subtitle;
+    el.lmFact.textContent = it.fact;
+    el.lmCard.classList.remove('hidden');
+  }
+
+  function startTour() {
+    state.tourActive = true;
+    tourHoldTimer = 0;
+    if (state.targetLogScale >= 5.95) {
+      state.targetLogScale = 0;
+      state.logScale = 0;
+    }
+    syncControlsUI();
+    showToast('Tour Cósmico iniciado: Tierra → Multiverso');
+  }
+
+  function stopTour() {
+    if (!state.tourActive) return;
+    state.tourActive = false;
+    syncControlsUI();
+  }
+
+  // Comparador de escalas
+  function populateComparator() {
+    const html = S.COMPARE_OBJECTS.map((o) => `<option value="${o.id}">${o.name} (${o.category})</option>`).join('');
+    el.cmpSelectA.innerHTML = html;
+    el.cmpSelectB.innerHTML = html;
+    el.cmpSelectA.value = state.cmpA;
+    el.cmpSelectB.value = state.cmpB;
+    updateComparator();
+  }
+
+  function updateComparator() {
+    const res = S.compareObjects(state.cmpA, state.cmpB);
+    el.cmpNameA.textContent = res.a.name;
+    el.cmpNameB.textContent = res.b.name;
+    el.cmpLabelA.textContent = res.a.label;
+    el.cmpLabelB.textContent = res.b.label;
+    el.cmpRatio.textContent = res.bigOverSmallLabel;
+    el.cmpVol.textContent = res.volumeRatioLabel;
+    el.cmpOrders.textContent = res.ordersOfMagnitude.toFixed(1);
+
+    // Tamaño visual en escala logarítmica para que ambos sigan siendo visibles incluso con 20 órdenes de diferencia
+    const maxPx = 104;
+    const minPx = 16;
+    const logA = Math.log10(res.a.diameterM);
+    const logB = Math.log10(res.b.diameterM);
+    const diff = Math.abs(logB - logA);
+    const ratioVisual = diff === 0 ? 1 : Math.max(0.16, 1 / (1 + diff * 0.24));
+    const pxA = logA >= logB ? maxPx : Math.max(minPx, Math.round(maxPx * ratioVisual));
+    const pxB = logB >= logA ? maxPx : Math.max(minPx, Math.round(maxPx * ratioVisual));
+
+    el.cmpCircleA.style.width = pxA + 'px';
+    el.cmpCircleA.style.height = pxA + 'px';
+    el.cmpCircleA.style.background = `radial-gradient(circle at 32% 32%, #ffffff, ${res.a.color} 42%, #0f172a 100%)`;
+    el.cmpCircleA.style.boxShadow = `0 0 24px ${res.a.color}55`;
+
+    el.cmpCircleB.style.width = pxB + 'px';
+    el.cmpCircleB.style.height = pxB + 'px';
+    el.cmpCircleB.style.background = `radial-gradient(circle at 32% 32%, #ffffff, ${res.b.color} 42%, #0f172a 100%)`;
+    el.cmpCircleB.style.boxShadow = `0 0 24px ${res.b.color}55`;
+
+    el.cmpSummary.textContent = res.a.id === res.b.id
+      ? `Ambos selectores muestran ${res.a.name} (${res.a.label}).`
+      : `${res.larger.name} es aproximadamente ${res.bigOverSmallLabel} más grande en diámetro que ${res.smaller.name} (${res.volumeRatioLabel} en volumen esférico).`;
+
+    el.cmpDescTitleA.textContent = res.a.name;
+    el.cmpDescA.textContent = res.a.desc;
+    el.cmpLightA.textContent = `La luz tarda ${res.lightTravelA} en cruzar su diámetro.`;
+
+    el.cmpDescTitleB.textContent = res.b.name;
+    el.cmpDescB.textContent = res.b.desc;
+    el.cmpLightB.textContent = `La luz tarda ${res.lightTravelB} en cruzar su diámetro.`;
+  }
+
+  function openCompareModal() {
+    el.compareModal.classList.remove('hidden');
+    el.paramsPopover.classList.add('hidden');
+    el.btnParams.setAttribute('aria-expanded', 'false');
+    el.musicPopover.classList.add('hidden');
+    el.btnMusic.setAttribute('aria-expanded', 'false');
+    updateComparator();
+  }
+
+  function closeCompareModal() {
+    el.compareModal.classList.add('hidden');
+  }
+
+  function exportPngHD() {
+    const dataUrl = Scene.exportPngDataUrl();
+    if (!dataUrl) {
+      showToast('No se pudo capturar el lienzo 3D', 'warn');
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const out = document.createElement('canvas');
+      out.width = img.width * 2;
+      out.height = img.height * 2;
+      const g = out.getContext('2d');
+      g.fillStyle = '#03060f';
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(img, 0, 0, out.width, out.height);
+
+      const tel = S.formatScaleTelemetry(state.logScale);
+      g.font = 'bold 28px Inter, system-ui, sans-serif';
+      g.fillStyle = 'rgba(248,250,252,0.92)';
+      g.fillText(`Sandbox Cósmico · ${tel.nearest.name}`, 36, 54);
+      g.font = '600 20px Inter, system-ui, sans-serif';
+      g.fillStyle = 'rgba(125,211,252,0.88)';
+      g.fillText(`${tel.humanLabel} · ${tel.metersLabel} · RDev × Gemini Hub`, 36, 86);
+
+      const link = document.createElement('a');
+      link.download = `cosmos-${tel.nearest.id}.png`;
+      link.href = out.toDataURL('image/png');
+      link.click();
+      showToast('Captura PNG HD descargada');
+    };
+    img.src = dataUrl;
+  }
+
+  function bindEvents() {
+    window.addEventListener('resize', () => Scene.resize());
+
+    // Desbloqueo suave de audio con la primera interacción
+    window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+
+    el.scaleSlider.addEventListener('input', () => {
+      unlockAudioOnce();
+      stopTour();
+      state.targetLogScale = Number(el.scaleSlider.value);
+      updateHudTelemetry(true);
+    });
+    el.scaleSlider.addEventListener('change', () => persistLocalAndCloud());
+
+    // Arrastrar = Orbitar (botón izq) o Pan (botón der)
+    el.stage.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('button') || ev.target.closest('.params-popover') || ev.target.closest('.landmark-card') || ev.target.closest('.sandbox-dock')) return;
+      unlockAudioOnce();
+      dragging = true;
+      dragButton = ev.button;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      el.stage.classList.add('is-dragging');
+      el.stage.setPointerCapture(ev.pointerId);
+    });
+
+    el.stage.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      if (dragButton === 2 || ev.shiftKey) {
+        Scene.panBy(dx, dy);
+      } else {
+        Scene.orbitBy(dx, dy);
+      }
+    });
+
+    const endDrag = () => {
+      dragging = false;
+      el.stage.classList.remove('is-dragging');
+    };
+    el.stage.addEventListener('pointerup', endDrag);
+    el.stage.addEventListener('pointercancel', endDrag);
+    el.stage.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+    // Regla del Hub: scroll normal del trackpad = Pan/Orbit; Ctrl + rueda = Zoom de escala
+    el.stage.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      unlockAudioOnce();
+      if (ev.ctrlKey || ev.metaKey) {
+        stopTour();
+        const delta = Math.sign(ev.deltaY) * Math.min(0.32, Math.abs(ev.deltaY) * 0.0045);
+        state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + delta));
+        persistLocalAndCloud();
+      } else {
+        Scene.orbitBy(-ev.deltaX * 0.45, -ev.deltaY * 0.35);
+      }
+    }, { passive: false });
+
+    // Pellizco táctil para viajar por escalas en móvil
+    el.stage.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length === 2) {
+        const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+        const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+        pinchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+    el.stage.addEventListener('touchmove', (ev) => {
+      if (ev.touches.length === 2 && pinchDist > 0) {
+        ev.preventDefault();
+        stopTour();
+        const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+        const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+        const nd = Math.hypot(dx, dy);
+        const diff = (pinchDist - nd) * 0.008;
+        pinchDist = nd;
+        state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + diff));
+      }
+    }, { passive: false });
+
+    // Botones header y controles
+    el.btnTour.addEventListener('click', () => {
+      unlockAudioOnce();
+      if (A) A.click();
+      if (state.tourActive) stopTour(); else startTour();
+    });
+    el.btnCompare.addEventListener('click', () => { unlockAudioOnce(); if (A) A.click(); openCompareModal(); });
+    el.btnDockCompare.addEventListener('click', () => { unlockAudioOnce(); if (A) A.click(); openCompareModal(); });
+    el.btnFit.addEventListener('click', () => {
+      unlockAudioOnce();
+      if (A) A.click();
+      Scene.resetCamera();
+      showToast('Cámara centrada');
+    });
+    el.btnExportPng.addEventListener('click', () => { unlockAudioOnce(); if (A) A.click(); exportPngHD(); });
+
+    el.btnLabels.addEventListener('click', () => {
+      unlockAudioOnce();
+      state.showLabels = !state.showLabels;
+      if (A) A.click();
+      syncControlsUI();
+      persistLocalAndCloud();
+    });
+    el.btnGuides.addEventListener('click', () => {
+      unlockAudioOnce();
+      state.showGuides = !state.showGuides;
+      if (A) A.click();
+      syncControlsUI();
+      persistLocalAndCloud();
+    });
+    el.btnCloseLm.addEventListener('click', () => {
+      state.selectedLmId = null;
+      el.lmCard.classList.add('hidden');
+    });
+
+    el.btnPlayPause.addEventListener('click', () => {
+      unlockAudioOnce();
+      state.playing = !state.playing;
+      if (A) A.click();
+      syncControlsUI();
+    });
+    el.speedGroup.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.speed-btn');
+      if (!btn) return;
+      unlockAudioOnce();
+      state.speed = Number(btn.dataset.speed) || 1;
+      if (A) A.click();
+      syncControlsUI();
+      persistLocalAndCloud();
+    });
+
+    // Popover de parámetros
+    el.btnParams.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      unlockAudioOnce();
+      const willOpen = el.paramsPopover.classList.contains('hidden');
+      el.paramsPopover.classList.toggle('hidden', !willOpen);
+      el.btnParams.setAttribute('aria-expanded', String(willOpen));
+      el.musicPopover.classList.add('hidden');
+      el.btnMusic.setAttribute('aria-expanded', 'false');
+    });
+    el.btnParamsReset.addEventListener('click', () => {
+      state.expansion = 1;
+      state.rotation = 1;
+      state.darkEnergy = 1;
+      syncControlsUI();
+      persistLocalAndCloud();
+      showToast('Parámetros cósmicos restablecidos');
+    });
+    el.paramExpansion.addEventListener('input', () => {
+      state.expansion = Number(el.paramExpansion.value);
+      el.paramExpansionVal.textContent = state.expansion.toFixed(1) + '×';
+    });
+    el.paramExpansion.addEventListener('change', () => persistLocalAndCloud());
+    el.paramRotation.addEventListener('input', () => {
+      state.rotation = Number(el.paramRotation.value);
+      el.paramRotationVal.textContent = state.rotation.toFixed(1) + '×';
+    });
+    el.paramRotation.addEventListener('change', () => persistLocalAndCloud());
+    el.paramDark.addEventListener('input', () => {
+      state.darkEnergy = Number(el.paramDark.value);
+      el.paramDarkVal.textContent = state.darkEnergy.toFixed(1) + '×';
+    });
+    el.paramDark.addEventListener('change', () => persistLocalAndCloud());
+
+    // Popover de música espacial
+    el.btnMusic.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      unlockAudioOnce();
+      const willOpen = el.musicPopover.classList.contains('hidden');
+      el.musicPopover.classList.toggle('hidden', !willOpen);
+      el.btnMusic.setAttribute('aria-expanded', String(willOpen));
+      el.paramsPopover.classList.add('hidden');
+      el.btnParams.setAttribute('aria-expanded', 'false');
+    });
+    el.btnMusicToggle.addEventListener('click', () => {
+      unlockAudioOnce();
+      state.musicOn = !state.musicOn;
+      syncControlsUI();
+      persistLocalAndCloud();
+    });
+    el.musicVolSlider.addEventListener('input', () => {
+      unlockAudioOnce();
+      state.musicVolume = Number(el.musicVolSlider.value) / 100;
+      el.musicVolVal.textContent = Math.round(state.musicVolume * 100) + '%';
+      if (A) A.setAmbientVolume(state.musicVolume);
+    });
+    el.musicVolSlider.addEventListener('change', () => persistLocalAndCloud());
+
+    el.btnSound.addEventListener('click', () => {
+      unlockAudioOnce();
+      state.soundOn = !state.soundOn;
+      syncControlsUI();
+    });
+
+    // Cerrar popovers al clic fuera (el modal NO se cierra al clic en el fondo)
+    document.addEventListener('click', (ev) => {
+      if (!el.musicWrap.contains(ev.target)) {
+        el.musicPopover.classList.add('hidden');
+        el.btnMusic.setAttribute('aria-expanded', 'false');
+      }
+      if (!ev.target.closest('#params-popover') && !ev.target.closest('#btn-params')) {
+        el.paramsPopover.classList.add('hidden');
+        el.btnParams.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    // Modal comparador seguro (solo X, Cerrar o Escape)
+    el.btnCompareX.addEventListener('click', closeCompareModal);
+    el.btnCompareClose.addEventListener('click', closeCompareModal);
+    el.cmpSelectA.addEventListener('change', () => { state.cmpA = el.cmpSelectA.value; updateComparator(); persistLocalAndCloud(); });
+    el.cmpSelectB.addEventListener('change', () => { state.cmpB = el.cmpSelectB.value; updateComparator(); persistLocalAndCloud(); });
+
+    // Atajos de teclado
+    window.addEventListener('keydown', (ev) => {
+      const tag = (ev.target && ev.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (ev.key === 'Escape') {
+        if (!el.compareModal.classList.contains('hidden')) closeCompareModal();
+        else if (!el.paramsPopover.classList.contains('hidden')) { el.paramsPopover.classList.add('hidden'); el.btnParams.setAttribute('aria-expanded', 'false'); }
+        else if (!el.musicPopover.classList.contains('hidden')) { el.musicPopover.classList.add('hidden'); el.btnMusic.setAttribute('aria-expanded', 'false'); }
+        else if (!el.lmCard.classList.contains('hidden')) el.lmCard.classList.add('hidden');
+        return;
+      }
+      if (ev.code === 'Space') {
+        ev.preventDefault();
+        state.playing = !state.playing;
+        syncControlsUI();
+      } else if (ev.key === 't' || ev.key === 'T') {
+        if (state.tourActive) stopTour(); else startTour();
+      } else if (ev.key === 'f' || ev.key === 'F') {
+        Scene.resetCamera();
+      } else if (ev.key === 'c' || ev.key === 'C') {
+        if (el.compareModal.classList.contains('hidden')) openCompareModal(); else closeCompareModal();
+      } else if (ev.key >= '1' && ev.key <= '7') {
+        stopTour();
+        jumpToScale(Number(ev.key) - 1, true);
+      }
+    });
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    if (state.tourActive) {
+      if (tourHoldTimer > 0) {
+        tourHoldTimer -= dt;
+      } else {
+        state.targetLogScale += dt * 0.24;
+        if (state.targetLogScale >= 6.0) {
+          state.targetLogScale = 6.0;
+          stopTour();
+          showToast('Tour Cósmico completado: Multiverso alcanzado');
+        }
+      }
+    }
+
+    state.logScale += (state.targetLogScale - state.logScale) * 0.1;
+
+    Scene.render(dt, state);
+    updateHudTelemetry(false);
+    renderFloatingLabels();
+
+    requestAnimationFrame(loop);
+  }
+
+  function initCloud() {
+    if (!window.RDEV_CLOUD) return;
+    if (el.btnAuth && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
+      window.RDEV_CLOUD.bindAdminTrigger(el.btnAuth, null, { variant: 'header' });
+    }
+    if (typeof window.RDEV_CLOUD.fetchApp === 'function') {
+      window.RDEV_CLOUD.fetchApp(APP_CLOUD_ID)
+        .then((remote) => {
+          if (remote && typeof remote === 'object' && Number.isFinite(Number(remote.logScale))) {
+            applySavedData(remote);
+            syncControlsUI();
+            updateComparator();
+            updateHudTelemetry(true);
+          }
+        })
+        .catch(() => {})
+        .finally(() => { cloudReady = true; });
+    } else {
+      cloudReady = true;
+    }
+  }
+
+  function boot() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) applySavedData(JSON.parse(raw));
+    } catch (_) {}
+
+    const ok = Scene.init(el.canvas3d);
+    if (!ok) {
+      showToast('No se pudo inicializar WebGL / Three.js', 'warn');
+      return;
+    }
+
+    renderScalePills();
+    populateComparator();
+    syncControlsUI();
+    bindEvents();
+    updateHudTelemetry(true);
+    initCloud();
+
+    lastFrameTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  boot();
+})();

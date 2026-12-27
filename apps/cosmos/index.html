@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sandbox Cósmico Multiescala v1.0 · RDev × Gemini • Hub</title>
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="ambient-bg min-h-[100dvh] md:h-[100dvh] md:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-white">
+
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <!-- =========================================================================
+       BARRA SUPERIOR UNIFICADA
+       ========================================================================= -->
+  <header class="w-full border-b border-slate-800/80 bg-[#050914]/90 backdrop-blur-md z-30 shrink-0">
+    <div class="max-w-[1640px] mx-auto px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center">
+          <img src="./favicon.svg" alt="Sandbox Cósmico" class="w-full h-full drop-shadow-[0_0_12px_rgba(167,139,250,0.45)]" />
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-black tracking-tight text-white truncate">Sandbox Cósmico</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/35 text-violet-200 text-[10px] font-extrabold shrink-0">
+              <span>v1.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Multiescala 3D</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="btn-tour" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 hover:brightness-110 text-slate-950 font-black text-xs transition active:scale-95 shadow-lg shadow-violet-500/25 shrink-0" title="Recorrido automático por las 7 escalas (T)">
+          <svg id="tour-play-icon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <svg id="tour-stop-icon" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          <span id="tour-label" class="hidden sm:inline">Tour Cósmico</span>
+        </button>
+
+        <button id="btn-compare" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0" title="Comparador de tamaños y distancias (C)" aria-label="Comparar escalas">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4"/><circle cx="17" cy="9" r="5"/><line x1="2" y1="21" x2="22" y2="21"/></svg>
+        </button>
+
+        <button id="btn-fit" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0" title="Restablecer cámara (F)" aria-label="Restablecer cámara">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/></svg>
+        </button>
+
+        <button id="btn-export-png" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0" title="Exportar captura PNG HD" aria-label="Exportar PNG">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+
+        <div id="music-popover-wrap" class="relative shrink-0">
+          <button id="btn-music" type="button" aria-pressed="true" aria-expanded="false" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 transition active:scale-95 shrink-0" title="Música espacial y volumen" aria-label="Música espacial">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </button>
+          <div id="music-popover" class="music-popover hidden" role="dialog" aria-label="Ajustes de música espacial">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-extrabold text-white">Música cósmica</span>
+              <button id="btn-music-toggle" type="button" class="px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/45 text-[10px] font-bold text-cyan-200 transition">Activa</button>
+            </div>
+            <label class="flex items-center gap-2 text-[10.5px] font-bold text-slate-300">
+              <span class="text-slate-400">Vol.</span>
+              <input id="music-vol-slider" type="range" min="0" max="100" step="1" value="65" class="flex-1 accent-cyan-400" />
+              <span id="music-vol-val" class="tabular-nums min-w-[32px] text-right text-cyan-200">65%</span>
+            </label>
+          </div>
+        </div>
+
+        <button id="btn-sound" type="button" aria-pressed="true" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0" title="Activar o silenciar audio" aria-label="Audio">
+          <svg id="sound-on-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="sound-off-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button id="rdev-auth-btn" type="button" class="rdev-auth-pill"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       BARRA DE NAVEGACIÓN DE 7 ESCALAS (1 SOLA FILA)
+       ========================================================================= -->
+  <section class="w-full max-w-[1640px] mx-auto px-3 sm:px-5 pt-2 shrink-0 relative z-20">
+    <div class="glass-card rounded-2xl px-3 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+      <div id="scale-pills" class="scale-pills" role="tablist" aria-label="Escalas cósmicas"></div>
+      <label class="flex items-center gap-2 text-[11px] font-bold text-slate-300 shrink-0 lg:min-w-[270px]" title="Desliza para viajar por las 7 escalas logarítmicas">
+        <span class="text-cyan-300 whitespace-nowrap">Escala</span>
+        <input id="scale-slider" type="range" min="0" max="6" step="0.01" value="1" class="flex-1 accent-sky-400" />
+        <span id="scale-slider-val" class="tabular-nums min-w-[66px] text-right text-slate-100">10^13.0 m</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       ESCENARIO 3D MULTIESCALA FULL-HEIGHT
+       ========================================================================= -->
+  <main class="flex-1 min-h-0 w-full max-w-[1640px] mx-auto px-3 sm:px-5 py-2.5 flex flex-col">
+    <div id="cosmos-stage" class="cosmos-stage flex-1 min-h-[420px]">
+      <canvas id="cosmos-canvas-3d" class="cosmos-canvas"></canvas>
+      <div id="cosmos-overlay" class="cosmos-overlay"></div>
+
+      <!-- HUD superior izquierdo de telemetría -->
+      <div class="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
+        <div id="scale-hud" class="scale-hud">
+          <div class="flex items-center gap-2">
+            <span id="hud-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+            <span id="hud-scale-name" class="text-xs sm:text-sm font-black text-white truncate">Sistema Solar</span>
+          </div>
+          <div id="hud-scale-sub" class="text-[10.5px] text-slate-300 mt-0.5 leading-snug">8 planetas, cinturón de asteroides y corona solar</div>
+          <div class="mt-2 grid grid-cols-2 gap-1.5 text-[10px] font-bold">
+            <div class="px-2 py-1 rounded-lg bg-slate-950/75 border border-slate-800/80">
+              <div class="text-slate-400 uppercase tracking-wide text-[9px]">Diámetro</div>
+              <div id="hud-diameter" class="text-cyan-200 tabular-nums">~9×10¹² m</div>
+            </div>
+            <div class="px-2 py-1 rounded-lg bg-slate-950/75 border border-slate-800/80">
+              <div class="text-slate-400 uppercase tracking-wide text-[9px]">Luz cruza en</div>
+              <div id="hud-lighttime" class="text-amber-200 tabular-nums">8.3 h</div>
+            </div>
+          </div>
+          <div id="hud-fact" class="hidden sm:block text-[10px] text-slate-400 mt-1.5 leading-snug"></div>
+        </div>
+        <div class="hidden md:block px-2.5 py-0.5 rounded-full bg-slate-950/72 border border-sky-500/28 text-[10px] font-semibold text-sky-100/90 backdrop-blur-md">
+          Arrastra: Orbitar · Rueda/Trackpad: Desplazar · Ctrl+Rueda: Viajar por escalas · Teclas 1–7
+        </div>
+      </div>
+
+      <!-- Toggles visuales arriba a la derecha -->
+      <div class="absolute top-3 right-3 z-20 flex flex-wrap justify-end gap-1.5">
+        <button id="btn-labels" type="button" aria-pressed="true" class="toggle-pill is-active" title="Mostrar nombres flotantes">Nombres</button>
+        <button id="btn-guides" type="button" aria-pressed="true" class="toggle-pill is-active" title="Mostrar órbitas, anillos y guías">Guías</button>
+      </div>
+
+      <!-- Tarjeta flotante de objeto seleccionado -->
+      <div id="landmark-card" class="landmark-card hidden" role="region" aria-label="Detalle del objeto">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="lm-dot" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+            <h2 id="lm-title" class="text-xs font-black text-white truncate">Objeto</h2>
+          </div>
+          <button id="btn-close-lm" type="button" class="text-slate-400 hover:text-white transition" aria-label="Cerrar tarjeta">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div id="lm-sub" class="text-[10.5px] font-semibold text-cyan-200 mt-1"></div>
+        <p id="lm-fact" class="text-[11px] text-slate-300 mt-1.5 leading-relaxed"></p>
+      </div>
+
+      <!-- Popover de parámetros del Sandbox -->
+      <div id="params-popover" class="params-popover hidden" role="dialog" aria-label="Parámetros cósmicos">
+        <div class="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-slate-800">
+          <span class="text-xs font-black text-white">Parámetros del Cosmos</span>
+          <button id="btn-params-reset" type="button" class="text-[10.5px] font-bold text-cyan-300 hover:text-cyan-200 transition">Restablecer</button>
+        </div>
+        <div class="space-y-3 text-[11px] font-bold">
+          <label class="block">
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Expansión cósmica (H₀)</span>
+              <span id="param-expansion-val" class="text-cyan-200 tabular-nums">1.0×</span>
+            </div>
+            <input id="param-expansion" type="range" min="0.5" max="2.5" step="0.1" value="1" class="w-full accent-cyan-400" />
+          </label>
+          <label class="block">
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Rotación galáctica / orbital</span>
+              <span id="param-rotation-val" class="text-violet-200 tabular-nums">1.0×</span>
+            </div>
+            <input id="param-rotation" type="range" min="0" max="3" step="0.1" value="1" class="w-full accent-violet-400" />
+          </label>
+          <label class="block">
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Energía Oscura (Λ · Multiverso)</span>
+              <span id="param-dark-val" class="text-rose-200 tabular-nums">1.0×</span>
+            </div>
+            <input id="param-dark" type="range" min="0.2" max="2.5" step="0.1" value="1" class="w-full accent-rose-400" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Dock flotante slim de 1 sola fila -->
+      <div class="sandbox-dock" role="toolbar" aria-label="Controles de simulación">
+        <button id="btn-play-pause" type="button" class="dock-btn dock-btn-accent" title="Pausar o reanudar (Espacio)">
+          <svg id="play-pause-pause" class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          <svg id="play-pause-play" class="w-3 h-3 hidden" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="play-pause-text" class="hidden sm:inline">Pausa</span>
+        </button>
+
+        <div id="speed-group" class="inline-flex items-center p-0.5 rounded-full bg-slate-950/90 border border-slate-800">
+          <button type="button" data-speed="0.5" class="speed-btn">0.5×</button>
+          <button type="button" data-speed="1" class="speed-btn is-active">1×</button>
+          <button type="button" data-speed="2" class="speed-btn">2×</button>
+          <button type="button" data-speed="4" class="speed-btn">4×</button>
+        </div>
+
+        <span class="w-px h-5 bg-slate-700/80 shrink-0"></span>
+
+        <button id="btn-params" type="button" aria-expanded="false" aria-controls="params-popover" class="dock-btn" title="Ajustar expansión H₀, rotación y energía oscura">
+          <svg class="w-3.5 h-3.5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>Parámetros</span>
+          <svg class="w-3 h-3 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+
+        <button id="btn-dock-compare" type="button" class="dock-btn" title="Abrir comparador de escalas reales">
+          <svg class="w-3.5 h-3.5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="8" cy="14" r="4"/><circle cx="17" cy="9" r="5"/></svg>
+          <span class="hidden sm:inline">Comparar escalas</span>
+          <span class="sm:hidden">Comparar</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       MODAL SEGURO: COMPARADOR DE TAMAÑOS Y DISTANCIAS (no cierra al clic de fondo)
+       ========================================================================= -->
+  <div id="compare-modal" class="cosmos-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
+    <div class="cosmos-modal custom-scroll p-5 sm:p-6">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h2 id="compare-modal-title" class="text-base sm:text-lg font-black text-white">Comparador de Escalas Cósmicas</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Contrasta diámetros, volúmenes y tiempo de viaje de la luz (18 objetos).</p>
+        </div>
+        <button id="btn-compare-x" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition" aria-label="Cerrar comparador">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+        <label class="block">
+          <span class="text-[11px] font-bold text-cyan-300 uppercase tracking-wide">Objeto A</span>
+          <select id="cmp-select-a" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white outline-none focus:border-cyan-400"></select>
+        </label>
+        <label class="block">
+          <span class="text-[11px] font-bold text-violet-300 uppercase tracking-wide">Objeto B</span>
+          <select id="cmp-select-b" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white outline-none focus:border-violet-400"></select>
+        </label>
+      </div>
+
+      <div class="mt-5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800">
+        <div class="flex items-end justify-center gap-8 sm:gap-12 min-h-[150px]">
+          <div class="flex flex-col items-center gap-2">
+            <div class="h-[112px] flex items-center justify-center">
+              <div id="cmp-circle-a" class="rounded-full transition-all duration-300 shadow-lg"></div>
+            </div>
+            <div class="text-center">
+              <div id="cmp-name-a" class="text-xs font-black text-white">Tierra</div>
+              <div id="cmp-label-a" class="text-[10.5px] font-bold text-cyan-300 tabular-nums">12,742 km</div>
+            </div>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <div class="h-[112px] flex items-center justify-center">
+              <div id="cmp-circle-b" class="rounded-full transition-all duration-300 shadow-lg"></div>
+            </div>
+            <div class="text-center">
+              <div id="cmp-name-b" class="text-xs font-black text-white">Sol</div>
+              <div id="cmp-label-b" class="text-[10.5px] font-bold text-violet-300 tabular-nums">1.39M km</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div class="text-[10px] uppercase tracking-wide text-slate-400 font-bold">Proporción lineal</div>
+            <div id="cmp-ratio" class="text-base font-black text-cyan-200 tabular-nums mt-0.5">109×</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div class="text-[10px] uppercase tracking-wide text-slate-400 font-bold">En volumen (≈)</div>
+            <div id="cmp-vol" class="text-base font-black text-violet-200 tabular-nums mt-0.5">1.3M×</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div class="text-[10px] uppercase tracking-wide text-slate-400 font-bold">Órdenes (log₁₀)</div>
+            <div id="cmp-orders" class="text-base font-black text-amber-200 tabular-nums mt-0.5">2.0</div>
+          </div>
+        </div>
+
+        <p id="cmp-summary" class="mt-3 text-xs text-slate-300 text-center leading-relaxed"></p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-xs">
+        <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+          <div class="font-black text-cyan-300" id="cmp-desc-title-a">Tierra</div>
+          <p class="text-slate-300 mt-1 leading-relaxed" id="cmp-desc-a"></p>
+          <div class="text-[10.5px] text-slate-400 mt-1.5" id="cmp-light-a"></div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+          <div class="font-black text-violet-300" id="cmp-desc-title-b">Sol</div>
+          <p class="text-slate-300 mt-1 leading-relaxed" id="cmp-desc-b"></p>
+          <div class="text-[10.5px] text-slate-400 mt-1.5" id="cmp-light-b"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end mt-5">
+        <button id="btn-compare-close" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-white transition">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+
+  <script src="./js/audio.js"></script>
+  <script src="./js/scales.js"></script>
+  <script src="./js/scene3d.js"></script>
+  <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
