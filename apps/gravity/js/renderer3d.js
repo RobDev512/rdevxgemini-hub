@@ -136,7 +136,7 @@ window.GRAVITY_RENDERER_3D = (function () {
     function makeSolarTexture(baseHex, isRedGiant) {
       const key = `solar:${baseHex}:${isRedGiant}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 256, h = 128;
+      const w = 512, h = 256;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
@@ -146,18 +146,18 @@ window.GRAVITY_RENDERER_3D = (function () {
       c.fillStyle = rgbStr(base.r, base.g, base.b);
       c.fillRect(0, 0, w, h);
 
-      // Plasma granulation cells
-      for (let i = 0; i < 420; i += 1) {
+      // Dense multi-scale convective plasma cells
+      for (let i = 0; i < 900; i += 1) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 3 + rng() * 14;
-        const hot = rng() > 0.34;
+        const r = 3 + rng() * 22;
+        const hot = rng() > 0.32;
         const g = c.createRadialGradient(x, y, 0, x, y, r);
         if (hot) {
-          g.addColorStop(0, isRedGiant ? 'rgba(255, 196, 120, 0.55)' : 'rgba(255, 250, 200, 0.72)');
+          g.addColorStop(0, isRedGiant ? 'rgba(255, 210, 140, 0.58)' : 'rgba(255, 253, 215, 0.78)');
           g.addColorStop(1, 'rgba(255, 140, 40, 0)');
         } else {
-          g.addColorStop(0, isRedGiant ? 'rgba(95, 12, 24, 0.65)' : 'rgba(180, 55, 10, 0.5)');
+          g.addColorStop(0, isRedGiant ? 'rgba(85, 8, 22, 0.7)' : 'rgba(165, 45, 8, 0.55)');
           g.addColorStop(1, 'rgba(120, 30, 0, 0)');
         }
         c.fillStyle = g;
@@ -165,14 +165,28 @@ window.GRAVITY_RENDERER_3D = (function () {
         c.arc(x, y, r, 0, Math.PI * 2);
         c.fill();
       }
-      // Subtle sunspots
-      for (let i = 0; i < 7; i += 1) {
+      // Bright faculae filaments
+      c.strokeStyle = isRedGiant ? 'rgba(254, 215, 170, 0.25)' : 'rgba(254, 249, 195, 0.34)';
+      c.lineWidth = 1.4;
+      for (let i = 0; i < 42; i += 1) {
         const x = rng() * w;
-        const y = 24 + rng() * (h - 48);
-        const r = 3 + rng() * 6;
-        c.fillStyle = isRedGiant ? 'rgba(55, 6, 16, 0.72)' : 'rgba(120, 32, 6, 0.65)';
+        const y = 18 + rng() * (h - 36);
         c.beginPath();
-        c.ellipse(x, y, r * 1.3, r, rng() * Math.PI, 0, Math.PI * 2);
+        c.arc(x, y, 8 + rng() * 18, rng() * Math.PI, rng() * Math.PI + 1.4);
+        c.stroke();
+      }
+      // Sunspots with penumbra
+      for (let i = 0; i < 9; i += 1) {
+        const x = rng() * w;
+        const y = 40 + rng() * (h - 80);
+        const r = 4 + rng() * 9;
+        c.fillStyle = isRedGiant ? 'rgba(90, 12, 24, 0.55)' : 'rgba(140, 40, 10, 0.55)';
+        c.beginPath();
+        c.ellipse(x, y, r * 1.6, r * 1.25, rng() * Math.PI, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = 'rgba(35, 6, 4, 0.78)';
+        c.beginPath();
+        c.ellipse(x, y, r * 0.8, r * 0.65, rng() * Math.PI, 0, Math.PI * 2);
         c.fill();
       }
       const tex = new THREE.CanvasTexture(cv);
@@ -184,37 +198,38 @@ window.GRAVITY_RENDERER_3D = (function () {
     function makeGasGiantTexture(baseHex) {
       const key = `gas:${baseHex}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 256, h = 128;
+      const w = 512, h = 256;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
       const base = hexToRgb(baseHex);
       const rng = seededRand(hashString(key));
 
-      // Multi-layered atmospheric bands
       for (let y = 0; y < h; y += 1) {
-        const wave = Math.sin((y / h) * Math.PI * 11) * 24 + Math.cos((y / h) * Math.PI * 23) * 14 + (rng() - 0.5) * 6;
-        const poleDark = 1 - Math.pow(Math.abs(y / h - 0.5) * 2, 2.2) * 0.35;
-        c.fillStyle = rgbStr((base.r + wave) * poleDark, (base.g + wave * 0.85) * poleDark, (base.b + wave * 0.65) * poleDark);
+        const t = y / h;
+        const wave = Math.sin(t * Math.PI * 13) * 28 + Math.cos(t * Math.PI * 29) * 16 + Math.sin(t * Math.PI * 52) * 7 + (rng() - 0.5) * 6;
+        const poleDark = 1 - Math.pow(Math.abs(t - 0.5) * 2, 2.0) * 0.42;
+        c.fillStyle = rgbStr((base.r + wave) * poleDark, (base.g + wave * 0.82) * poleDark, (base.b + wave * 0.58) * poleDark);
         c.fillRect(0, y, w, 1);
       }
-      // Subtle cloud turbulence streaks
-      for (let i = 0; i < 48; i += 1) {
+      // Swirling turbulent cloud streaks & chevrons
+      for (let i = 0; i < 120; i += 1) {
         const y = rng() * h;
-        const thick = 1 + rng() * 3.5;
-        c.fillStyle = rng() > 0.5 ? 'rgba(255,248,220,0.18)' : 'rgba(92,52,18,0.18)';
-        c.fillRect(rng() * w, y, 25 + rng() * 80, thick);
+        const thick = 1.2 + rng() * 4.5;
+        c.fillStyle = rng() > 0.48 ? 'rgba(255,248,225,0.2)' : 'rgba(82,42,14,0.22)';
+        c.fillRect(rng() * w, y, 36 + rng() * 140, thick);
       }
-      // Great storm oval
-      const sx = 80 + rng() * 96;
-      const sy = h * (0.58 + rng() * 0.14);
-      const sg = c.createRadialGradient(sx, sy, 2, sx, sy, 16);
-      sg.addColorStop(0, 'rgba(186, 68, 36, 0.82)');
-      sg.addColorStop(0.55, 'rgba(220, 118, 62, 0.55)');
+      // Great Red Spot with inner swirl
+      const sx = 180 + rng() * 150;
+      const sy = h * (0.58 + rng() * 0.12);
+      const sg = c.createRadialGradient(sx, sy, 3, sx, sy, 34);
+      sg.addColorStop(0, 'rgba(154, 42, 20, 0.92)');
+      sg.addColorStop(0.5, 'rgba(218, 98, 48, 0.72)');
+      sg.addColorStop(0.85, 'rgba(248, 198, 148, 0.35)');
       sg.addColorStop(1, 'rgba(220, 118, 62, 0)');
       c.fillStyle = sg;
       c.beginPath();
-      c.ellipse(sx, sy, 18, 10, 0, 0, Math.PI * 2);
+      c.ellipse(sx, sy, 38, 19, 0, 0, Math.PI * 2);
       c.fill();
 
       const tex = new THREE.CanvasTexture(cv);
@@ -251,40 +266,49 @@ window.GRAVITY_RENDERER_3D = (function () {
     function makeHabitableTexture(baseHex) {
       const key = `hab:${baseHex}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 256, h = 128;
+      const w = 512, h = 256;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
       const rng = seededRand(hashString(key));
 
-      // Deep ocean gradient
       const og = c.createLinearGradient(0, 0, 0, h);
-      og.addColorStop(0, '#0c4a6e');
-      og.addColorStop(0.5, '#0369a1');
-      og.addColorStop(1, '#0c4a6e');
+      og.addColorStop(0, '#082f49');
+      og.addColorStop(0.3, '#0369a1');
+      og.addColorStop(0.5, '#0284c7');
+      og.addColorStop(0.7, '#0369a1');
+      og.addColorStop(1, '#082f49');
       c.fillStyle = og;
       c.fillRect(0, 0, w, h);
 
-      // Continents
-      for (let i = 0; i < 24; i += 1) {
+      // Clustered continents with turquoise coastal shelves
+      for (let i = 0; i < 8; i += 1) {
         const cx = rng() * w;
-        const cy = 22 + rng() * (h - 44);
-        const rx = 12 + rng() * 28;
-        const ry = 8 + rng() * 18;
-        c.fillStyle = rng() > 0.3 ? 'rgba(34, 150, 92, 0.88)' : 'rgba(180, 150, 88, 0.78)';
-        c.beginPath();
-        c.ellipse(cx, cy, rx, ry, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
-        c.fill();
+        const cy = 48 + rng() * (h - 96);
+        for (let k = 0; k < 7; k += 1) {
+          const lx = (cx + (rng() - 0.5) * 65 + w) % w;
+          const ly = cy + (rng() - 0.5) * 34;
+          const rx = 14 + rng() * 28;
+          const ry = 10 + rng() * 20;
+          c.fillStyle = 'rgba(14, 165, 233, 0.45)';
+          c.beginPath();
+          c.ellipse(lx, ly, rx + 5, ry + 4, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = k > 4 ? 'rgba(194, 158, 92, 0.85)' : 'rgba(28, 148, 86, 0.92)';
+          c.beginPath();
+          c.ellipse(lx, ly, rx, ry, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
+          c.fill();
+        }
       }
       // Polar ice caps
-      c.fillStyle = 'rgba(241, 245, 249, 0.85)';
-      c.fillRect(0, 0, w, 10);
-      c.fillRect(0, h - 10, w, 10);
-      // Swirling clouds
-      c.fillStyle = 'rgba(255, 255, 255, 0.34)';
-      for (let i = 0; i < 28; i += 1) {
+      c.fillStyle = 'rgba(241, 245, 249, 0.92)';
+      c.fillRect(0, 0, w, 18);
+      c.fillRect(0, h - 18, w, 18);
+      // Wispy swirling clouds
+      c.fillStyle = 'rgba(255, 255, 255, 0.36)';
+      for (let i = 0; i < 64; i += 1) {
         c.beginPath();
-        c.ellipse(rng() * w, 10 + rng() * (h - 20), 16 + rng() * 34, 2 + rng() * 4, (rng() - 0.5) * 0.25, 0, Math.PI * 2);
+        c.ellipse(rng() * w, 16 + rng() * (h - 32), 20 + rng() * 58, 2.5 + rng() * 6, (rng() - 0.5) * 0.25, 0, Math.PI * 2);
         c.fill();
       }
 
@@ -297,7 +321,7 @@ window.GRAVITY_RENDERER_3D = (function () {
     function makeRockyTexture(baseHex, craters) {
       const key = `rocky:${baseHex}:${craters}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 256, h = 128;
+      const w = 512, h = 256;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
@@ -307,27 +331,27 @@ window.GRAVITY_RENDERER_3D = (function () {
       c.fillStyle = rgbStr(base.r, base.g, base.b);
       c.fillRect(0, 0, w, h);
 
-      // Mottled regolith patches
-      for (let i = 0; i < 160; i += 1) {
-        const delta = (rng() - 0.5) * 58;
+      // Dark maria basins & regolith variation
+      for (let i = 0; i < 280; i += 1) {
+        const delta = (rng() - 0.5) * 68;
         c.fillStyle = rgbStr(base.r + delta, base.g + delta, base.b + delta, 0.32);
         c.beginPath();
-        c.arc(rng() * w, rng() * h, 4 + rng() * 14, 0, Math.PI * 2);
+        c.arc(rng() * w, rng() * h, 6 + rng() * 24, 0, Math.PI * 2);
         c.fill();
       }
-      // Impact craters with dark bowl and subtle bright rim
-      for (let i = 0; i < craters; i += 1) {
+      // Multi-scale impact craters with bright ejecta rim
+      for (let i = 0; i < craters * 2; i += 1) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 2.2 + rng() * 7;
-        c.fillStyle = rgbStr(base.r * 0.55, base.g * 0.55, base.b * 0.55, 0.58);
+        const r = 2.5 + rng() * 11;
+        c.fillStyle = rgbStr(base.r * 0.48, base.g * 0.48, base.b * 0.48, 0.62);
         c.beginPath();
         c.arc(x, y, r, 0, Math.PI * 2);
         c.fill();
-        c.strokeStyle = rgbStr(base.r + 45, base.g + 45, base.b + 45, 0.38);
-        c.lineWidth = 1;
+        c.strokeStyle = rgbStr(base.r + 58, base.g + 58, base.b + 58, 0.42);
+        c.lineWidth = 1.4;
         c.beginPath();
-        c.arc(x - 0.6, y - 0.6, r, 0, Math.PI * 2);
+        c.arc(x - 0.8, y - 0.8, r, 0, Math.PI * 2);
         c.stroke();
       }
 
@@ -340,7 +364,7 @@ window.GRAVITY_RENDERER_3D = (function () {
     function makeAccretionDiskTexture() {
       const key = 'accretion_disk';
       if (texCache.has(key)) return texCache.get(key);
-      const size = 256;
+      const size = 512;
       const cv = document.createElement('canvas');
       cv.width = size; cv.height = size;
       const c = cv.getContext('2d');
@@ -348,22 +372,21 @@ window.GRAVITY_RENDERER_3D = (function () {
       const cy = size / 2;
       const g = c.createRadialGradient(cx, cy, size * 0.16, cx, cy, size * 0.5);
       g.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
-      g.addColorStop(0.18, 'rgba(255, 250, 225, 0.98)');
-      g.addColorStop(0.32, 'rgba(253, 186, 116, 0.92)');
-      g.addColorStop(0.55, 'rgba(234, 88, 12, 0.62)');
-      g.addColorStop(0.82, 'rgba(153, 27, 27, 0.24)');
+      g.addColorStop(0.18, 'rgba(255, 253, 235, 1)');
+      g.addColorStop(0.28, 'rgba(253, 186, 116, 0.94)');
+      g.addColorStop(0.52, 'rgba(234, 88, 12, 0.68)');
+      g.addColorStop(0.78, 'rgba(153, 27, 27, 0.28)');
       g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
       c.fillStyle = g;
       c.fillRect(0, 0, size, size);
 
-      // Swirling plasma streaks
       const rng = seededRand(9907);
-      for (let i = 0; i < 65; i += 1) {
-        const rad = size * (0.2 + rng() * 0.27);
+      for (let i = 0; i < 120; i += 1) {
+        const rad = size * (0.19 + rng() * 0.28);
         const start = rng() * Math.PI * 2;
-        const arc = 0.5 + rng() * 1.4;
-        c.strokeStyle = rng() > 0.45 ? 'rgba(255, 244, 210, 0.36)' : 'rgba(251, 146, 60, 0.28)';
-        c.lineWidth = 1.2 + rng() * 2.8;
+        const arc = 0.5 + rng() * 1.6;
+        c.strokeStyle = rng() > 0.42 ? 'rgba(255, 248, 220, 0.4)' : 'rgba(251, 146, 60, 0.32)';
+        c.lineWidth = 1.4 + rng() * 3.8;
         c.beginPath();
         c.arc(cx, cy, rad, start, start + arc);
         c.stroke();
@@ -774,18 +797,32 @@ window.GRAVITY_RENDERER_3D = (function () {
       const trailLine = new THREE.Line(trailGeo, trailMat);
       scene.add(trailLine);
 
+      const orbitGeo = new THREE.BufferGeometry();
+      const orbitMat = new THREE.LineBasicMaterial({
+        color: body.type === 'blackhole' ? 0xf97316 : (baseColor || def.trailColor),
+        transparent: true,
+        opacity: 0.28,
+      });
+      const orbitLine = new THREE.Line(orbitGeo, orbitMat);
+      orbitLine.visible = false;
+      scene.add(orbitLine);
+
       scene.add(group);
       return {
         group, sphere, glow, ring, lensedHalo, photonRing, jets, atmo,
-        tail, dustTail, selRing, light, trailLine, trailGeo, trailMat, type: body.type,
+        tail, dustTail, selRing, light, trailLine, trailGeo, trailMat,
+        orbitLine, orbitGeo, orbitMat, type: body.type,
       };
     }
 
     function disposeEntry(entry) {
       scene.remove(entry.group);
       scene.remove(entry.trailLine);
+      scene.remove(entry.orbitLine);
       entry.trailGeo.dispose();
       entry.trailMat.dispose();
+      entry.orbitGeo.dispose();
+      entry.orbitMat.dispose();
       if (entry.tail) scene.remove(entry.tail);
       if (entry.dustTail) scene.remove(entry.dustTail);
       if (entry.sphere.material) entry.sphere.material.dispose();
@@ -793,7 +830,7 @@ window.GRAVITY_RENDERER_3D = (function () {
       if (entry.ring && entry.ring.material) entry.ring.material.dispose();
     }
 
-    function syncBodies(bodies, selectedId, showTrails, showGrid, PHYSICS, shockwaves) {
+    function syncBodies(bodies, selectedId, showTrails, showGrid, PHYSICS, shockwaves, showOrbits, G) {
       gridHelper.visible = Boolean(showGrid);
       const nowSec = performance.now() * 0.001;
       const alive = new Set();
@@ -899,6 +936,25 @@ window.GRAVITY_RENDERER_3D = (function () {
           entry.trailLine.visible = true;
         } else {
           entry.trailLine.visible = false;
+        }
+
+        // Keplerian orbit ring
+        if (showOrbits && typeof PHYSICS.computeKeplerOrbitPoints === 'function') {
+          const opts = PHYSICS.computeKeplerOrbitPoints(b, bodies, G, 64);
+          if (opts && opts.length > 2) {
+            const arr = new Float32Array(opts.length * 3);
+            for (let i = 0; i < opts.length; i += 1) {
+              arr[i * 3] = opts[i].x;
+              arr[i * 3 + 1] = opts[i].z || 0;
+              arr[i * 3 + 2] = opts[i].y;
+            }
+            entry.orbitGeo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+            entry.orbitLine.visible = true;
+          } else {
+            entry.orbitLine.visible = false;
+          }
+        } else {
+          entry.orbitLine.visible = false;
         }
       });
 

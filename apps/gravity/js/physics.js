@@ -11,7 +11,7 @@ window.GRAVITY_PHYSICS = (function () {
 
   const DEFAULT_G = 1.0;
   const GRAVITY_SCALE = 120;
-  const SOFTENING_SQ = 36;
+  const SOFTENING_SQ = 9;
   const SUB_STEPS = 4;
 
   const BODY_TYPES = {
@@ -415,6 +415,114 @@ window.GRAVITY_PHYSICS = (function () {
     return Math.sqrt((effG * centralMass) / Math.sqrt(r * r + SOFTENING_SQ));
   }
 
+  function zeroNetMomentum(bodies) {
+    if (!bodies.length) return bodies;
+    let totalM = 0, px = 0, py = 0, pz = 0;
+    bodies.forEach((b) => {
+      if (b.pinned) return;
+      totalM += b.mass;
+      px += b.mass * b.vx;
+      py += b.mass * b.vy;
+      pz += b.mass * (b.vz || 0);
+    });
+    if (totalM <= 0) return bodies;
+    const vx0 = px / totalM;
+    const vy0 = py / totalM;
+    const vz0 = pz / totalM;
+    bodies.forEach((b) => {
+      if (b.pinned) return;
+      b.vx -= vx0;
+      b.vy -= vy0;
+      b.vz = (b.vz || 0) - vz0;
+    });
+    return bodies;
+  }
+
+  function computeKeplerOrbitPoints(body, bodies, G, segments) {
+    if (!body || body.pinned || !bodies || bodies.length < 2) return null;
+    // Choose the dominant massive parent exerting strongest pull
+    let parent = null;
+    let bestPull = -1;
+    for (let i = 0; i < bodies.length; i += 1) {
+      const other = bodies[i];
+      if (other.id === body.id || other.mass <= body.mass * 2.4) continue;
+      const dx = body.x - other.x;
+      const dy = body.y - other.y;
+      const dz = (body.z || 0) - (other.z || 0);
+      const r2 = dx * dx + dy * dy + dz * dz + SOFTENING_SQ;
+      const pull = other.mass / r2;
+      if (pull > bestPull) {
+        bestPull = pull;
+        parent = other;
+      }
+    }
+    if (!parent) return null;
+
+    const mu = (G == null ? DEFAULT_G : G) * GRAVITY_SCALE * (parent.mass + body.mass);
+    const rx = body.x - parent.x;
+    const ry = body.y - parent.y;
+    const rz = (body.z || 0) - (parent.z || 0);
+    const vx = body.vx - parent.vx;
+    const vy = body.vy - parent.vy;
+    const vz = (body.vz || 0) - (parent.vz || 0);
+
+    const r = Math.hypot(rx, ry, rz);
+    const v2 = vx * vx + vy * vy + vz * vz;
+    if (r < 2 || mu <= 0) return null;
+
+    // Specific angular momentum h = r x v
+    const hx = ry * vz - rz * vy;
+    const hy = rz * vx - rx * vz;
+    const hz = rx * vy - ry * vx;
+    const hMag = Math.hypot(hx, hy, hz);
+    if (hMag < 1e-3) return null;
+
+    // Specific orbital energy eps = v^2 / 2 - mu / r
+    const eps = v2 * 0.5 - mu / r;
+    if (eps >= -1e-4) return null; // Parabolic / hyperbolic (unbound)
+
+    const a = -mu / (2 * eps);
+    if (!Number.isFinite(a) || a <= 0 || a > 4200) return null;
+
+    // Eccentricity vector eVec = (v x h) / mu - r / |r|
+    const ex = (vy * hz - vz * hy) / mu - rx / r;
+    const ey = (vz * hx - vx * hz) / mu - ry / r;
+    const ez = (vx * hy - vy * hx) / mu - rz / r;
+    const e = Math.hypot(ex, ey, ez);
+    if (!Number.isFinite(e) || e >= 0.96) return null;
+
+    const b = a * Math.sqrt(Math.max(0.0001, 1 - e * e));
+
+    // Orthonormal basis (P, Q) in orbital plane
+    let px, py, pz;
+    if (e > 0.008) {
+      px = ex / e; py = ey / e; pz = ez / e;
+    } else {
+      px = rx / r; py = ry / r; pz = rz / r;
+    }
+    const nx = hx / hMag;
+    const ny = hy / hMag;
+    const nz = hz / hMag;
+    // Q = n x P
+    const qx = ny * pz - nz * py;
+    const qy = nz * px - nx * pz;
+    const qz = nx * py - ny * px;
+
+    const count = segments || 72;
+    const pts = [];
+    for (let i = 0; i <= count; i += 1) {
+      const E = (i / count) * Math.PI * 2;
+      const cE = Math.cos(E) - e;
+      const sE = Math.sin(E);
+      pts.push({
+        x: parent.x + a * cE * px + b * sE * qx,
+        y: parent.y + a * cE * py + b * sE * qy,
+        z: (parent.z || 0) + a * cE * pz + b * sE * qz,
+      });
+    }
+    return pts;
+  }
+
   function findMostMassive(bodies) {
     let best = null;
     bodies.forEach((b) => {
@@ -481,12 +589,12 @@ window.GRAVITY_PHYSICS = (function () {
         const sep = 150;
         const vBin = Math.sqrt((GRAVITY_SCALE * mStar) / (4 * (sep / 2))) * 0.72;
         const mTotal = mStar * 2;
-        return [
+        return zeroNetMomentum([
           makeBody({ id: 'bs_1', name: 'Alfa', type: 'star', mass: mStar, x: -sep / 2, y: 0, z: 0, vx: 0, vy: -vBin, vz: 0, color: '#fb923c' }),
           makeBody({ id: 'bs_2', name: 'Beta', type: 'star', mass: mStar, x: sep / 2, y: 0, z: 0, vx: 0, vy: vBin, vz: 0, color: '#38bdf8' }),
           makeBody({ id: 'bs_p1', name: 'Tatooine', type: 'habitable', mass: 14, x: 0, y: 265, z: 18, vx: orbitalSpeed(mTotal, 265), vy: 0, vz: -18, color: '#34d399' }),
           makeBody({ id: 'bs_p2', name: 'Gaseoso', type: 'gas', mass: 52, x: -395, y: 0, z: -26, vx: 0, vy: -orbitalSpeed(mTotal, 395), vz: 20, color: '#fbbf24' }),
-        ];
+        ]);
       }
       case 'figure_eight': {
         const scale = 190;
@@ -595,17 +703,21 @@ window.GRAVITY_PHYSICS = (function () {
       case 'solar_mini':
       default: {
         const mSun = 2400;
-        const vEarth = orbitalSpeed(mSun, 210);
-        return [
-          makeBody({ id: 'sm_sun', name: 'Sol', type: 'star', mass: mSun, radius: 24, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }),
-          makeBody({ id: 'sm_mer', name: 'Mercurio', type: 'asteroid', mass: 2, radius: 4.5, x: 96, y: 0, z: 6, vx: 0, vy: orbitalSpeed(mSun, 96), vz: -12, color: '#cbd5e1' }),
-          makeBody({ id: 'sm_ven', name: 'Venus', type: 'rocky', mass: 9, radius: 7, x: -148, y: 0, z: -8, vx: 0, vy: -orbitalSpeed(mSun, 148), vz: 10, color: '#fde047' }),
-          makeBody({ id: 'sm_ear', name: 'Tierra', type: 'habitable', mass: 14, radius: 8.5, x: 0, y: -210, z: 0, vx: vEarth, vy: 0, vz: 0, color: '#38bdf8' }),
-          makeBody({ id: 'sm_mon', name: 'Luna', type: 'moon', mass: 0.6, radius: 3.2, x: 0, y: -230, z: 0, vx: vEarth + orbitalSpeed(14, 20), vy: 0, vz: 0, color: '#e2e8f0' }),
-          makeBody({ id: 'sm_mar', name: 'Marte', type: 'rocky', mass: 7, radius: 6.5, x: 278, y: 0, z: 14, vx: 0, vy: orbitalSpeed(mSun, 278), vz: -10, color: '#f87171' }),
-          makeBody({ id: 'sm_jup', name: 'Júpiter', type: 'gas', mass: 65, radius: 14, x: -375, y: 0, z: -18, vx: 0, vy: -orbitalSpeed(mSun, 375), vz: 8, color: '#fbbf24' }),
-          makeBody({ id: 'sm_com', name: 'Cometa', type: 'comet', mass: 0.7, x: 340, y: -240, z: 58, vx: -120, vy: 110, vz: -28 }),
-        ];
+        const rEarth = 235;
+        const mEarth = 42;
+        const vEarth = orbitalSpeed(mSun + mEarth, rEarth);
+        const dMoon = 18.5; // Well inside Earth's Hill sphere (~42) and safely clear of radii (8.5+2.6=11.1)
+        const vMoonRel = orbitalSpeed(mEarth + 0.35, dMoon);
+        return zeroNetMomentum([
+          makeBody({ id: 'sm_sun', name: 'Sol', type: 'star', mass: mSun, radius: 22, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }),
+          makeBody({ id: 'sm_mer', name: 'Mercurio', type: 'asteroid', mass: 2, radius: 4.5, x: 105, y: 0, z: 4, vx: 0, vy: orbitalSpeed(mSun + 2, 105), vz: -6, color: '#cbd5e1' }),
+          makeBody({ id: 'sm_ven', name: 'Venus', type: 'rocky', mass: 9, radius: 7, x: -162, y: 0, z: -6, vx: 0, vy: -orbitalSpeed(mSun + 9, 162), vz: 6, color: '#fde047' }),
+          makeBody({ id: 'sm_ear', name: 'Tierra', type: 'habitable', mass: mEarth, radius: 8.5, x: 0, y: -rEarth, z: 0, vx: vEarth, vy: 0, vz: 0, color: '#38bdf8' }),
+          makeBody({ id: 'sm_mon', name: 'Luna', type: 'moon', mass: 0.35, radius: 2.6, x: 0, y: -(rEarth + dMoon), z: 0, vx: vEarth + vMoonRel, vy: 0, vz: 0, color: '#e2e8f0' }),
+          makeBody({ id: 'sm_mar', name: 'Marte', type: 'rocky', mass: 7, radius: 6.5, x: 320, y: 0, z: 10, vx: 0, vy: orbitalSpeed(mSun + 7, 320), vz: -8, color: '#f87171' }),
+          makeBody({ id: 'sm_jup', name: 'Júpiter', type: 'gas', mass: 68, radius: 14, x: -435, y: 0, z: -14, vx: 0, vy: -orbitalSpeed(mSun + 68, 435), vz: 6, color: '#fbbf24' }),
+          makeBody({ id: 'sm_com', name: 'Cometa', type: 'comet', mass: 0.5, radius: 3.4, x: 390, y: -260, z: 54, vx: -135, vy: 120, vz: -22 }),
+        ]);
       }
     }
   }
@@ -631,6 +743,7 @@ window.GRAVITY_PHYSICS = (function () {
     radiusFromMass,
     findNearestStar,
     computeCircularVelocity,
+    computeKeplerOrbitPoints,
     stepSimulation,
     predictTrajectory,
     spawnAsteroidBelt,

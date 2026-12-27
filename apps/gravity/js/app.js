@@ -32,12 +32,14 @@
     G: PHYSICS.DEFAULT_G,
     timeScale: 1,
     paused: false,
+    showOrbits: true,
     showTrails: true,
     showNames: true,
     showVectors: false,
     showGrid: false,
     massMult: 1,
     soundEnabled: true,
+    musicEnabled: true,
     simTime: 0,
     mergersCount: 0,
   };
@@ -81,6 +83,7 @@
     btnFit: document.getElementById('btn-fit'),
     btnExportPng: document.getElementById('btn-export-png'),
     btnClear: document.getElementById('btn-clear'),
+    btnMusic: document.getElementById('btn-music'),
     btnSound: document.getElementById('btn-sound'),
     soundOnIcon: document.getElementById('sound-on-icon'),
     soundOffIcon: document.getElementById('sound-off-icon'),
@@ -103,10 +106,13 @@
     toolGroup: document.getElementById('tool-group'),
     btnAddBelt: document.getElementById('btn-add-belt'),
     btnAddComets: document.getElementById('btn-add-comets'),
+    btnOrbits: document.getElementById('btn-orbits'),
     btnTrails: document.getElementById('btn-trails'),
     btnNames: document.getElementById('btn-names'),
     btnVectors: document.getElementById('btn-vectors'),
     btnGrid: document.getElementById('btn-grid'),
+    visualToggles: document.getElementById('visual-toggles'),
+    creationDock: document.getElementById('creation-dock'),
 
     bodyCatTabs: document.getElementById('body-cat-tabs'),
     bodyTypeBar: document.getElementById('body-type-bar'),
@@ -291,11 +297,13 @@
       viewMode: state.viewMode,
       G: state.G,
       timeScale: state.timeScale,
+      showOrbits: state.showOrbits,
       showTrails: state.showTrails,
       showNames: state.showNames,
       showVectors: state.showVectors,
       showGrid: state.showGrid,
       soundEnabled: state.soundEnabled,
+      musicEnabled: state.musicEnabled,
       bodies: serializeBodies(state.bodies),
     };
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
@@ -305,11 +313,13 @@
           presetId: state.presetId,
           viewMode: state.viewMode,
           G: state.G,
+          showOrbits: state.showOrbits,
           showTrails: state.showTrails,
           showNames: state.showNames,
           showVectors: state.showVectors,
           showGrid: state.showGrid,
           soundEnabled: state.soundEnabled,
+          musicEnabled: state.musicEnabled,
           bodies: serializeBodies(state.bodies),
         }), null, 1600);
       }
@@ -496,11 +506,13 @@
           if (parsed.viewMode === '2d' || parsed.viewMode === '3d') state.viewMode = parsed.viewMode;
           if (typeof parsed.G === 'number' && parsed.G >= 0.2 && parsed.G <= 2.5) state.G = parsed.G;
           if (typeof parsed.timeScale === 'number') state.timeScale = parsed.timeScale;
+          if (typeof parsed.showOrbits === 'boolean') state.showOrbits = parsed.showOrbits;
           if (typeof parsed.showTrails === 'boolean') state.showTrails = parsed.showTrails;
           if (typeof parsed.showNames === 'boolean') state.showNames = parsed.showNames;
           if (typeof parsed.showVectors === 'boolean') state.showVectors = parsed.showVectors;
           if (typeof parsed.showGrid === 'boolean') state.showGrid = parsed.showGrid;
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+          if (typeof parsed.musicEnabled === 'boolean') state.musicEnabled = parsed.musicEnabled;
           if (parsed.presetId && PHYSICS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           if (Array.isArray(parsed.bodies) && parsed.bodies.length) {
             state.bodies = parsed.bodies.map((b) => PHYSICS.makeBody(b));
@@ -557,6 +569,10 @@
       btn.classList.toggle('is-active', btn.getAttribute('data-tool') === state.tool);
     });
 
+    if (el.btnOrbits) {
+      el.btnOrbits.classList.toggle('is-active', state.showOrbits);
+      el.btnOrbits.setAttribute('aria-pressed', String(state.showOrbits));
+    }
     el.btnTrails.classList.toggle('is-active', state.showTrails);
     el.btnTrails.setAttribute('aria-pressed', String(state.showTrails));
     el.btnNames.classList.toggle('is-active', state.showNames);
@@ -567,6 +583,13 @@
     el.btnGrid.setAttribute('aria-pressed', String(state.showGrid));
 
     AUDIO.setEnabled(state.soundEnabled);
+    if (typeof AUDIO.setAmbient === 'function') AUDIO.setAmbient(state.musicEnabled);
+    if (el.btnMusic) {
+      el.btnMusic.setAttribute('aria-pressed', String(state.musicEnabled));
+      el.btnMusic.className = (state.musicEnabled && state.soundEnabled)
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 transition active:scale-95 shrink-0'
+        : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
+    }
     el.btnSound.setAttribute('aria-pressed', String(state.soundEnabled));
     el.soundOnIcon.classList.toggle('hidden', !state.soundEnabled);
     el.soundOffIcon.classList.toggle('hidden', state.soundEnabled);
@@ -681,6 +704,22 @@
     targetCtx.translate(width / 2, height / 2);
     targetCtx.scale(camera2d.scale, camera2d.scale);
     targetCtx.translate(-camera2d.x, -camera2d.y);
+
+    // Keplerian orbit lines in 2D
+    if (state.showOrbits && typeof PHYSICS.computeKeplerOrbitPoints === 'function') {
+      state.bodies.forEach((b) => {
+        const pts = PHYSICS.computeKeplerOrbitPoints(b, state.bodies, state.G, 72);
+        if (!pts || pts.length < 3) return;
+        const def = PHYSICS.BODY_TYPES[b.type] || PHYSICS.BODY_TYPES.rocky;
+        targetCtx.strokeStyle = b.color === '#020617' ? def.trailColor : b.color;
+        targetCtx.globalAlpha = 0.28;
+        targetCtx.lineWidth = Math.max(1 / camera2d.scale, 1.1 / camera2d.scale);
+        targetCtx.beginPath();
+        pts.forEach((p, idx) => (idx === 0 ? targetCtx.moveTo(p.x, p.y) : targetCtx.lineTo(p.x, p.y)));
+        targetCtx.stroke();
+      });
+      targetCtx.globalAlpha = 1;
+    }
 
     // Trails
     if (state.showTrails) {
@@ -1071,7 +1110,7 @@
     ctxOv.clearRect(0, 0, w, h);
 
     if (state.viewMode === '3d' && r3d.available) {
-      r3d.syncBodies(state.bodies, selectedBodyId, state.showTrails, state.showGrid, PHYSICS, shockwaves);
+      r3d.syncBodies(state.bodies, selectedBodyId, state.showTrails, state.showGrid, PHYSICS, shockwaves, state.showOrbits, state.G);
       if (slingshot) {
         const { vx, vy, vz } = computeLaunchVelocity(slingshot);
         const def = PHYSICS.BODY_TYPES[slingshot.type];
@@ -1174,6 +1213,23 @@
       updateControlsUI(); saveState(false);
       if (state.soundEnabled) AUDIO.click();
     });
+    if (el.btnMusic) {
+      el.btnMusic.addEventListener('click', () => {
+        AUDIO.unlock();
+        state.musicEnabled = !state.musicEnabled;
+        updateControlsUI(); saveState(false);
+        AUDIO.click();
+        showToast(state.musicEnabled ? 'Música espacial activada' : 'Música espacial pausada');
+      });
+    }
+    if (el.btnOrbits) {
+      el.btnOrbits.addEventListener('click', () => {
+        state.showOrbits = !state.showOrbits;
+        updateControlsUI(); saveState(false); AUDIO.click();
+      });
+    }
+    if (el.visualToggles) el.visualToggles.addEventListener('pointerdown', (e) => e.stopPropagation());
+    if (el.creationDock) el.creationDock.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     el.btnView2d.addEventListener('click', () => setViewMode('2d'));
     el.btnView3d.addEventListener('click', () => setViewMode('3d'));
@@ -1292,7 +1348,7 @@
     // Unified pointer handlers on stage
     el.stage.addEventListener('contextmenu', (e) => e.preventDefault());
     el.stage.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#body-inspector')) return;
+      if (e.target.closest('#body-inspector, #creation-dock, #visual-toggles')) return;
       AUDIO.unlock();
 
       const isCameraGesture = state.tool === 'camera' || e.button === 2 || e.button === 1;
