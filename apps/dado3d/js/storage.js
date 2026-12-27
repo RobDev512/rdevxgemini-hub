@@ -29,12 +29,16 @@ window.DADO_STORAGE = (function () {
     { id: 'c_r5', pack: 'rpg', text: 'Botín legendario: ganas +1 punto extra si tu total es número par.' },
   ];
 
-  const DEFAULT_PLAYERS = [
-    { id: 'pl_1', name: 'Ana', score: 0, lastRoll: null },
-    { id: 'pl_2', name: 'Luis', score: 0, lastRoll: null },
-    { id: 'pl_3', name: 'Sofia', score: 0, lastRoll: null },
-    { id: 'pl_4', name: 'Mateo', score: 0, lastRoll: null },
-  ];
+  const DEFAULT_PLAYERS = [];
+
+  function isLegacyStarterPlayers(players) {
+    if (!Array.isArray(players) || players.length !== 4) return false;
+    const ids = ['pl_1', 'pl_2', 'pl_3', 'pl_4'];
+    const names = ['Ana', 'Luis', 'Sofia', 'Mateo'];
+    return players.every(function (p, i) {
+      return p && p.id === ids[i] && p.name === names[i] && (p.score || 0) === 0 && (p.lastRoll === null || p.lastRoll === undefined);
+    });
+  }
 
   const PACK_LABELS = {
     all: 'Todos',
@@ -77,7 +81,7 @@ window.DADO_STORAGE = (function () {
         autoChallenge: Boolean(parsed.autoChallenge),
         challengePack: PACK_LABELS[parsed.challengePack] ? parsed.challengePack : 'all',
         soundEnabled: parsed.soundEnabled !== false,
-        players: Array.isArray(parsed.players) ? parsed.players : base.players,
+        players: Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [],
         turnIdx: Number.isInteger(parsed.turnIdx) ? Math.max(0, parsed.turnIdx) : 0,
         challenges: Array.isArray(parsed.challenges) && parsed.challenges.length ? parsed.challenges : base.challenges,
         history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY) : [],

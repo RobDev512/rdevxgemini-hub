@@ -62,6 +62,7 @@
     currentPlayerName: document.getElementById('current-player-name'),
     nextTurnBtn: document.getElementById('next-turn-btn'),
     rollInitiativeBtn: document.getElementById('roll-initiative-btn'),
+    clearPlayersBtn: document.getElementById('clear-players-btn'),
     addPlayerForm: document.getElementById('add-player-form'),
     playerInput: document.getElementById('player-input'),
     playersList: document.getElementById('players-list'),
@@ -226,6 +227,7 @@
     el.playersEmpty.classList.toggle('hidden', state.players.length > 0);
     el.nextTurnBtn.disabled = state.players.length < 2;
     el.rollInitiativeBtn.disabled = state.players.length < 2 || isBusy;
+    if (el.clearPlayersBtn) el.clearPlayersBtn.disabled = state.players.length === 0;
 
     el.playersList.innerHTML = state.players.map(function (p, idx) {
       const isTurn = idx === state.turnIdx;
@@ -650,6 +652,17 @@
       AUDIO.playClick();
     });
     el.rollInitiativeBtn.addEventListener('click', rollInitiativeForAll);
+    if (el.clearPlayersBtn) {
+      el.clearPlayersBtn.addEventListener('click', function () {
+        if (!state.players.length) return;
+        state.players = [];
+        state.turnIdx = 0;
+        saveState();
+        renderPlayers();
+        AUDIO.playRemove();
+        showToast('Lista de jugadores limpiada.');
+      });
+    }
 
     el.addPlayerForm.addEventListener('submit', function (e) {
       e.preventDefault();
