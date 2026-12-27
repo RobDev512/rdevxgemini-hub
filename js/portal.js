@@ -60,6 +60,9 @@
     if (proj.id === 'proj_brackets' && (!raw || raw === '../brackets/' || raw === './brackets/')) {
       return './apps/brackets/';
     }
+    if (proj.id === 'proj_dado3d' && (!raw || raw === '../dado3d/' || raw === './dado3d/')) {
+      return './apps/dado3d/';
+    }
     if (raw.startsWith('../')) {
       return './apps/' + raw.slice(3);
     }
@@ -81,6 +84,9 @@
         return { ...p, version: def.version, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_brackets' && (!p.version || p.version === 'v0.1' || p.version === 'v1.0' || p.version === 'v1.1' || p.version === 'v1.2' || p.status === 'pending')) {
+        return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
+      }
+      if (p.id === 'proj_dado3d' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       return p;

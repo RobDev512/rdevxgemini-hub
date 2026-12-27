@@ -1,0 +1,129 @@
+/**
+ * =========================================================================
+ * DADO 3D & RETOS v1.0 · AUDIO PROCEDURAL WEB AUDIO (window.DADO_AUDIO)
+ * - Sacudida de dados, rebotes dependientes de intensidad, crítico y pifia
+ * =========================================================================
+ */
+window.DADO_AUDIO = (function () {
+  'use strict';
+
+  let ctx = null;
+  let enabled = true;
+  let lastBounceAt = 0;
+
+  function ensureContext() {
+    if (!enabled) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(function () {});
+    }
+    return ctx;
+  }
+
+  function unlock() {
+    ensureContext();
+  }
+
+  function setEnabled(val) {
+    enabled = Boolean(val);
+  }
+
+  function tone(freq, endFreq, dur, type, gainVal, delay) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + (delay || 0);
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq && endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + dur);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainVal || 0.12, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  }
+
+  function playClick() {
+    tone(540, 320, 0.045, 'sine', 0.08);
+  }
+
+  function playAdd() {
+    tone(480, 720, 0.075, 'triangle', 0.09);
+  }
+
+  function playRemove() {
+    tone(320, 190, 0.07, 'sine', 0.08);
+  }
+
+  function playShake() {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.045;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(140 + Math.random() * 140, t);
+      osc.frequency.exponentialRampToValueAtTime(70, t + 0.03);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.03, t + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.04);
+    }
+  }
+
+  function playBounce(intensity) {
+    const c = ensureContext();
+    if (!c) return;
+    const nowMs = performance.now();
+    if (nowMs - lastBounceAt < 38) return;
+    lastBounceAt = nowMs;
+
+    const k = Math.max(0.12, Math.min(1, Number(intensity) || 0.4));
+    const baseFreq = 165 + k * 210 + Math.random() * 65;
+    tone(baseFreq, baseFreq * 0.45, 0.055 + k * 0.03, 'triangle', 0.035 + k * 0.075);
+  }
+
+  function playResult() {
+    tone(523.25, 523.25, 0.14, 'sine', 0.09, 0);
+    tone(659.25, 659.25, 0.2, 'sine', 0.1, 0.07);
+  }
+
+  function playCrit() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach(function (n, idx) {
+      tone(n, n * 1.01, 0.26, 'triangle', 0.11, idx * 0.07);
+    });
+  }
+
+  function playFumble() {
+    tone(290, 220, 0.22, 'sawtooth', 0.08, 0);
+    tone(190, 120, 0.34, 'triangle', 0.1, 0.16);
+  }
+
+  return {
+    unlock,
+    setEnabled,
+    playClick,
+    playAdd,
+    playRemove,
+    playShake,
+    playBounce,
+    playResult,
+    playCrit,
+    playFumble,
+  };
+})();

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Dado 3D &amp; Retos v1.0 · RDev × Gemini • Hub</title>
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white">
+
+  <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"></div>
+
+  <!-- =========================================================================
+       BARRA SUPERIOR UNIFICADA
+       ========================================================================= -->
+  <header class="w-full border-b border-slate-800/80 bg-[#060a14]/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center">
+          <img src="./favicon.svg" alt="Dado 3D" class="w-full h-full drop-shadow-[0_0_10px_rgba(34,211,238,0.35)]" />
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1
+              id="editable-title"
+              contenteditable="true"
+              spellcheck="false"
+              title="Haz clic para personalizar el título"
+              class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[180px] sm:max-w-[280px]"
+            >Dado 3D · Mesa de Retos</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
+              <span>v1.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">
+            Dados poliédricos 3D (D4–D20) · Turnos, iniciativa y lanzador de retos
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="clear-history-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 transition active:scale-95 shrink-0"
+          title="Limpiar historial de tiradas"
+          aria-label="Limpiar historial"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+
+        <button
+          id="open-data-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0"
+          title="Respaldo JSON y sincronización en la nube"
+          aria-label="Respaldo JSON y Nube"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+
+        <button
+          id="sound-toggle-btn"
+          type="button"
+          aria-pressed="true"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0"
+          title="Activar o silenciar sonidos"
+          aria-label="Activar o silenciar sonidos"
+        >
+          <svg id="sound-icon-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="sound-icon-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button
+          id="rdev-auth-btn"
+          type="button"
+          class="rdev-auth-pill"
+          title="Invitado · Iniciar sesión de administrador (RDev Hub)"
+          aria-label="Invitado · Iniciar sesión"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       CONTENIDO PRINCIPAL
+       ========================================================================= -->
+  <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+
+      <!-- COLUMNA IZQUIERDA (7 cols): TAPETE 3D + BANDEJA DE DADOS -->
+      <section class="lg:col-span-7 space-y-4 min-w-0">
+
+        <!-- Tapete 3D -->
+        <div class="glass-card rounded-3xl p-3 sm:p-4 space-y-3 shadow-2xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <span id="active-turn-pill" class="text-xs font-extrabold text-cyan-200 truncate">Listo para lanzar</span>
+            </div>
+            <span class="text-[11px] font-semibold text-slate-400">Toca, arrastra o pulsa <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-slate-200">Espacio</kbd></span>
+          </div>
+
+          <div class="dice-arena-wrap" id="dice-arena-wrap">
+            <canvas id="dice-canvas"></canvas>
+
+            <!-- Fallback si WebGL/Three.js no está disponible -->
+            <div id="webgl-fallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950/85">
+              <p class="text-sm font-black text-white">Vista 3D no disponible sin conexión</p>
+              <p class="text-xs text-slate-400 mt-1">Los resultados criptográficos siguen funcionando con normalidad.</p>
+            </div>
+
+            <!-- HUD flotante de resultado -->
+            <div id="result-hud" class="hidden absolute bottom-3 left-3 right-3 pointer-events-none">
+              <div id="result-hud-card" class="result-hud-card result-pop rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="flex flex-col leading-none">
+                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Total</span>
+                    <span id="hud-total" class="text-2xl sm:text-3xl font-black text-white tabular-nums">0</span>
+                  </div>
+                  <div id="hud-dice-breakdown" class="flex flex-wrap gap-1.5"></div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span id="hud-special-badge" class="hidden px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reto activo bajo el tapete -->
+          <div id="arena-challenge-banner" class="hidden px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-500/15 via-cyan-500/10 to-emerald-500/15 border border-cyan-400/35 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Reto activo</p>
+              <p id="arena-challenge-text" class="text-xs sm:text-sm font-bold text-white leading-snug mt-0.5">—</p>
+            </div>
+            <button id="dismiss-challenge-btn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0" aria-label="Ocultar reto">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Selector y Bandeja de Dados -->
+        <div class="glass-card rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-2xl">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Añadir dados (máx. 12)</p>
+            <span id="tray-formula-label" class="text-xs font-black text-cyan-300">2D6</span>
+          </div>
+
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="dice-picker-grid">
+            <button type="button" class="die-add-btn" data-add-die="4" style="--die-accent:#34d399;">
+              <span class="text-sm font-black text-emerald-300">D4</span>
+              <span class="text-[9px] text-slate-400">Tetraedro</span>
+            </button>
+            <button type="button" class="die-add-btn" data-add-die="6" style="--die-accent:#22d3ee;">
+              <span class="text-sm font-black text-cyan-300">D6</span>
+              <span class="text-[9px] text-slate-400">Cubo</span>
+            </button>
+            <button type="button" class="die-add-btn" data-add-die="8" style="--die-accent:#60a5fa;">
+              <span class="text-sm font-black text-blue-300">D8</span>
+              <span class="text-[9px] text-slate-400">Octaedro</span>
+            </button>
+            <button type="button" class="die-add-btn" data-add-die="10" style="--die-accent:#c084fc;">
+              <span class="text-sm font-black text-purple-300">D10</span>
+              <span class="text-[9px] text-slate-400">Decaedro</span>
+            </button>
+            <button type="button" class="die-add-btn" data-add-die="12" style="--die-accent:#fbbf24;">
+              <span class="text-sm font-black text-amber-300">D12</span>
+              <span class="text-[9px] text-slate-400">Dodeca</span>
+            </button>
+            <button type="button" class="die-add-btn" data-add-die="20" style="--die-accent:#fb7185;">
+              <span class="text-sm font-black text-rose-300">D20</span>
+              <span class="text-[9px] text-slate-400">Icosaedro</span>
+            </button>
+          </div>
+
+          <!-- Bandeja actual (clic en chip para quitar 1) -->
+          <div id="tray-pills-wrap" class="flex flex-wrap items-center gap-1.5 min-h-[30px] p-2 rounded-2xl bg-slate-950/65 border border-slate-800/90"></div>
+
+          <!-- Modificador, Ventaja/Desventaja y Lanzar -->
+          <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
+            <div class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800">
+              <span class="text-[10px] font-bold text-slate-400 mr-1">Mod:</span>
+              <button id="mod-dec-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">-</button>
+              <span id="mod-value" class="w-8 text-center text-xs font-black text-cyan-200 tabular-nums">0</span>
+              <button id="mod-inc-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">+</button>
+            </div>
+
+            <div id="d20-mode-wrap" class="hidden inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+              <button type="button" data-d20-mode="normal" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition">Normal</button>
+              <button type="button" data-d20-mode="adv" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 D20 y toma el mayor">Ventaja</button>
+              <button type="button" data-d20-mode="dis" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 D20 y toma el menor">Desventaja</button>
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto w-full sm:w-auto">
+              <button
+                id="clear-tray-btn"
+                type="button"
+                class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 hover:border-rose-400/40 text-slate-300 hover:text-rose-200 transition active:scale-95 shrink-0"
+                title="Restablecer bandeja a 1D6"
+                aria-label="Restablecer bandeja"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+              </button>
+
+              <button
+                id="copy-roll-btn"
+                type="button"
+                class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Copiar última tirada para WhatsApp"
+                aria-label="Copiar tirada para WhatsApp"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
+
+              <button
+                id="roll-btn"
+                type="button"
+                class="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-sm transition active:scale-95 shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+                <span>Lanzar Dados</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMNA DERECHA (5 cols): TURNOS / RETOS / HISTORIAL -->
+      <aside class="lg:col-span-5 glass-card rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xl min-w-0">
+        <!-- Pestañas -->
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-950/85 border border-slate-800/90" role="tablist">
+          <button id="tab-turns-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Turnos</button>
+          <button id="tab-challenges-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Retos</button>
+          <button id="tab-history-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Historial</button>
+        </div>
+
+        <!-- TAB 1: TURNOS -->
+        <div id="panel-turns" class="space-y-3.5">
+          <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-400/35 flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Turno actual</p>
+              <p id="current-player-name" class="text-base font-black text-white truncate">—</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="next-turn-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-bold transition active:scale-95">
+                Siguiente →
+              </button>
+              <button id="roll-initiative-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-bold transition active:scale-95" title="Sortear orden de turnos lanzando 1D20 por cada jugador">
+                Iniciativa
+              </button>
+            </div>
+          </div>
+
+          <form id="add-player-form" class="flex gap-2">
+            <input
+              id="player-input"
+              name="dado-player-name"
+              type="text"
+              maxlength="32"
+              placeholder="Añadir jugador..."
+              autocomplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500"
+            />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-xs transition active:scale-95 shrink-0">+ Añadir</button>
+          </form>
+
+          <div id="players-list" class="max-h-[340px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
+          <p id="players-empty" class="hidden py-8 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Añade jugadores para llevar el orden de turnos y sus puntajes.</p>
+        </div>
+
+        <!-- TAB 2: RETOS -->
+        <div id="panel-challenges" class="hidden space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <select id="challenge-pack-select" aria-label="Pack de retos" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-bold text-cyan-200 outline-none cursor-pointer">
+              <option value="all">Todos los packs</option>
+              <option value="fiesta">Fiesta</option>
+              <option value="verdad_reto">Verdad o Reto</option>
+              <option value="rpg">RPG / Combate</option>
+              <option value="custom">Propios</option>
+            </select>
+
+            <button id="draw-challenge-btn" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-xs font-black transition active:scale-95">
+              Sacar reto al azar
+            </button>
+          </div>
+
+          <label class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer select-none">
+            <span class="text-xs font-semibold text-slate-300">Sacar reto automáticamente al lanzar</span>
+            <input id="auto-challenge-toggle" type="checkbox" class="w-4 h-4 accent-cyan-400 rounded cursor-pointer" />
+          </label>
+
+          <form id="add-challenge-form" class="flex gap-2">
+            <input
+              id="challenge-input"
+              name="dado-custom-challenge"
+              type="text"
+              maxlength="140"
+              placeholder="Escribe un reto personalizado..."
+              autocomplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500"
+            />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-xs transition active:scale-95 shrink-0">+</button>
+          </form>
+
+          <div id="challenges-list" class="max-h-[300px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
+        </div>
+
+        <!-- TAB 3: HISTORIAL -->
+        <div id="panel-history" class="hidden space-y-3.5">
+          <div class="grid grid-cols-4 gap-2">
+            <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+              <p class="text-[9px] uppercase font-bold text-slate-400">Tiradas</p>
+              <p id="stat-rolls" class="text-base font-black text-white tabular-nums">0</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+              <p class="text-[9px] uppercase font-bold text-slate-400">Promedio</p>
+              <p id="stat-avg" class="text-base font-black text-cyan-300 tabular-nums">—</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+              <p class="text-[9px] uppercase font-bold text-slate-400">Máximo</p>
+              <p id="stat-max" class="text-base font-black text-amber-300 tabular-nums">—</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+              <p class="text-[9px] uppercase font-bold text-slate-400">Críticos</p>
+              <p id="stat-crits" class="text-base font-black text-emerald-300 tabular-nums">0</p>
+            </div>
+          </div>
+
+          <div id="history-list" class="max-h-[360px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
+          <p id="history-empty" class="py-10 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Aún no hay tiradas registradas.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       MODAL: RESPALDO JSON Y AUTO-SYNC SHEETS (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="data-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-md rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-indigo-500/40 space-y-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+      <button id="data-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="pr-8">
+        <h2 class="text-lg font-black text-white">Respaldo y Nube</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Guarda o importa tus jugadores, retos personalizados e historial.</p>
+      </div>
+
+      <div id="dado-cloud-box" class="hidden p-3 rounded-2xl bg-slate-900/85 border border-cyan-500/25 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Admin · Auto-Sync (App_dado3d)</p>
+          <span id="dado-cloud-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">Activo</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="dado-cloud-save-btn" type="button" class="py-2 px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-bold text-xs transition">Sincronizar</button>
+          <button id="dado-cloud-load-btn" type="button" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Cargar</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="export-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs transition">Exportar JSON</button>
+        <button id="import-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Importar JSON</button>
+        <input id="import-json-file" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Pie de página unificado -->
+  <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
+    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.0 Edición Estudio</span> · RDev × Gemini • Hub · Three.js &amp; Web Audio API
+  </footer>
+
+  <!-- Botón flotante de regreso al portal -->
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+
+  <script src="../../js/rdev-icons.js"></script>
+  <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
