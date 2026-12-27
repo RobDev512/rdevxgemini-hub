@@ -231,6 +231,12 @@ window.RDEV_CLOUD = (function () {
       '.rdev-auth-pill.is-user{border:2px solid #f43f5e;color:#fda4af;background:rgba(244,63,94,.14);box-shadow:0 0 0 2px rgba(244,63,94,.16);}',
       '.rdev-auth-pill.is-user:hover{background:rgba(244,63,94,.24);border-color:#fb7185;color:#ffe4e6;}',
       '.rdev-auth-pill svg{width:18px;height:18px;display:block;}',
+      '.rdev-auth-slot{display:inline-flex;align-items:center;gap:9px;margin-left:auto;padding-left:12px;border-left:1px solid rgba(148,163,184,.24);flex-shrink:0;cursor:pointer;}',
+      '.rdev-auth-username{display:none;font-family:Inter,system-ui,-apple-system,sans-serif;font-size:.78rem;font-weight:700;color:#94a3b8;white-space:nowrap;max-width:165px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;user-select:none;transition:color .15s ease;}',
+      '.rdev-auth-slot:hover .rdev-auth-username{color:#e2e8f0;}',
+      '.rdev-auth-slot.is-admin .rdev-auth-username{color:#a7f3d0;}',
+      '.rdev-auth-slot.is-user .rdev-auth-username{color:#fecdd3;}',
+      '@media (min-width:900px){.rdev-auth-username{display:inline-block;}}',
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -486,6 +492,42 @@ window.RDEV_CLOUD = (function () {
     }, delay);
   }
 
+  function syncHeaderAuthUI(buttonEl, mode, displayText, titleText) {
+    if (!buttonEl) return;
+    ensureAuthStyles();
+
+    let slot = buttonEl.parentElement && buttonEl.parentElement.classList.contains('rdev-auth-slot')
+      ? buttonEl.parentElement
+      : null;
+    if (!slot && buttonEl.parentElement) {
+      slot = document.createElement('div');
+      slot.className = 'rdev-auth-slot';
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'rdev-auth-username';
+      buttonEl.parentElement.insertBefore(slot, buttonEl);
+      slot.appendChild(nameSpan);
+      slot.appendChild(buttonEl);
+      nameSpan.addEventListener('click', function () {
+        buttonEl.click();
+      });
+    }
+
+    const stateClass = mode === 'admin' ? ' is-admin' : (mode === 'user' ? ' is-user' : '');
+    if (slot) {
+      slot.className = 'rdev-auth-slot' + stateClass;
+      const nameSpan = slot.querySelector('.rdev-auth-username');
+      if (nameSpan) {
+        nameSpan.textContent = displayText || 'Invitado';
+        nameSpan.title = titleText || '';
+      }
+    }
+
+    buttonEl.innerHTML = PERSON_SVG;
+    buttonEl.className = 'rdev-auth-pill' + stateClass;
+    buttonEl.title = titleText || '';
+    buttonEl.setAttribute('aria-label', titleText || 'Cuenta');
+  }
+
   /**
    * Vincula cualquier botón de sesión ('header' o 'footer') y registra el atajo Ctrl+Shift+A / Alt+Shift+A una sola vez.
    */
@@ -501,15 +543,10 @@ window.RDEV_CLOUD = (function () {
       buttonEl.setAttribute('data-admin-active', admin ? 'true' : 'false');
 
       if (variant === 'header') {
-        buttonEl.innerHTML = PERSON_SVG;
         if (admin) {
-          buttonEl.title = user + ' · Sesión Admin activa (Auto-Sync Google Sheets)';
-          buttonEl.setAttribute('aria-label', user + ' · Sesión Admin activa');
-          buttonEl.className = 'rdev-auth-pill is-admin';
+          syncHeaderAuthUI(buttonEl, 'admin', user, user + ' · Sesión Admin activa (Auto-Sync Google Sheets)');
         } else {
-          buttonEl.title = 'Invitado · Iniciar sesión de administrador (RDev Hub)';
-          buttonEl.setAttribute('aria-label', 'Invitado · Iniciar sesión');
-          buttonEl.className = 'rdev-auth-pill';
+          syncHeaderAuthUI(buttonEl, 'guest', 'Invitado', 'Invitado · Iniciar sesión de administrador (RDev Hub)');
         }
       } else {
         if (admin) {
@@ -735,6 +772,7 @@ window.RDEV_CLOUD = (function () {
     openAuthModal,
     promptToggleAdmin,
     scheduleAutoSave,
+    syncHeaderAuthUI,
     bindAdminTrigger,
     ensurePin,
     checkMultiSheetSupport,

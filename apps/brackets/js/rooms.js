@@ -641,24 +641,31 @@ window.BRACKETS_ROOMS = (function () {
   function bindUnifiedAuthButton(btnEl, onChange, options) {
     if (!btnEl) return;
     function refreshBtn() {
-      btnEl.innerHTML = PERSON_SVG;
+      let mode = 'guest';
+      let label = 'Invitado';
+      let title = 'Invitado · Iniciar sesión o crear cuenta';
       if (isMasterAdmin()) {
         const name = (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getDisplayUser === 'function')
           ? window.RDEV_CLOUD.getDisplayUser()
           : 'RobDev - Admin';
-        btnEl.className = 'rdev-auth-pill is-admin';
-        btnEl.title = name + ' · Sesión Admin activa';
-        btnEl.setAttribute('aria-label', name + ' · Sesión Admin activa');
+        mode = 'admin';
+        label = name;
+        title = name + ' · Sesión Admin activa';
       } else if (isOrgLoggedIn()) {
         const org = getOrgUser();
-        const label = (org && (org.displayName || ('@' + org.username))) || 'Organizador';
-        btnEl.className = 'rdev-auth-pill is-user';
-        btnEl.title = label + ' (@' + (org ? org.username : '') + ') · Organizador';
-        btnEl.setAttribute('aria-label', label + ' · Organizador');
+        const orgLabel = (org && (org.displayName || ('@' + org.username))) || 'Organizador';
+        mode = 'user';
+        label = orgLabel;
+        title = orgLabel + ' (@' + (org ? org.username : '') + ') · Organizador';
+      }
+
+      if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.syncHeaderAuthUI === 'function') {
+        window.RDEV_CLOUD.syncHeaderAuthUI(btnEl, mode, label, title);
       } else {
-        btnEl.className = 'rdev-auth-pill';
-        btnEl.title = 'Invitado · Iniciar sesión o crear cuenta';
-        btnEl.setAttribute('aria-label', 'Invitado · Iniciar sesión o crear cuenta');
+        btnEl.innerHTML = PERSON_SVG;
+        btnEl.className = 'rdev-auth-pill' + (mode === 'admin' ? ' is-admin' : (mode === 'user' ? ' is-user' : ''));
+        btnEl.title = title;
+        btnEl.setAttribute('aria-label', title);
       }
     }
     refreshBtn();
