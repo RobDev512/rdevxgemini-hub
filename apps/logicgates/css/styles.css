@@ -173,6 +173,38 @@ select {
   box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
 }
 
+.grid-step-group {
+  gap: 2px;
+  transition: opacity 0.14s ease;
+}
+
+.grid-step-group.is-disabled {
+  opacity: 0.45;
+}
+
+.grid-step-btn {
+  padding: 0.28rem 0.46rem;
+  border-radius: 0.5rem;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.grid-step-btn:hover {
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.7);
+}
+
+.grid-step-btn.is-active {
+  color: #cffafe;
+  background: rgba(6, 182, 212, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.42);
+}
+
 /* Lienzo principal */
 .logic-stage {
   position: relative;

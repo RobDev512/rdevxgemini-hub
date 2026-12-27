@@ -41,6 +41,7 @@
     };
   }
 
+  const GRID_STEPS = [24, 12, 6, 2];
   const state = {
     nodes: [],
     wires: [],
@@ -49,6 +50,7 @@
     clockState: 0,
     presetId: 'half_adder',
     snapToGrid: true,
+    gridStep: 12,
   };
 
   let lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
@@ -102,6 +104,7 @@
     btnLoadPreset: document.getElementById('btn-load-preset'),
     btnModeGrid: document.getElementById('btn-mode-grid'),
     btnModeFree: document.getElementById('btn-mode-free'),
+    gridStepGroup: document.getElementById('grid-step-group'),
     btnClockToggle: document.getElementById('btn-clock-toggle'),
     clockDot: document.getElementById('clock-dot'),
     clockLabel: document.getElementById('clock-label'),
@@ -141,7 +144,9 @@
   }
 
   function snapVal(v) {
-    return state.snapToGrid ? Math.round(v / GRID_STEP) * GRID_STEP : Math.round(v);
+    if (!state.snapToGrid) return Math.round(v);
+    const step = GRID_STEPS.includes(state.gridStep) ? state.gridStep : 12;
+    return Math.round(v / step) * step;
   }
 
   function clampNodeX(x, w) {
@@ -169,9 +174,19 @@
       el.btnModeFree.classList.toggle('is-active', !state.snapToGrid);
       el.btnModeFree.setAttribute('aria-pressed', String(!state.snapToGrid));
     }
+    if (el.gridStepGroup) {
+      el.gridStepGroup.classList.toggle('is-disabled', !state.snapToGrid);
+      el.gridStepGroup.querySelectorAll('[data-grid-step]').forEach((btn) => {
+        const s = parseInt(btn.getAttribute('data-grid-step'), 10);
+        const active = s === state.gridStep;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
     if (el.stage) {
       el.stage.classList.toggle('is-free-mode', !state.snapToGrid);
     }
+    applyCamera();
   }
 
   function showToast(msg) {
@@ -246,6 +261,7 @@
       soundEnabled: state.soundEnabled,
       presetId: state.presetId,
       snapToGrid: state.snapToGrid,
+      gridStep: state.gridStep,
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -260,6 +276,7 @@
             soundEnabled: state.soundEnabled,
             presetId: state.presetId,
             snapToGrid: state.snapToGrid,
+            gridStep: state.gridStep,
           }),
           null,
           1600
@@ -346,6 +363,7 @@
           state.wires = Array.isArray(parsed.wires) ? parsed.wires : [];
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (typeof parsed.snapToGrid === 'boolean') state.snapToGrid = parsed.snapToGrid;
+          if (GRID_STEPS.includes(parsed.gridStep)) state.gridStep = parsed.gridStep;
           if (parsed.presetId && CIRCUITS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           loaded = true;
         }
@@ -369,6 +387,7 @@
         state.nodes = resp.data.nodes;
         state.wires = Array.isArray(resp.data.wires) ? resp.data.wires : [];
         if (typeof resp.data.snapToGrid === 'boolean') state.snapToGrid = resp.data.snapToGrid;
+        if (GRID_STEPS.includes(resp.data.gridStep)) state.gridStep = resp.data.gridStep;
         if (resp.data.presetId && CIRCUITS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
         selectedIds.clear();
         selectedWireId = null;
@@ -384,9 +403,23 @@
 
   function applyCamera() {
     el.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
-    const step = VISUAL_GRID * camera.scale;
-    el.stage.style.backgroundSize = `${step}px ${step}px`;
-    el.stage.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
+    const major = VISUAL_GRID * camera.scale;
+    const step = state.gridStep || GRID_STEP;
+    const showMinor = state.snapToGrid && (step === 12 || step === 6) && (step * camera.scale >= 5);
+    if (showMinor) {
+      const minor = step * camera.scale;
+      el.stage.style.backgroundImage =
+        'linear-gradient(to right, rgba(30, 41, 59, 0.36) 1px, transparent 1px),' +
+        'linear-gradient(to bottom, rgba(30, 41, 59, 0.36) 1px, transparent 1px),' +
+        'linear-gradient(to right, rgba(30, 41, 59, 0.16) 1px, transparent 1px),' +
+        'linear-gradient(to bottom, rgba(30, 41, 59, 0.16) 1px, transparent 1px)';
+      el.stage.style.backgroundSize = `${major}px ${major}px, ${major}px ${major}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
+      el.stage.style.backgroundPosition = `${camera.x}px ${camera.y}px, ${camera.x}px ${camera.y}px, ${camera.x}px ${camera.y}px, ${camera.x}px ${camera.y}px`;
+    } else {
+      el.stage.style.backgroundImage = '';
+      el.stage.style.backgroundSize = `${major}px ${major}px`;
+      el.stage.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
+    }
     el.zoomLabel.textContent = `${Math.round(camera.scale * 100)}%`;
   }
 
@@ -1453,6 +1486,7 @@
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = setInterval(() => {
       if (!state.clockRunning) return;
+      if (editingNodeId) return;
       if (!state.nodes.some((n) => n.type === 'CLOCK')) return;
       state.clockState = state.clockState ? 0 : 1;
       recomputeAndRender();
@@ -1627,9 +1661,23 @@
       if (state.soundEnabled) AUDIO.click();
     });
 
-    // Movement mode toggle (Grid vs Free)
+    // Movement mode toggle (Grid vs Free) & grid step selector
     if (el.btnModeGrid) el.btnModeGrid.addEventListener('click', () => setSnapMode(true, true));
     if (el.btnModeFree) el.btnModeFree.addEventListener('click', () => setSnapMode(false, true));
+    if (el.gridStepGroup) {
+      el.gridStepGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-grid-step]');
+        if (!btn) return;
+        const step = parseInt(btn.getAttribute('data-grid-step'), 10);
+        if (!GRID_STEPS.includes(step)) return;
+        state.gridStep = step;
+        state.snapToGrid = true;
+        updateMoveModeUI();
+        AUDIO.click();
+        saveState(false);
+        showToast(`Cuadrícula: ${step} px`);
+      });
+    }
 
     // Custom preset dropdown
     el.presetTrigger.addEventListener('click', (e) => {
