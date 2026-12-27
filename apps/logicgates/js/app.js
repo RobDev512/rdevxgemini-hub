@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * LABORATORIO DE COMPUERTAS LÓGICAS v1.2 · APP PRINCIPAL
+ * LABORATORIO DE COMPUERTAS LÓGICAS v1.1 · APP PRINCIPAL
  * - 20 componentes: compuertas, MUX 2:1, Flip-Flops (D, JK, T), CNT4, 7-SEG
  * - Cableado por arrastre o clic, tramos movibles, colores y etiquetas editables
  * - Puntos de unión eléctricos, arquitos de cruce y ruteo anti-solapamiento
@@ -108,6 +108,7 @@
     btnZoomOut: document.getElementById('btn-zoom-out'),
     btnZoomIn: document.getElementById('btn-zoom-in'),
     zoomLabel: document.getElementById('zoom-label'),
+    paletteTabs: document.getElementById('palette-tabs'),
     paletteBar: document.getElementById('palette-bar'),
 
     stage: document.getElementById('logic-stage'),
@@ -482,21 +483,75 @@
     }
   }
 
+  const PALETTE_GROUPS = [
+    {
+      id: 'frequent',
+      label: 'Frecuentes',
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+      items: ['INPUT', 'NOT', 'AND', 'OR', 'NAND', 'XOR', 'LED'],
+    },
+    {
+      id: 'inputs',
+      label: 'Entradas',
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/></svg>',
+      items: ['INPUT', 'BUTTON', 'CLOCK'],
+    },
+    {
+      id: 'gates',
+      label: 'Compuertas',
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8a7 7 0 0 1 0 14H4Z"/></svg>',
+      items: ['NOT', 'AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'],
+    },
+    {
+      id: 'seq',
+      label: 'Secuenciales',
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 16 7 16 7 8 13 8 13 16 18 16 18 8 22 8"/></svg>',
+      items: ['MUX2', 'D_FF', 'JK_FF', 'T_FF', 'COUNTER4'],
+    },
+    {
+      id: 'outputs',
+      label: 'Salidas',
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg>',
+      items: ['LED', 'SEVEN_SEG'],
+    },
+    {
+      id: 'special',
+      label: 'Especiales',
+      special: true,
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+      items: ['BUFFER', 'IMPLY', 'NIMPLY'],
+    },
+  ];
+
+  let activePaletteGroup = 'frequent';
+
   function renderPalette() {
-    const order = ['INPUT', 'BUTTON', 'CLOCK', '|', 'BUFFER', 'NOT', 'AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR', 'IMPLY', 'NIMPLY', '|', 'MUX2', 'D_FF', 'JK_FF', 'T_FF', 'COUNTER4', '|', 'LED', 'SEVEN_SEG'];
-    el.paletteBar.innerHTML = '<span class="text-[11px] font-bold text-slate-400 mr-1">Añadir:</span>' +
-      order.map((item) => {
-        if (item === '|') {
-          return '<span class="w-px h-6 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>';
-        }
-        const def = CIRCUITS.NODE_TYPES[item];
-        return `
-          <button type="button" data-add-node="${item}" class="palette-btn px-2 py-1 rounded-xl text-[11px] font-bold" title="${escapeHtml(def.name)}">
-            ${gateSymbolSvg(item, false, true)}
-            <span>${escapeHtml(def.label)}</span>
-          </button>
-        `;
+    if (el.paletteTabs) {
+      el.paletteTabs.innerHTML = PALETTE_GROUPS.map((g) => {
+        const isActive = g.id === activePaletteGroup;
+        const divider = g.special ? '<span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>' : '';
+        return `${divider}<button type="button" role="tab" aria-selected="${isActive}" data-palette-group="${g.id}" class="palette-tab ${g.special ? 'palette-tab-special' : ''} ${isActive ? 'is-active' : ''}" title="${g.special ? 'Compuertas poco comunes (BUF, IMPLY, NIMPLY)' : g.label}">
+          ${g.icon}
+          <span>${escapeHtml(g.label)}</span>
+          <span class="text-[10px] opacity-65 tabular-nums">${g.items.length}</span>
+        </button>`;
       }).join('');
+    }
+
+    const group = PALETTE_GROUPS.find((g) => g.id === activePaletteGroup) || PALETTE_GROUPS[0];
+    const prefix = group.special
+      ? '<span class="text-[11px] font-bold text-amber-300/85 mr-1">Poco comunes:</span>'
+      : '<span class="text-[11px] font-bold text-slate-400 mr-1">Añadir:</span>';
+
+    el.paletteBar.innerHTML = prefix + group.items.map((item) => {
+      const def = CIRCUITS.NODE_TYPES[item];
+      return `
+        <button type="button" data-add-node="${item}" class="palette-btn px-2.5 py-1 rounded-xl text-[11px] font-bold" title="${escapeHtml(def.name)}">
+          ${gateSymbolSvg(item, false, true)}
+          <span>${escapeHtml(def.label)}</span>
+        </button>
+      `;
+    }).join('');
   }
 
   function sevenSegSvg(segments, hex) {
@@ -1582,6 +1637,18 @@
     });
     el.btnZoomOut.addEventListener('click', () => { zoomAt(1 / 1.15); AUDIO.click(); });
     el.btnZoomIn.addEventListener('click', () => { zoomAt(1.15); AUDIO.click(); });
+
+    if (el.paletteTabs) {
+      el.paletteTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-palette-group]');
+        if (!tab) return;
+        const nextId = tab.getAttribute('data-palette-group');
+        if (nextId === activePaletteGroup) return;
+        activePaletteGroup = nextId;
+        renderPalette();
+        AUDIO.click();
+      });
+    }
 
     el.paletteBar.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-add-node]');

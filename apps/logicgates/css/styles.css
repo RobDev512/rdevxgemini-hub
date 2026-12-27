@@ -579,6 +579,53 @@ select {
   box-shadow: 0 0 22px rgba(52, 211, 153, 0.9), 0 0 42px rgba(16, 185, 129, 0.45);
 }
 
+.palette-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.75rem;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.palette-tab:hover {
+  color: #e2e8f0;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.palette-tab.is-active {
+  color: #cffafe;
+  background: rgba(6, 182, 212, 0.2);
+  border-color: rgba(34, 211, 238, 0.65);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.16);
+}
+
+.palette-tab-special {
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(120, 53, 15, 0.16);
+}
+
+.palette-tab-special:hover {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.62);
+  background: rgba(120, 53, 15, 0.28);
+}
+
+.palette-tab-special.is-active {
+  color: #fef3c7;
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.78);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.2);
+}
+
 .palette-btn {
   display: inline-flex;
   align-items: center;

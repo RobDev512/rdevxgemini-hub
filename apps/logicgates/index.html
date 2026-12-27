@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Laboratorio de Compuertas Lógicas v1.2 · RDev × Gemini • Hub</title>
+  <title>Laboratorio de Compuertas Lógicas v1.1 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,7 +44,7 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Compuertas Lógicas</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.2</span>
+              <span>v1.1</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Laboratorio</span>
             </span>
           </div>
@@ -182,8 +182,11 @@
         </div>
       </div>
 
-      <!-- Fila 2: Paleta de componentes renderizada con figuras SVG por app.js -->
-      <div id="palette-bar" class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800/80"></div>
+      <!-- Fila 2: Selector dinámico por categorías + botones de la sección activa -->
+      <div class="pt-2.5 border-t border-slate-800/80 space-y-2">
+        <div id="palette-tabs" class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Categorías de componentes"></div>
+        <div id="palette-bar" class="flex flex-wrap items-center gap-1.5 min-h-[32px]"></div>
+      </div>
     </div>
   </section>
 
@@ -245,7 +248,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.2</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
+    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.1</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
