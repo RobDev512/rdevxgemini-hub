@@ -42,6 +42,7 @@
     projects: [],
     view: 'kanban',
     treeScope: 'published',
+    treeMode: 'diagram',
     treeCollapsed: {},
     treeSelectedNode: null,
     search: '',
@@ -1141,7 +1142,27 @@
       ? 'px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] transition'
       : 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white font-bold text-[11px] transition';
 
-    el.viewTree.innerHTML = `
+    const modeBtnCls = (active) => active
+      ? 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 font-extrabold text-[11px] transition inline-flex items-center gap-1.5'
+      : 'px-2.5 py-1.5 rounded-lg border border-transparent text-slate-400 hover:text-white font-bold text-[11px] transition inline-flex items-center gap-1.5';
+
+    const zoomControlsHtml = state.treeMode === 'diagram'
+      ? `
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button type="button" data-tree-zoom="out" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar" aria-label="Alejar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <span id="tree-zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">${Math.round(treeCamera.scale * 100)}%</span>
+            <button type="button" data-tree-zoom="in" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar" aria-label="Acercar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <button type="button" data-tree-zoom="fit" class="px-2.5 h-7 inline-flex items-center justify-center rounded-lg text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/15 transition" title="Ajustar todo el árbol a la pantalla">
+              Ajustar todo
+            </button>
+          </div>`
+      : '';
+
+    const toolbarHtml = `
       <div class="glass-card rounded-2xl p-3 sm:px-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 tabular-nums">
@@ -1159,26 +1180,119 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Formato del árbol">
+            <button type="button" data-tree-mode="diagram" class="${modeBtnCls(state.treeMode === 'diagram')}" title="Ver como diagrama interactivo con zoom">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+              <span>Diagrama</span>
+            </button>
+            <button type="button" data-tree-mode="list" class="${modeBtnCls(state.treeMode === 'list')}" title="Ver como lista vertical con subramas horizontales">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+              <span>Lista</span>
+            </button>
+          </div>
+
           <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800">
             <button type="button" data-tree-scope="published" class="${scopeBtnCls(state.treeScope === 'published')}">Activos (${activeOnly.length})</button>
             <button type="button" data-tree-scope="all" class="${scopeBtnCls(state.treeScope === 'all')}">Todos (${filtered.length})</button>
           </div>
 
-          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
-            <button type="button" data-tree-zoom="out" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar" aria-label="Alejar">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            </button>
-            <span id="tree-zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">${Math.round(treeCamera.scale * 100)}%</span>
-            <button type="button" data-tree-zoom="in" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar" aria-label="Acercar">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            </button>
-            <button type="button" data-tree-zoom="fit" class="px-2.5 h-7 inline-flex items-center justify-center rounded-lg text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/15 transition" title="Ajustar todo el árbol a la pantalla">
-              Ajustar todo
-            </button>
-          </div>
+          ${zoomControlsHtml}
         </div>
       </div>
+    `;
 
+    if (state.treeMode === 'list') {
+      const listBranchesHtml = items.map((proj) => {
+        const sMeta = STATUS_META[proj.status] || STATUS_META.pending;
+        const versions = getProjectVersions(proj);
+
+        const verCardsHtml = versions.map((v, idx) => {
+          const vStatus = VERSION_STATUS_META[v.status] ? v.status : 'pending';
+          const vMeta = VERSION_STATUS_META[vStatus];
+          const major = isMajorVersion(v.ver);
+          const connector = idx > 0
+            ? '<span class="tree-list-connector" aria-hidden="true"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg></span>'
+            : '';
+          const majorBadge = major
+            ? '<span class="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/45 uppercase tracking-wide shrink-0">Mayor</span>'
+            : '';
+          const cardCls = [
+            'tree-list-node',
+            `tree-ver-${vStatus}`,
+            major && vStatus === 'pending' ? 'tree-ver-major' : '',
+            !state.portfolioMode ? 'tree-list-node-editable' : '',
+          ].filter(Boolean).join(' ');
+          const bodyHtml = `
+            <div class="flex items-center justify-between gap-2 w-full">
+              <span class="text-xs font-black text-white inline-flex items-center gap-1.5 min-w-0">
+                ${renderVersionStatusIcon(vStatus)}
+                <span class="truncate">${escapeHtml(v.ver || 'v0.1')}</span>
+              </span>
+              ${majorBadge || `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${vMeta.badgeCls} shrink-0">${vMeta.label === 'En desarrollo' ? 'En curso' : vMeta.label}</span>`}
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug w-full">${escapeHtml(v.notes || 'Sin notas registradas.')}</p>
+          `;
+          if (!state.portfolioMode) {
+            return `${connector}<button type="button" data-edit-version="${escapeHtml(proj.id)}::${escapeHtml(v.id)}" class="${cardCls}" title="Clic para editar versión">${bodyHtml}</button>`;
+          }
+          return `${connector}<div class="${cardCls}">${bodyHtml}</div>`;
+        }).join('');
+
+        const addVersionBtn = `
+          <button type="button" data-add-version="${escapeHtml(proj.id)}" class="edit-only inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-dashed border-cyan-400/45 text-cyan-200 text-[11px] font-bold transition shrink-0" title="Agregar versión a este proyecto">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Versión</span>
+          </button>
+        `;
+
+        const openLink = proj.url
+          ? `<a href="${escapeHtml(proj.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold transition shrink-0" title="Abrir proyecto">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+              <span class="hidden sm:inline">Abrir</span>
+            </a>`
+          : '';
+
+        const emptyVersions = !versions.length
+          ? '<p class="text-xs text-slate-500 italic py-2">Sin versiones aún. Agrega la primera desde "+ Versión".</p>'
+          : '';
+
+        return `
+          <article class="tree-list-branch tree-list-branch-${escapeHtml(proj.status)} glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <button type="button" data-open-detail="${escapeHtml(proj.id)}" class="flex items-center gap-3 min-w-0 text-left group">
+                <span class="w-10 h-10 rounded-xl bg-slate-950/90 border border-slate-800 group-hover:border-cyan-400/50 flex items-center justify-center text-cyan-300 shrink-0 transition">${renderProjIconHtml(proj.emoji, 'w-5 h-5')}</span>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm sm:text-base font-black text-white group-hover:text-cyan-200 transition truncate">${escapeHtml(proj.title)}</h3>
+                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${sMeta.badgeClass}">${escapeHtml(sMeta.label)}</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-cyan-200 tabular-nums">${escapeHtml(proj.version || 'v1.0')}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-0.5">${versions.length} ${versions.length === 1 ? 'versión' : 'versiones'} · ${escapeHtml(proj.category || '')}${state.portfolioMode ? '' : ' · Clic en un nodo para editar'}</p>
+                </div>
+              </button>
+              <div class="flex items-center gap-2">
+                ${openLink}
+                ${addVersionBtn}
+              </div>
+            </div>
+            <div class="tree-list-track custom-scroll">
+              ${verCardsHtml || emptyVersions}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      el.viewTree.innerHTML = `
+        ${toolbarHtml}
+        <div class="tree-list-trunk">
+          ${listBranchesHtml}
+        </div>
+      `;
+      return;
+    }
+
+    el.viewTree.innerHTML = `
+      ${toolbarHtml}
       <div id="tree-stage" class="tree-stage">
         <div class="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
           Arrastra para mover · Rueda para zoom${state.portfolioMode ? ' · Clic en nodo para detalle' : ' · Clic en nodo para editar'}
@@ -1499,6 +1613,16 @@
 
     if (el.viewTree) {
       el.viewTree.addEventListener('click', (e) => {
+        const modeBtn = e.target.closest('[data-tree-mode]');
+        if (modeBtn) {
+          const nextMode = modeBtn.getAttribute('data-tree-mode') === 'list' ? 'list' : 'diagram';
+          if (state.treeMode !== nextMode) {
+            state.treeMode = nextMode;
+            renderAll();
+            UIAudio.click();
+          }
+          return;
+        }
         const zoomBtn = e.target.closest('[data-tree-zoom]');
         if (zoomBtn) {
           const action = zoomBtn.getAttribute('data-tree-zoom');
