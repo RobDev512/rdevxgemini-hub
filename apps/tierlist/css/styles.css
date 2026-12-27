@@ -1,0 +1,305 @@
+/* =========================================================================
+   TIER LIST MAKER v1.0 · ESTILOS PERSONALIZADOS (RDev × Gemini • Hub)
+   ========================================================================= */
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #080d1a;
+  color: #f8fafc;
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+button,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+.ambient-bg {
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(244, 63, 94, 0.11), transparent 38%),
+    radial-gradient(circle at 88% 18%, rgba(34, 211, 238, 0.13), transparent 42%),
+    radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.09), transparent 44%),
+    radial-gradient(circle at 82% 76%, rgba(99, 102, 241, 0.10), transparent 38%);
+}
+
+.glass-card {
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+
+/* =========================================================================
+   FILAS Y TARJETAS DE TIER LIST
+   ========================================================================= */
+.tier-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 98px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(6, 11, 22, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tier-label-cell {
+  width: 82px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+  color: #080d1a;
+  font-weight: 900;
+  font-size: 1.05rem;
+  line-height: 1.15;
+  word-break: break-word;
+  outline: none;
+  cursor: text;
+  user-select: text;
+}
+
+@media (min-width: 640px) {
+  .tier-label-cell {
+    width: 108px;
+    font-size: 1.2rem;
+  }
+}
+
+.tier-label-cell:focus {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+
+.tier-dropzone {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tier-dropzone.is-drag-over {
+  background: rgba(6, 182, 212, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(34, 211, 238, 0.65);
+}
+
+.tier-actions {
+  width: 38px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  background: rgba(15, 23, 42, 0.92);
+  border-left: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.tier-row-btn {
+  width: 26px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.tier-row-btn:hover {
+  background: rgba(51, 65, 85, 0.75);
+  color: #fff;
+}
+
+.tier-row-btn.is-danger:hover {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fda4af;
+}
+
+/* Tarjetas cuadradas */
+.tier-card {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(30, 41, 59, 0.92);
+  cursor: grab;
+  user-select: none;
+  transition: transform 0.12s ease, border-color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tier-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.75);
+  box-shadow: 0 8px 20px -10px rgba(34, 211, 238, 0.45);
+}
+
+.tier-card:active {
+  cursor: grabbing;
+}
+
+.tier-card.is-dragging {
+  opacity: 0.38;
+  transform: scale(0.95);
+}
+
+.tier-card.is-square {
+  width: 82px;
+  height: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.tier-card.is-square img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  display: block;
+}
+
+.tier-card.is-square .card-caption-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(2, 6, 23, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tier-card.is-square .card-text-only {
+  padding: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #f8fafc;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.tier-card.is-pill {
+  height: 40px;
+  max-width: 210px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 11px;
+}
+
+.tier-card.is-pill img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.tier-card.is-pill .card-text-only {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pool-dropzone {
+  min-height: 104px;
+  border-radius: 18px;
+  padding: 12px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1.5px dashed rgba(148, 163, 184, 0.25);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 9px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.pool-dropzone.is-drag-over {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.1);
+}
+
+/* Botón flotante de regreso al portal */
+.rdev-hub-back {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.86);
+  color: #a5f3fc;
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.rdev-hub-back:hover {
+  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.85);
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-pop-in {
+  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

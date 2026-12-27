@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tier List Maker v1.0 · RDev × Gemini • Hub</title>
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white">
+
+  <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"></div>
+
+  <!-- =========================================================================
+       BARRA SUPERIOR UNIFICADA
+       ========================================================================= -->
+  <header class="w-full border-b border-slate-800/80 bg-[#060a14]/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center">
+          <img src="./favicon.svg" alt="Tier List Maker" class="w-full h-full drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]" />
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1
+              id="editable-title"
+              contenteditable="true"
+              spellcheck="false"
+              title="Haz clic para editar el título"
+              class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[190px] sm:max-w-[300px]"
+            >Mi Tier List</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
+              <span>v1.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">
+            Rankings con texto o imágenes locales · Arrastra, personaliza y exporta en PNG HD
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="export-png-btn"
+          type="button"
+          class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 shrink-0"
+          title="Exportar ranking como imagen .png en alta resolución"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="hidden sm:inline">Descargar PNG</span>
+        </button>
+
+        <button
+          id="copy-whatsapp-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0"
+          title="Copiar resumen para WhatsApp"
+          aria-label="Copiar resumen para WhatsApp"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+        </button>
+
+        <button
+          id="reset-ranks-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition active:scale-95 shrink-0"
+          title="Devolver todos los elementos a la bandeja"
+          aria-label="Reiniciar clasificación"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+        </button>
+
+        <button
+          id="clear-all-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 transition active:scale-95 shrink-0"
+          title="Limpiar todos los elementos"
+          aria-label="Limpiar todo"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+
+        <button
+          id="open-data-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0"
+          title="Respaldo JSON y sincronización en la nube"
+          aria-label="Respaldo JSON y Nube"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+
+        <button
+          id="rdev-auth-btn"
+          type="button"
+          class="rdev-auth-pill"
+          title="Invitado · Iniciar sesión de administrador (RDev Hub)"
+          aria-label="Invitado · Iniciar sesión"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       CONTENIDO PRINCIPAL
+       ========================================================================= -->
+  <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-20 space-y-5">
+
+    <!-- Tablero de Niveles -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <p class="text-xs text-slate-400">
+          Edita cualquier etiqueta (<strong>S, A, B...</strong>) con clic. Arrastra tarjetas entre filas o tócalas para moverlas en 1 clic.
+        </p>
+
+        <div class="flex items-center gap-2">
+          <div class="inline-flex p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Estilo de tarjeta">
+            <button id="style-square-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">Cuadradas</button>
+            <button id="style-pill-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">Compactas</button>
+          </div>
+
+          <button
+            id="add-tier-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold transition active:scale-95"
+          >
+            + Añadir fila
+          </button>
+        </div>
+      </div>
+
+      <div id="tiers-container" class="space-y-2.5"></div>
+    </section>
+
+    <!-- Bandeja de Elementos sin Clasificar -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm sm:text-base font-black text-white">Elementos sin clasificar</h2>
+          <span id="pool-count" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 tabular-nums">0</span>
+        </div>
+        <span class="text-[11px] text-slate-400">También puedes soltar imágenes aquí o pegar con <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-slate-200">Ctrl+V</kbd></span>
+      </div>
+
+      <form id="add-card-form" class="flex flex-wrap items-center gap-2">
+        <input
+          id="card-text-input"
+          name="tier-card-label"
+          type="text"
+          maxlength="48"
+          placeholder="Escribe un elemento y pulsa Enter..."
+          autocomplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500"
+        />
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shrink-0">+ Añadir</button>
+        <button id="upload-images-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-bold text-xs sm:text-sm transition active:scale-95 shrink-0 flex items-center gap-1.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span>Subir imágenes</span>
+        </button>
+        <input id="upload-images-input" type="file" accept="image/*" multiple class="hidden" />
+        <button id="bulk-toggle-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm transition shrink-0">Pegar lista</button>
+      </form>
+
+      <div id="bulk-box" class="hidden p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+        <textarea
+          id="bulk-textarea"
+          rows="4"
+          placeholder="Un elemento por línea o separados por comas..."
+          class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500 resize-y custom-scroll"
+        ></textarea>
+        <button id="bulk-add-btn" type="button" class="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs transition">+ Añadir lista</button>
+      </div>
+
+      <div id="pool-dropzone" class="pool-dropzone" data-drop-zone="pool">
+        <p id="pool-empty-hint" class="w-full py-6 text-center text-xs text-slate-500">Agrega tarjetas de texto o sube imágenes locales para empezar a clasificar.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       MODAL: CLASIFICACIÓN RÁPIDA EN 1 CLIC (TÁCTIL / MÓVIL)
+       ========================================================================= -->
+  <div id="quick-rank-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-sm rounded-3xl p-5 relative overflow-hidden border border-cyan-500/40 space-y-4">
+      <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-400 via-amber-400 to-cyan-400"></div>
+      <button id="qr-close-x" type="button" class="absolute top-3.5 right-3.5 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Cerrar">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="pr-8">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Mover tarjeta</p>
+        <input id="qr-text-input" type="text" maxlength="48" placeholder="Nombre o pie de foto..." class="mt-1.5 w-full px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-sm font-bold text-white" />
+      </div>
+
+      <div id="qr-tiers-grid" class="grid grid-cols-3 gap-2"></div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+        <button id="qr-save-text-btn" type="button" class="py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-bold text-xs transition">Guardar texto</button>
+        <button id="qr-delete-btn" type="button" class="py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-bold text-xs transition">Eliminar tarjeta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: RESPALDO JSON Y AUTO-SYNC SHEETS (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="data-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-md rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-indigo-500/40 space-y-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+      <button id="data-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="pr-8">
+        <h2 class="text-lg font-black text-white">Respaldo y Nube</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Exporta o importa tus tiers completos con imágenes incluidas.</p>
+      </div>
+
+      <div id="tier-cloud-box" class="hidden p-3 rounded-2xl bg-slate-900/85 border border-cyan-500/25 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Admin · Auto-Sync (App_tierlist)</p>
+          <span id="tier-cloud-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">Activo</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="tier-cloud-save-btn" type="button" class="py-2 px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-bold text-xs transition">Sincronizar</button>
+          <button id="tier-cloud-load-btn" type="button" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Cargar</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="export-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs transition">Exportar JSON</button>
+        <button id="import-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Importar JSON</button>
+        <input id="import-json-file" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Pie de página unificado -->
+  <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
+    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.0 Edición Estudio</span> · RDev × Gemini • Hub · Drag &amp; Drop y Exportación PNG HD
+  </footer>
+
+  <!-- Botón flotante de regreso al portal -->
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+
+  <script src="../../js/rdev-icons.js"></script>
+  <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

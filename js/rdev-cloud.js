@@ -317,6 +317,7 @@ window.RDEV_CLOUD = (function () {
         '    <span class="rdev-auth-chip">' + ico('globe') + ' IAtlas</span>',
         '    <span class="rdev-auth-chip">' + ico('trophy') + ' Torneo &amp; Equipos</span>',
         '    <span class="rdev-auth-chip">' + ico('dice') + ' Dado 3D</span>',
+        '    <span class="rdev-auth-chip">' + ico('layers') + ' Tier List</span>',
         '  </div>',
         '  <button type="button" class="rdev-auth-btn rdev-auth-btn-danger" data-rdev-auth-logout>' + ico('unlock') + ' Cerrar sesión en este navegador</button>',
         '  <p class="rdev-auth-note">Al cerrar sesión, ProyectMapG volverá a modo solo lectura y tus cambios ya guardados permanecerán intactos en Google Sheets.</p>',

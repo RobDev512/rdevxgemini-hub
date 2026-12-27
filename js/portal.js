@@ -63,6 +63,9 @@
     if (proj.id === 'proj_dado3d' && (!raw || raw === '../dado3d/' || raw === './dado3d/')) {
       return './apps/dado3d/';
     }
+    if (proj.id === 'proj_tierlist' && (!raw || raw === '../tierlist/' || raw === './tierlist/')) {
+      return './apps/tierlist/';
+    }
     if (raw.startsWith('../')) {
       return './apps/' + raw.slice(3);
     }
@@ -87,6 +90,9 @@
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_dado3d' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
+        return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
+      }
+      if (p.id === 'proj_tierlist' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       return p;
