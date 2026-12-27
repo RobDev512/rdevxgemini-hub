@@ -273,7 +273,10 @@
     const current = CIRCUITS.PRESETS[state.presetId] || CIRCUITS.PRESETS.half_adder;
     if (current) el.presetTriggerLabel.textContent = current.name;
 
-    el.presetMenu.innerHTML = keys.map((key) => {
+    const standardKeys = keys.filter((k) => !CIRCUITS.PRESETS[k].special);
+    const specialKeys = keys.filter((k) => Boolean(CIRCUITS.PRESETS[k].special));
+
+    const renderItem = (key) => {
       const p = CIRCUITS.PRESETS[key];
       const active = key === state.presetId;
       return `
@@ -282,7 +285,18 @@
           <span class="text-[10px] text-slate-400">${escapeHtml(p.desc || '')}</span>
         </button>
       `;
-    }).join('');
+    };
+
+    let html = '';
+    if (standardKeys.length) {
+      html += `<div class="custom-dropdown-section">Circuitos estándar</div>`;
+      html += standardKeys.map(renderItem).join('');
+    }
+    if (specialKeys.length) {
+      html += `<div class="custom-dropdown-section custom-dropdown-section-special">Compuertas especiales (BUF · IMPLY · NIMPLY)</div>`;
+      html += specialKeys.map(renderItem).join('');
+    }
+    el.presetMenu.innerHTML = html;
   }
 
   function closePresetMenu() {
