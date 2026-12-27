@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Laboratorio de Compuertas Lógicas v1.1 · RDev × Gemini • Hub</title>
+  <title>Laboratorio de Compuertas Lógicas v1.2 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Compuertas Lógicas</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.1</span>
+              <span>v1.2</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Laboratorio</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Todas las compuertas digitales, switches con LED, pulsadores, reloj y display 7 segmentos
+            Compuertas, Flip-Flops (D, JK, T), MUX 2:1, Contador 4 bits, switches con LED, reloj y 7 segmentos
           </p>
         </div>
       </div>
@@ -193,10 +193,23 @@
   <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4">
     <div id="logic-stage" class="logic-stage">
       <div class="pointer-events-none absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
-        Arrastra pines para cablear · Arrastra tramos del cable para acomodar · Clic der. o Supr: Borrar · G: Cuadrícula/Libre · Ctrl+Rueda: Zoom
+        Arrastra pines: Cablear · Doble clic nodo: Renombrar · Arrastra cable: Acomodar · Clic cable: Color/Borrar · G: Cuadrícula/Libre
       </div>
       <div id="wiring-banner" class="hidden absolute top-3 left-3 z-10 px-3 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-400/55 text-[11px] font-bold text-cyan-100">
         Cableando… toca el otro pin o presiona Esc para cancelar
+      </div>
+
+      <div id="wire-toolbar" class="wire-toolbar hidden" role="toolbar" aria-label="Opciones del cable seleccionado">
+        <span class="text-[11px] font-bold text-slate-400 mr-0.5">Cable:</span>
+        <button type="button" data-wire-color="auto" class="wire-swatch" title="Color automático (verde/gris)" style="background:linear-gradient(135deg,#34d399 50%,#475569 50%);" aria-label="Automático"></button>
+        <button type="button" data-wire-color="cyan" class="wire-swatch" title="Cian" style="background:#22d3ee;" aria-label="Cian"></button>
+        <button type="button" data-wire-color="amber" class="wire-swatch" title="Ámbar" style="background:#fbbf24;" aria-label="Ámbar"></button>
+        <button type="button" data-wire-color="rose" class="wire-swatch" title="Rosa" style="background:#fb7185;" aria-label="Rosa"></button>
+        <button type="button" data-wire-color="violet" class="wire-swatch" title="Violeta" style="background:#a78bfa;" aria-label="Violeta"></button>
+        <button type="button" data-wire-color="slate" class="wire-swatch" title="Blanco / Gris" style="background:#f8fafc;" aria-label="Blanco"></button>
+        <span class="w-px h-5 bg-slate-700/80 mx-1"></span>
+        <button id="btn-wire-reset" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-200 disabled:opacity-35 transition" title="Restablecer ruta automática del cable">Ruta auto</button>
+        <button id="btn-wire-delete" type="button" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-[11px] font-bold text-rose-200 transition" title="Eliminar cable (Supr)">Borrar</button>
       </div>
 
       <div id="logic-world" class="logic-world">
@@ -232,7 +245,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.1</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
+    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.2</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>

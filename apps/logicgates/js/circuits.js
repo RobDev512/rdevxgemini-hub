@@ -1,10 +1,11 @@
 /**
  * =========================================================================
  * LABORATORIO DE COMPUERTAS LÓGICAS · MOTOR Y PRESETS (window.LOGIC_CIRCUITS)
- * - 15 componentes: Switch 0/1 (con LED), Pulsador, Reloj 1 Hz,
- *   BUFFER, NOT, AND, OR, NAND, NOR, XOR, XNOR, IMPLY, NIMPLY, LED, 7-SEG
- * - Evaluación iterativa (combinacionales y latches secuenciales)
- * - 10 circuitos de ejemplo + generador automático de Tabla de Verdad
+ * - 20 componentes: Switch 0/1 (con LED), Pulsador, Reloj 1 Hz,
+ *   BUFFER, NOT, AND, OR, NAND, NOR, XOR, XNOR, IMPLY, NIMPLY,
+ *   MUX 2:1, Flip-Flops (D, JK, T), Contador 4 bits (CNT4), LED, 7-SEG
+ * - Evaluación iterativa (combinacionales, latches y secuenciales por flanco ↑)
+ * - 12 circuitos de ejemplo + generador automático de Tabla de Verdad
  * =========================================================================
  */
 window.LOGIC_CIRCUITS = (function () {
@@ -24,6 +25,11 @@ window.LOGIC_CIRCUITS = (function () {
     XNOR: { type: 'XNOR', label: 'XNOR', name: 'Compuerta XNOR', category: 'gate', inputs: ['A', 'B'], outputs: ['Q'], width: 118, height: 68 },
     IMPLY: { type: 'IMPLY', label: 'IMPLY', name: 'Implicación (A→B)', category: 'gate', inputs: ['A', 'B'], outputs: ['Q'], width: 118, height: 68 },
     NIMPLY: { type: 'NIMPLY', label: 'NIMPLY', name: 'No implicación (A⇸B)', category: 'gate', inputs: ['A', 'B'], outputs: ['Q'], width: 120, height: 68 },
+    MUX2: { type: 'MUX2', label: 'MUX', name: 'Multiplexor 2:1', category: 'gate', inputs: ['D0', 'D1', 'S'], outputs: ['Y'], width: 112, height: 96 },
+    D_FF: { type: 'D_FF', label: 'D-FF', name: 'Flip-Flop D (flanco ↑)', category: 'seq', inputs: ['D', 'CLK'], outputs: ['Q', '¬Q'], width: 112, height: 84 },
+    JK_FF: { type: 'JK_FF', label: 'JK-FF', name: 'Flip-Flop JK (flanco ↑)', category: 'seq', inputs: ['J', 'CLK', 'K'], outputs: ['Q', '¬Q'], width: 114, height: 102 },
+    T_FF: { type: 'T_FF', label: 'T-FF', name: 'Flip-Flop T (flanco ↑)', category: 'seq', inputs: ['T', 'CLK'], outputs: ['Q', '¬Q'], width: 112, height: 84 },
+    COUNTER4: { type: 'COUNTER4', label: 'CNT4', name: 'Contador Binario 4 bits', category: 'seq', inputs: ['CLK', 'RST'], outputs: ['8', '4', '2', '1'], width: 124, height: 146 },
     LED: { type: 'LED', label: 'LED', name: 'Salida LED', category: 'out', inputs: ['D'], outputs: [], width: 92, height: 68 },
     SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1'], outputs: [], width: 120, height: 146 },
   };
@@ -71,14 +77,25 @@ window.LOGIC_CIRCUITS = (function () {
       case 'XNOR': return (a ^ b) ? 0 : 1;
       case 'IMPLY': return (!a || b) ? 1 : 0;
       case 'NIMPLY': return (a && !b) ? 1 : 0;
+      case 'MUX2': return ins[2] ? (ins[1] ? 1 : 0) : (ins[0] ? 1 : 0);
       default: return 0;
     }
   }
 
-  function evaluateCircuit(nodes, wires, clockState, seedOutputs) {
+  function getSeqOutputs(type, st) {
+    if (type === 'COUNTER4') {
+      const c = st.count & 15;
+      return [(c >> 3) & 1, (c >> 2) & 1, (c >> 1) & 1, c & 1];
+    }
+    const q = st.q ? 1 : 0;
+    return [q, q ? 0 : 1];
+  }
+
+  function evaluateCircuit(nodes, wires, clockState, seedOutputs, prevSeqState) {
     const nodeOutputs = Object.create(null);
     const nodeInputs = Object.create(null);
     const wireValues = Object.create(null);
+    const seqState = Object.create(null);
 
     nodes.forEach((n) => {
       const def = NODE_TYPES[n.type];
@@ -87,6 +104,14 @@ window.LOGIC_CIRCUITS = (function () {
         nodeOutputs[n.id] = [n.value ? 1 : 0];
       } else if (n.type === 'CLOCK') {
         nodeOutputs[n.id] = [clockState ? 1 : 0];
+      } else if (def.category === 'seq') {
+        const prev = prevSeqState && prevSeqState[n.id];
+        seqState[n.id] = {
+          q: prev && prev.q ? 1 : 0,
+          count: prev && typeof prev.count === 'number' ? (prev.count & 15) : 0,
+          prevClk: prev && prev.prevClk ? 1 : 0,
+        };
+        nodeOutputs[n.id] = getSeqOutputs(n.type, seqState[n.id]);
       } else if (seedOutputs && Array.isArray(seedOutputs[n.id])) {
         nodeOutputs[n.id] = [seedOutputs[n.id][0] ? 1 : 0];
       } else {
@@ -100,41 +125,97 @@ window.LOGIC_CIRCUITS = (function () {
       inputMap[`${w.to}:${w.toPin}`] = w;
     });
 
-    for (let pass = 0; pass < 16; pass += 1) {
-      let changed = false;
-      nodes.forEach((n) => {
-        const def = NODE_TYPES[n.type];
-        if (!def) return;
-        const ins = nodeInputs[n.id];
-        for (let p = 0; p < def.inputs.length; p += 1) {
-          const w = inputMap[`${n.id}:${p}`];
-          if (w && nodeOutputs[w.from]) {
-            const v = nodeOutputs[w.from][w.fromPin || 0] ? 1 : 0;
-            if (ins[p] !== v) {
-              ins[p] = v;
+    const settleCombinational = () => {
+      for (let pass = 0; pass < 16; pass += 1) {
+        let changed = false;
+        nodes.forEach((n) => {
+          const def = NODE_TYPES[n.type];
+          if (!def) return;
+          const ins = nodeInputs[n.id];
+          for (let p = 0; p < def.inputs.length; p += 1) {
+            const w = inputMap[`${n.id}:${p}`];
+            if (w && nodeOutputs[w.from]) {
+              const v = nodeOutputs[w.from][w.fromPin || 0] ? 1 : 0;
+              if (ins[p] !== v) {
+                ins[p] = v;
+                changed = true;
+              }
+            } else if (ins[p] !== 0) {
+              ins[p] = 0;
               changed = true;
             }
-          } else if (ins[p] !== 0) {
-            ins[p] = 0;
-            changed = true;
           }
+          if (def.category === 'gate') {
+            const outVal = evalGate(n.type, ins);
+            if (nodeOutputs[n.id][0] !== outVal) {
+              nodeOutputs[n.id][0] = outVal;
+              changed = true;
+            }
+          }
+        });
+        if (!changed) break;
+      }
+    };
+
+    for (let seqPass = 0; seqPass < 4; seqPass += 1) {
+      settleCombinational();
+      let seqChanged = false;
+      nodes.forEach((n) => {
+        const def = NODE_TYPES[n.type];
+        if (!def || def.category !== 'seq') return;
+        const st = seqState[n.id];
+        const ins = nodeInputs[n.id];
+        const prevQ = st.q;
+        const prevCount = st.count;
+
+        if (n.type === 'D_FF') {
+          const clk = ins[1] ? 1 : 0;
+          if (st.prevClk === 0 && clk === 1) {
+            st.q = ins[0] ? 1 : 0;
+          }
+          st.prevClk = clk;
+        } else if (n.type === 'JK_FF') {
+          const clk = ins[1] ? 1 : 0;
+          if (st.prevClk === 0 && clk === 1) {
+            const j = ins[0] ? 1 : 0;
+            const k = ins[2] ? 1 : 0;
+            if (j && k) st.q = st.q ? 0 : 1;
+            else if (j) st.q = 1;
+            else if (k) st.q = 0;
+          }
+          st.prevClk = clk;
+        } else if (n.type === 'T_FF') {
+          const clk = ins[1] ? 1 : 0;
+          if (st.prevClk === 0 && clk === 1 && ins[0]) {
+            st.q = st.q ? 0 : 1;
+          }
+          st.prevClk = clk;
+        } else if (n.type === 'COUNTER4') {
+          const clk = ins[0] ? 1 : 0;
+          const rst = ins[1] ? 1 : 0;
+          if (rst) {
+            st.count = 0;
+          } else if (st.prevClk === 0 && clk === 1) {
+            st.count = (st.count + 1) & 15;
+          }
+          st.prevClk = clk;
         }
-        if (def.category === 'gate') {
-          const outVal = evalGate(n.type, ins);
-          if (nodeOutputs[n.id][0] !== outVal) {
-            nodeOutputs[n.id][0] = outVal;
-            changed = true;
-          }
+
+        if (st.q !== prevQ || st.count !== prevCount) {
+          nodeOutputs[n.id] = getSeqOutputs(n.type, st);
+          seqChanged = true;
         }
       });
-      if (!changed) break;
+      if (!seqChanged) break;
     }
+
+    settleCombinational();
 
     wires.forEach((w) => {
       wireValues[w.id] = (nodeOutputs[w.from] && nodeOutputs[w.from][w.fromPin || 0]) ? 1 : 0;
     });
 
-    return { nodeOutputs, nodeInputs, wireValues };
+    return { nodeOutputs, nodeInputs, wireValues, seqState };
   }
 
   function computeTruthTable(nodes, wires, clockState) {
@@ -394,6 +475,50 @@ window.LOGIC_CIRCUITS = (function () {
         { id: 'im4', from: 'ib', fromPin: 0, to: 'gn', toPin: 1 },
         { id: 'im5', from: 'gi', fromPin: 0, to: 'li', toPin: 0 },
         { id: 'im6', from: 'gn', fromPin: 0, to: 'ln', toPin: 0 },
+      ],
+    },
+    counter_4bit_hex: {
+      id: 'counter_4bit_hex',
+      name: 'Contador Binario 0–F (CNT4 + 7-SEG)',
+      desc: 'Cuenta en hexadecimal con reloj 1 Hz y botón Reset',
+      nodes: [
+        { id: 'ck_c', type: 'CLOCK', label: 'CLK', x: 84, y: 120 },
+        { id: 'rst_c', type: 'BUTTON', label: 'Reset', x: 84, y: 240, value: 0 },
+        { id: 'cnt_c', type: 'COUNTER4', label: 'CNT4', x: 312, y: 108 },
+        { id: 'disp_c', type: 'SEVEN_SEG', label: 'HEX', x: 564, y: 108 },
+      ],
+      wires: [
+        { id: 'ct1', from: 'ck_c', fromPin: 0, to: 'cnt_c', toPin: 0 },
+        { id: 'ct2', from: 'rst_c', fromPin: 0, to: 'cnt_c', toPin: 1 },
+        { id: 'ct3', from: 'cnt_c', fromPin: 0, to: 'disp_c', toPin: 0 },
+        { id: 'ct4', from: 'cnt_c', fromPin: 1, to: 'disp_c', toPin: 1 },
+        { id: 'ct5', from: 'cnt_c', fromPin: 2, to: 'disp_c', toPin: 2 },
+        { id: 'ct6', from: 'cnt_c', fromPin: 3, to: 'disp_c', toPin: 3 },
+      ],
+    },
+    flipflop_demo: {
+      id: 'flipflop_demo',
+      name: 'Flip-Flops D y T (Registro y Divisor)',
+      desc: 'Almacena 1 bit con pulsador CLK y divide el reloj ÷2',
+      nodes: [
+        { id: 'fd_d', type: 'INPUT', label: 'Dato D', x: 72, y: 72, value: 1 },
+        { id: 'fd_clk', type: 'BUTTON', label: 'Pulso CLK', x: 72, y: 168, value: 0 },
+        { id: 'ff_d', type: 'D_FF', label: 'D-FF', x: 300, y: 96 },
+        { id: 'led_dq', type: 'LED', label: 'Q', x: 528, y: 60 },
+        { id: 'led_dnq', type: 'LED', label: '¬Q', x: 528, y: 156 },
+        { id: 'ft_t', type: 'INPUT', label: 'T = 1', x: 72, y: 288, value: 1 },
+        { id: 'ft_clk', type: 'CLOCK', label: 'CLK 1 Hz', x: 72, y: 384 },
+        { id: 'ff_t', type: 'T_FF', label: 'T-FF ÷2', x: 300, y: 312 },
+        { id: 'led_tq', type: 'LED', label: 'Reloj ÷2', x: 528, y: 312 },
+      ],
+      wires: [
+        { id: 'ff1', from: 'fd_d', fromPin: 0, to: 'ff_d', toPin: 0 },
+        { id: 'ff2', from: 'fd_clk', fromPin: 0, to: 'ff_d', toPin: 1, color: 'amber' },
+        { id: 'ff3', from: 'ff_d', fromPin: 0, to: 'led_dq', toPin: 0, color: 'cyan' },
+        { id: 'ff4', from: 'ff_d', fromPin: 1, to: 'led_dnq', toPin: 0, color: 'violet' },
+        { id: 'ff5', from: 'ft_t', fromPin: 0, to: 'ff_t', toPin: 0 },
+        { id: 'ff6', from: 'ft_clk', fromPin: 0, to: 'ff_t', toPin: 1, color: 'amber' },
+        { id: 'ff7', from: 'ff_t', fromPin: 0, to: 'led_tq', toPin: 0, color: 'rose' },
       ],
     },
   };

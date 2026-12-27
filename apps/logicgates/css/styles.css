@@ -412,6 +412,77 @@ select {
   transform: translateY(-50%);
 }
 
+.pin-label-right {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 800;
+  color: #94a3b8;
+  pointer-events: none;
+  transform: translateY(-50%);
+  text-align: right;
+}
+
+.node-label-input {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92px;
+  max-width: calc(100% - 14px);
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.96);
+  border: 1.5px solid #22d3ee;
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+  z-index: 12;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+}
+
+.wire-toolbar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(8, 13, 26, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
+}
+
+.wire-toolbar.hidden {
+  display: none;
+}
+
+.wire-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid rgba(15, 23, 42, 0.95);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wire-swatch:hover {
+  transform: scale(1.16);
+}
+
+.wire-swatch.is-active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px #f8fafc, 0 0 10px rgba(34, 211, 238, 0.7);
+}
+
 /* Switch táctil con foquito LED integrado */
 .switch-row {
   display: inline-flex;

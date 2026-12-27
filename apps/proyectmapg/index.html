@@ -324,7 +324,7 @@
           </div>
           <div id="detail-tasks-list" class="space-y-1.5"></div>
           <form id="detail-add-task-form" class="edit-only flex gap-2 pt-1">
-            <input id="detail-new-task-input" type="text" maxlength="80" placeholder="Añadir tarea o mejora pendiente..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500" />
+            <input id="detail-new-task-input" type="text" maxlength="240" placeholder="Añadir tarea o mejora pendiente..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500" />
             <button type="submit" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs transition active:scale-95 shrink-0">+ Añadir</button>
           </form>
         </div>
@@ -371,7 +371,7 @@
           </div>
           <div class="flex-1 min-w-0">
             <label for="form-title" class="block text-[11px] font-bold text-slate-400 mb-1">Nombre del proyecto *</label>
-            <input id="form-title" type="text" required maxlength="60" placeholder="Ej. Arena de Ordenamiento..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-sm font-semibold text-white placeholder:text-slate-500" />
+            <input id="form-title" type="text" required maxlength="100" placeholder="Ej. Arena de Ordenamiento..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-sm font-semibold text-white placeholder:text-slate-500" />
           </div>
         </div>
 
@@ -419,7 +419,7 @@
 
         <div>
           <label for="form-desc" class="block text-[11px] font-bold text-slate-400 mb-1">Descripción</label>
-          <textarea id="form-desc" rows="2" maxlength="280" placeholder="¿Qué hace este proyecto y qué problema resuelve?" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500 resize-y"></textarea>
+          <textarea id="form-desc" rows="4" maxlength="1200" placeholder="¿Qué hace este proyecto y qué problema resuelve?" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500 resize-y"></textarea>
         </div>
 
         <div>
@@ -582,7 +582,7 @@
 
         <div>
           <label for="version-input-notes" class="block text-[11px] font-bold text-slate-400 mb-1">Nota / Descripción</label>
-          <textarea id="version-input-notes" rows="2" maxlength="180" placeholder="Resumen corto de los cambios o meta de esta versión..." class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500 resize-y"></textarea>
+          <textarea id="version-input-notes" rows="3" maxlength="500" placeholder="Resumen corto de los cambios o meta de esta versión..." class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500 resize-y"></textarea>
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
