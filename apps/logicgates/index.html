@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Laboratorio de Compuertas Lógicas v1.0 · RDev × Gemini • Hub</title>
+  <title>Laboratorio de Compuertas Lógicas v1.1 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,7 +44,7 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Compuertas Lógicas</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.0</span>
+              <span>v1.1</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Laboratorio</span>
             </span>
           </div>
@@ -154,6 +154,17 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de movimiento">
+            <button id="btn-mode-grid" type="button" class="mode-btn is-active" title="Ajustar a cuadrícula (G)" aria-pressed="true">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              <span class="hidden sm:inline">Cuadrícula</span>
+            </button>
+            <button id="btn-mode-free" type="button" class="mode-btn" title="Movimiento libre sin cuadrícula (G)" aria-pressed="false">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+              <span class="hidden sm:inline">Libre</span>
+            </button>
+          </div>
+
           <button id="btn-clock-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-200 inline-flex items-center gap-1.5 transition" title="Iniciar o pausar señal de reloj 1 Hz">
             <span id="clock-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
             <span id="clock-label">Reloj 1 Hz</span>
@@ -182,14 +193,14 @@
   <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4">
     <div id="logic-stage" class="logic-stage">
       <div class="pointer-events-none absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
-        Arrastra o toca salida ↔ entrada · Ctrl+Rueda / Pellizco: Zoom · Ctrl+Z/A/Clic · Alt+Clic: Duplicar · Supr: Borrar
+        Arrastra pines para cablear · Arrastra tramos del cable para acomodar · Clic der. o Supr: Borrar · G: Cuadrícula/Libre · Ctrl+Rueda: Zoom
       </div>
       <div id="wiring-banner" class="hidden absolute top-3 left-3 z-10 px-3 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-400/55 text-[11px] font-bold text-cyan-100">
         Cableando… toca el otro pin o presiona Esc para cancelar
       </div>
 
       <div id="logic-world" class="logic-world">
-        <svg id="logic-wires-svg" class="logic-wires-svg" viewBox="0 0 2400 1600"></svg>
+        <svg id="logic-wires-svg" class="logic-wires-svg" viewBox="0 0 6000 4000"></svg>
         <div id="logic-nodes-layer"></div>
       </div>
     </div>
@@ -221,7 +232,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.0</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
+    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.1</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>

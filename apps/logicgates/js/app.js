@@ -1,8 +1,9 @@
 /**
  * =========================================================================
- * LABORATORIO DE COMPUERTAS LÓGICAS v1.0 · APP PRINCIPAL
- * - Cableado por arrastre o clic (Salida <-> Entrada), cables ortogonales curvados
- * - Zoom solo con Ctrl+Rueda / Pellizco; desplazamiento del pad hace Pan
+ * LABORATORIO DE COMPUERTAS LÓGICAS v1.1 · APP PRINCIPAL
+ * - Cableado por arrastre o clic (Salida <-> Entrada), tramos movibles
+ * - Puntos de unión eléctricos, arquitos de cruce y ruteo anti-solapamiento
+ * - Modo Cuadrícula / Movimiento Libre y lienzo ampliado (6000 × 4000)
  * - Selección múltiple, Undo/Redo, Ctrl+A/Z/Shift+Z/D/Clic, Alt+Clic, Supr
  * - Auto-Sync Admin en Google Sheets (App_logicgates)
  * =========================================================================
@@ -12,6 +13,12 @@
 
   const STORAGE_KEY = 'rdev_logicgates_v1';
   const MAX_HISTORY = 50;
+  const WORLD_W = 6000;
+  const WORLD_H = 4000;
+  const GRID_STEP = 12;
+  const VISUAL_GRID = 24;
+  const CORNER_R = 8;
+  const BRIDGE_R = 7;
   const CIRCUITS = window.LOGIC_CIRCUITS;
   const AUDIO = window.LOGIC_AUDIO;
 
@@ -22,6 +29,7 @@
     clockRunning: true,
     clockState: 0,
     presetId: 'half_adder',
+    snapToGrid: true,
   };
 
   let lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {} };
@@ -29,6 +37,7 @@
 
   // Selection & Undo/Redo
   const selectedIds = new Set();
+  let selectedWireId = null;
   const undoStack = [];
   const redoStack = [];
 
@@ -36,8 +45,10 @@
   let pendingWire = null; // { anchorSide: 'out'|'in', nodeId, pinIdx, cursorX, cursorY }
   let activeWireDrag = null; // { anchorSide, nodeId, pinIdx, pointerId, startClientX, startClientY, moved }
 
-  // Multi-node drag
+  // Multi-node drag & wire segment drag
   let draggingGroup = null; // { pointerId, startClientX, startClientY, origins: Map<id,{x,y}>, moved }
+  let draggingWire = null; // { wireId, segIdx, isHoriz, initialPts, startClientX, startClientY, pointerId, moved, historyPushed }
+  let lastWireInfos = [];
 
   const camera = {
     x: 24,
@@ -69,6 +80,8 @@
     presetTriggerLabel: document.getElementById('preset-trigger-label'),
     presetMenu: document.getElementById('preset-menu'),
     btnLoadPreset: document.getElementById('btn-load-preset'),
+    btnModeGrid: document.getElementById('btn-mode-grid'),
+    btnModeFree: document.getElementById('btn-mode-free'),
     btnClockToggle: document.getElementById('btn-clock-toggle'),
     clockDot: document.getElementById('clock-dot'),
     clockLabel: document.getElementById('clock-label'),
@@ -101,6 +114,40 @@
 
   function cloneDeep(obj) {
     return JSON.parse(JSON.stringify(obj));
+  }
+
+  function snapVal(v) {
+    return state.snapToGrid ? Math.round(v / GRID_STEP) * GRID_STEP : Math.round(v);
+  }
+
+  function clampNodeX(x, w) {
+    return Math.max(24, Math.min(WORLD_W - w - 24, x));
+  }
+
+  function clampNodeY(y, h) {
+    return Math.max(24, Math.min(WORLD_H - h - 24, y));
+  }
+
+  function clampWireX(x) {
+    return Math.max(12, Math.min(WORLD_W - 12, x));
+  }
+
+  function clampWireY(y) {
+    return Math.max(12, Math.min(WORLD_H - 12, y));
+  }
+
+  function updateMoveModeUI() {
+    if (el.btnModeGrid) {
+      el.btnModeGrid.classList.toggle('is-active', state.snapToGrid);
+      el.btnModeGrid.setAttribute('aria-pressed', String(state.snapToGrid));
+    }
+    if (el.btnModeFree) {
+      el.btnModeFree.classList.toggle('is-active', !state.snapToGrid);
+      el.btnModeFree.setAttribute('aria-pressed', String(!state.snapToGrid));
+    }
+    if (el.stage) {
+      el.stage.classList.toggle('is-free-mode', !state.snapToGrid);
+    }
   }
 
   function showToast(msg) {
@@ -139,8 +186,12 @@
     selectedIds.forEach((id) => {
       if (!state.nodes.some((n) => n.id === id)) selectedIds.delete(id);
     });
+    if (selectedWireId && !state.wires.some((w) => w.id === selectedWireId)) {
+      selectedWireId = null;
+    }
     pendingWire = null;
     activeWireDrag = null;
+    draggingWire = null;
     recomputeAndRender();
     saveState(true);
     updateHistoryButtons();
@@ -170,6 +221,7 @@
       wires: state.wires,
       soundEnabled: state.soundEnabled,
       presetId: state.presetId,
+      snapToGrid: state.snapToGrid,
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -183,6 +235,7 @@
             wires: state.wires,
             soundEnabled: state.soundEnabled,
             presetId: state.presetId,
+            snapToGrid: state.snapToGrid,
           }),
           null,
           1600
@@ -228,8 +281,10 @@
     state.wires = cloneDeep(p.wires);
     state.presetId = presetId;
     selectedIds.clear();
+    selectedWireId = null;
     pendingWire = null;
     activeWireDrag = null;
+    draggingWire = null;
     lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {} };
     renderPresetMenu();
     recomputeAndRender();
@@ -251,6 +306,7 @@
           state.nodes = parsed.nodes;
           state.wires = Array.isArray(parsed.wires) ? parsed.wires : [];
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+          if (typeof parsed.snapToGrid === 'boolean') state.snapToGrid = parsed.snapToGrid;
           if (parsed.presetId && CIRCUITS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           loaded = true;
         }
@@ -273,9 +329,12 @@
       if (resp && resp.ok && !resp.empty && resp.data && Array.isArray(resp.data.nodes) && resp.data.nodes.length) {
         state.nodes = resp.data.nodes;
         state.wires = Array.isArray(resp.data.wires) ? resp.data.wires : [];
+        if (typeof resp.data.snapToGrid === 'boolean') state.snapToGrid = resp.data.snapToGrid;
         if (resp.data.presetId && CIRCUITS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
         selectedIds.clear();
+        selectedWireId = null;
         pendingWire = null;
+        updateMoveModeUI();
         renderPresetMenu();
         recomputeAndRender();
         fitView();
@@ -286,6 +345,9 @@
 
   function applyCamera() {
     el.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    const step = VISUAL_GRID * camera.scale;
+    el.stage.style.backgroundSize = `${step}px ${step}px`;
+    el.stage.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
     el.zoomLabel.textContent = `${Math.round(camera.scale * 100)}%`;
   }
 
@@ -322,7 +384,7 @@
     const px = clientX != null ? clientX - rect.left : rect.width / 2;
     const py = clientY != null ? clientY - rect.top : rect.height / 2;
     const prev = camera.scale;
-    const next = Math.max(0.4, Math.min(1.85, prev * factor));
+    const next = Math.max(0.25, Math.min(2.2, prev * factor));
     if (next === prev) return;
     const wx = (px - camera.x) / prev;
     const wy = (py - camera.y) / prev;
@@ -420,26 +482,403 @@
     `;
   }
 
-  // Orthogonal wire path with smoothly rounded 90-degree bends
+  function simplifyOrthogonalPoints(pts) {
+    if (!pts || pts.length <= 2) return pts ? pts.slice() : [];
+    const dedup = [pts[0]];
+    for (let i = 1; i < pts.length; i += 1) {
+      const prev = dedup[dedup.length - 1];
+      const curr = pts[i];
+      if (Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 0.8) {
+        dedup.push({ x: curr.x, y: curr.y });
+      }
+    }
+    if (dedup.length >= 2) {
+      const lastSrc = pts[pts.length - 1];
+      dedup[dedup.length - 1] = { x: lastSrc.x, y: lastSrc.y };
+    }
+    let changed = true;
+    while (changed && dedup.length > 2) {
+      changed = false;
+      for (let i = 1; i < dedup.length - 1; i += 1) {
+        const a = dedup[i - 1];
+        const b = dedup[i];
+        const c = dedup[i + 1];
+        const colH = Math.abs(a.y - b.y) < 0.8 && Math.abs(b.y - c.y) < 0.8;
+        const colV = Math.abs(a.x - b.x) < 0.8 && Math.abs(b.x - c.x) < 0.8;
+        if (colH || colV) {
+          dedup.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return dedup;
+  }
+
   function buildOrthogonalPoints(x1, y1, x2, y2) {
     if (x2 >= x1 + 26) {
       const midX = Math.round((x1 + x2) / 2);
-      return [{ x: x1, y: y1 }, { x: midX, y: y1 }, { x: midX, y: y2 }, { x: x2, y: y2 }];
+      return simplifyOrthogonalPoints([{ x: x1, y: y1 }, { x: midX, y: y1 }, { x: midX, y: y2 }, { x: x2, y: y2 }]);
     }
     const stub = 26;
     const midY = Math.abs(y2 - y1) < 60 ? y1 - 54 : Math.round((y1 + y2) / 2);
-    return [
+    return simplifyOrthogonalPoints([
       { x: x1, y: y1 },
       { x: x1 + stub, y: y1 },
       { x: x1 + stub, y: midY },
       { x: x2 - stub, y: midY },
       { x: x2 - stub, y: y2 },
       { x: x2, y: y2 },
-    ];
+    ]);
+  }
+
+  function computeAllWirePolylines(byId, ox, oy) {
+    const offX = ox || 0;
+    const offY = oy || 0;
+    const entries = [];
+    const fwdCorridors = new Map();
+    const backCorridors = new Map();
+
+    state.wires.forEach((w) => {
+      const fromNode = byId[w.from];
+      const toNode = byId[w.to];
+      if (!fromNode || !toNode) return;
+      const p1Raw = CIRCUITS.getPinCoords(fromNode, 'out', w.fromPin || 0);
+      const p2Raw = CIRCUITS.getPinCoords(toNode, 'in', w.toPin || 0);
+      const p1 = { x: p1Raw.x + offX, y: p1Raw.y + offY };
+      const p2 = { x: p2Raw.x + offX, y: p2Raw.y + offY };
+      const netKey = `${w.from}:${w.fromPin || 0}`;
+      const isOn = Boolean(lastEval.wireValues[w.id]);
+      const hasCustom = Array.isArray(w.bends) && w.bends.length > 0;
+      const entry = { wire: w, netKey, isOn, p1, p2, hasCustom, pts: null };
+      entries.push(entry);
+
+      if (!hasCustom) {
+        if (p2.x >= p1.x + 26) {
+          const cid = Math.round(((p1.x + p2.x) / 2) / 36);
+          if (!fwdCorridors.has(cid)) fwdCorridors.set(cid, []);
+          fwdCorridors.get(cid).push(entry);
+        } else {
+          const cid = Math.round(((p1.y + p2.y) / 2) / 60);
+          if (!backCorridors.has(cid)) backCorridors.set(cid, []);
+          backCorridors.get(cid).push(entry);
+        }
+      }
+    });
+
+    // Forward auto-routing: separate different nets into parallel vertical lanes, keep same net on one bus X
+    fwdCorridors.forEach((group) => {
+      const netMap = new Map();
+      group.forEach((e) => {
+        if (!netMap.has(e.netKey)) {
+          netMap.set(e.netKey, { netKey: e.netKey, ySum: 0, midSum: 0, count: 0 });
+        }
+        const info = netMap.get(e.netKey);
+        info.ySum += e.p1.y;
+        info.midSum += (e.p1.x + e.p2.x) / 2;
+        info.count += 1;
+      });
+      const sortedNets = Array.from(netMap.values()).sort((a, b) => {
+        const ya = a.ySum / a.count;
+        const yb = b.ySum / b.count;
+        if (Math.abs(ya - yb) > 0.5) return ya - yb;
+        return a.netKey.localeCompare(b.netKey);
+      });
+      const laneXByNet = Object.create(null);
+      const netCount = sortedNets.length;
+      sortedNets.forEach((info, idx) => {
+        const avgMid = info.midSum / info.count;
+        const offset = (idx - (netCount - 1) / 2) * 24;
+        laneXByNet[info.netKey] = Math.round(avgMid + offset);
+      });
+      group.forEach((e) => {
+        const rawMidX = laneXByNet[e.netKey];
+        const minMid = e.p1.x + 18;
+        const maxMid = e.p2.x - 18;
+        const midX = minMid <= maxMid ? Math.max(minMid, Math.min(maxMid, rawMidX)) : Math.round((e.p1.x + e.p2.x) / 2);
+        e.pts = simplifyOrthogonalPoints([
+          e.p1,
+          { x: midX, y: e.p1.y },
+          { x: midX, y: e.p2.y },
+          e.p2,
+        ]);
+      });
+    });
+
+    // Backward/loopback auto-routing: separate different nets into distinct horizontal return lanes
+    backCorridors.forEach((group) => {
+      const netMap = new Map();
+      group.forEach((e) => {
+        if (!netMap.has(e.netKey)) {
+          netMap.set(e.netKey, { netKey: e.netKey, ySum: 0, count: 0 });
+        }
+        const info = netMap.get(e.netKey);
+        info.ySum += e.p1.y;
+        info.count += 1;
+      });
+      const sortedNets = Array.from(netMap.values()).sort((a, b) => {
+        const ya = a.ySum / a.count;
+        const yb = b.ySum / b.count;
+        if (Math.abs(ya - yb) > 0.5) return ya - yb;
+        return a.netKey.localeCompare(b.netKey);
+      });
+      const idxByNet = Object.create(null);
+      sortedNets.forEach((info, idx) => { idxByNet[info.netKey] = idx; });
+      const netCount = sortedNets.length;
+      group.forEach((e) => {
+        const idx = idxByNet[e.netKey] || 0;
+        const offset = (idx - (netCount - 1) / 2) * 18;
+        const stub = 26 + idx * 8;
+        const baseMidY = Math.abs(e.p2.y - e.p1.y) < 60 ? e.p1.y - 54 : Math.round((e.p1.y + e.p2.y) / 2);
+        const midY = Math.round(baseMidY + offset);
+        e.pts = simplifyOrthogonalPoints([
+          e.p1,
+          { x: e.p1.x + stub, y: e.p1.y },
+          { x: e.p1.x + stub, y: midY },
+          { x: e.p2.x - stub, y: midY },
+          { x: e.p2.x - stub, y: e.p2.y },
+          e.p2,
+        ]);
+      });
+    });
+
+    // Custom-routed wires (preserve horizontal exit/entry when nodes move)
+    entries.forEach((e) => {
+      if (!e.hasCustom) return;
+      const rawBends = e.wire.bends.map((b) => ({ x: b.x + offX, y: b.y + offY }));
+      let resolved;
+      if (rawBends.length === 1) {
+        resolved = [e.p1, { x: rawBends[0].x, y: e.p1.y }, { x: rawBends[0].x, y: e.p2.y }, e.p2];
+      } else {
+        const bendsCopy = rawBends.map((b) => ({ x: b.x, y: b.y }));
+        bendsCopy[0].y = e.p1.y;
+        bendsCopy[bendsCopy.length - 1].y = e.p2.y;
+        resolved = [e.p1, ...bendsCopy, e.p2];
+      }
+      e.pts = simplifyOrthogonalPoints(resolved);
+    });
+
+    return entries;
+  }
+
+  function pointOnOrthogonalSegment(px, py, a, b, tol) {
+    const t = tol == null ? 1.5 : tol;
+    if (Math.abs(a.y - b.y) < 1) {
+      return Math.abs(py - a.y) <= t && px >= Math.min(a.x, b.x) - t && px <= Math.max(a.x, b.x) + t;
+    }
+    if (Math.abs(a.x - b.x) < 1) {
+      return Math.abs(px - a.x) <= t && py >= Math.min(a.y, b.y) - t && py <= Math.max(a.y, b.y) + t;
+    }
+    return false;
+  }
+
+  function computeJunctionDots(wireInfos) {
+    const netGroups = new Map();
+    const allPins = [];
+
+    wireInfos.forEach((info) => {
+      if (!info.pts || info.pts.length < 2) return;
+      allPins.push(info.pts[0], info.pts[info.pts.length - 1]);
+      if (!netGroups.has(info.netKey)) netGroups.set(info.netKey, []);
+      netGroups.get(info.netKey).push(info);
+    });
+
+    const isNearPin = (x, y) => {
+      for (let i = 0; i < allPins.length; i += 1) {
+        if (Math.hypot(x - allPins[i].x, y - allPins[i].y) < 10) return true;
+      }
+      return false;
+    };
+
+    const countDirections = (x, y, group) => {
+      const dirs = new Set();
+      group.forEach((info) => {
+        const pts = info.pts;
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          if (!pointOnOrthogonalSegment(x, y, a, b, 1.8)) continue;
+          if (Math.abs(a.y - b.y) < 1) {
+            if (Math.min(a.x, b.x) < x - 2) dirs.add('L');
+            if (Math.max(a.x, b.x) > x + 2) dirs.add('R');
+          } else if (Math.abs(a.x - b.x) < 1) {
+            if (Math.min(a.y, b.y) < y - 2) dirs.add('U');
+            if (Math.max(a.y, b.y) > y + 2) dirs.add('D');
+          }
+        }
+      });
+      return dirs.size;
+    };
+
+    const dots = [];
+    const addDot = (x, y, netKey, isOn, group) => {
+      if (isNearPin(x, y)) return;
+      if (countDirections(x, y, group) < 3) return;
+      for (let i = 0; i < dots.length; i += 1) {
+        if (dots[i].netKey === netKey && Math.hypot(dots[i].x - x, dots[i].y - y) < 4) return;
+      }
+      dots.push({ x, y, netKey, isOn });
+    };
+
+    netGroups.forEach((group, netKey) => {
+      if (group.length < 2) return;
+      const isOn = group.some((g) => g.isOn);
+      for (let i = 0; i < group.length; i += 1) {
+        const pA = group[i].pts;
+        for (let j = i + 1; j < group.length; j += 1) {
+          const pB = group[j].pts;
+          // Interior vertices of A lying on segments of B
+          for (let va = 1; va < pA.length - 1; va += 1) {
+            const v = pA[va];
+            for (let sb = 0; sb < pB.length - 1; sb += 1) {
+              if (pointOnOrthogonalSegment(v.x, v.y, pB[sb], pB[sb + 1], 1.5)) {
+                addDot(v.x, v.y, netKey, isOn, group);
+              }
+            }
+          }
+          // Interior vertices of B lying on segments of A
+          for (let vb = 1; vb < pB.length - 1; vb += 1) {
+            const v = pB[vb];
+            for (let sa = 0; sa < pA.length - 1; sa += 1) {
+              if (pointOnOrthogonalSegment(v.x, v.y, pA[sa], pA[sa + 1], 1.5)) {
+                addDot(v.x, v.y, netKey, isOn, group);
+              }
+            }
+          }
+          // Perpendicular crossings of same net
+          for (let sa = 0; sa < pA.length - 1; sa += 1) {
+            const a1 = pA[sa];
+            const a2 = pA[sa + 1];
+            const aH = Math.abs(a1.y - a2.y) < 1;
+            const aV = Math.abs(a1.x - a2.x) < 1;
+            for (let sb = 0; sb < pB.length - 1; sb += 1) {
+              const b1 = pB[sb];
+              const b2 = pB[sb + 1];
+              if (aH && Math.abs(b1.x - b2.x) < 1) {
+                const ix = b1.x;
+                const iy = a1.y;
+                if (ix > Math.min(a1.x, a2.x) + 1 && ix < Math.max(a1.x, a2.x) - 1 &&
+                    iy > Math.min(b1.y, b2.y) + 1 && iy < Math.max(b1.y, b2.y) - 1) {
+                  addDot(ix, iy, netKey, isOn, group);
+                }
+              } else if (aV && Math.abs(b1.y - b2.y) < 1) {
+                const ix = a1.x;
+                const iy = b1.y;
+                if (ix > Math.min(b1.x, b2.x) + 1 && ix < Math.max(b1.x, b2.x) - 1 &&
+                    iy > Math.min(a1.y, a2.y) + 1 && iy < Math.max(a1.y, a2.y) - 1) {
+                  addDot(ix, iy, netKey, isOn, group);
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const hasJunction = (x, y, netKey) => {
+      for (let i = 0; i < dots.length; i += 1) {
+        if (dots[i].netKey === netKey && Math.hypot(dots[i].x - x, dots[i].y - y) < 3) return true;
+      }
+      return false;
+    };
+
+    return { dots, hasJunction };
+  }
+
+  function buildWirePathWithBridges(pts, allWireInfos, netKey, hasJunction) {
+    if (!pts || pts.length < 2) return '';
+    const radii = new Array(pts.length).fill(0);
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      if (hasJunction && hasJunction(pts[i].x, pts[i].y, netKey)) {
+        radii[i] = 0;
+        continue;
+      }
+      const len1 = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      const len2 = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      radii[i] = (len1 < 0.5 || len2 < 0.5) ? 0 : Math.min(CORNER_R, len1 / 2, len2 / 2);
+    }
+
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 0.5) continue;
+
+      const ux = dx / segLen;
+      const uy = dy / segLen;
+      const startOff = i > 0 ? radii[i] : 0;
+      const endOff = i + 1 < pts.length - 1 ? radii[i + 1] : 0;
+      const sx = a.x + ux * startOff;
+      const sy = a.y + uy * startOff;
+      const ex = b.x - ux * endOff;
+      const ey = b.y - uy * endOff;
+
+      if (Math.abs(dy) < 1 && allWireInfos && allWireInfos.length) {
+        const yH = a.y;
+        const segMinX = Math.min(sx, ex);
+        const segMaxX = Math.max(sx, ex);
+        const crossings = [];
+
+        allWireInfos.forEach((other) => {
+          if (other.netKey === netKey || !other.pts) return;
+          const op = other.pts;
+          for (let j = 0; j < op.length - 1; j += 1) {
+            const c = op[j];
+            const f = op[j + 1];
+            if (Math.abs(c.x - f.x) >= 1) continue; // vertical segments only
+            const xV = c.x;
+            const yMin = Math.min(c.y, f.y);
+            const yMax = Math.max(c.y, f.y);
+            if (xV > segMinX + BRIDGE_R + 1.5 && xV < segMaxX - BRIDGE_R - 1.5 && yH > yMin + 1 && yH < yMax - 1) {
+              crossings.push(xV);
+            }
+          }
+        });
+
+        const dir = ex >= sx ? 1 : -1;
+        crossings.sort((p, q) => (dir > 0 ? p - q : q - p));
+
+        const filtered = [];
+        crossings.forEach((xc) => {
+          if (!filtered.length || Math.abs(xc - filtered[filtered.length - 1]) > 2) {
+            filtered.push(xc);
+          }
+        });
+
+        let lastCenter = null;
+        filtered.forEach((xc) => {
+          if (lastCenter !== null && Math.abs(xc - lastCenter) < BRIDGE_R * 2 + 1) return;
+          lastCenter = xc;
+          if (dir > 0) {
+            d += ` L ${(xc - BRIDGE_R).toFixed(1)} ${yH.toFixed(1)} A ${BRIDGE_R} ${BRIDGE_R} 0 0 1 ${(xc + BRIDGE_R).toFixed(1)} ${yH.toFixed(1)}`;
+          } else {
+            d += ` L ${(xc + BRIDGE_R).toFixed(1)} ${yH.toFixed(1)} A ${BRIDGE_R} ${BRIDGE_R} 0 0 0 ${(xc - BRIDGE_R).toFixed(1)} ${yH.toFixed(1)}`;
+          }
+        });
+      }
+
+      d += ` L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+
+      if (i + 1 < pts.length - 1 && radii[i + 1] > 0.5) {
+        const nextPt = pts[i + 2];
+        const nvx = nextPt.x - b.x;
+        const nvy = nextPt.y - b.y;
+        const nlen = Math.hypot(nvx, nvy);
+        if (nlen >= 0.5) {
+          const nsx = b.x + (nvx / nlen) * radii[i + 1];
+          const nsy = b.y + (nvy / nlen) * radii[i + 1];
+          d += ` Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${nsx.toFixed(1)} ${nsy.toFixed(1)}`;
+        }
+      }
+    }
+    return d;
   }
 
   function roundedPolylinePath(pts, radius) {
-    if (pts.length < 2) return '';
+    if (!pts || pts.length < 2) return '';
     let d = `M ${pts[0].x} ${pts[0].y}`;
     for (let i = 1; i < pts.length - 1; i += 1) {
       const prev = pts[i - 1];
@@ -465,28 +904,72 @@
   }
 
   function orthogonalRoundedPath(x1, y1, x2, y2) {
-    return roundedPolylinePath(buildOrthogonalPoints(x1, y1, x2, y2), 12);
+    return roundedPolylinePath(buildOrthogonalPoints(x1, y1, x2, y2), CORNER_R);
   }
 
   function renderWires() {
     const byId = Object.create(null);
     state.nodes.forEach((n) => { byId[n.id] = n; });
 
-    const parts = state.wires.map((w) => {
-      const fromNode = byId[w.from];
-      const toNode = byId[w.to];
-      if (!fromNode || !toNode) return '';
-      const p1 = CIRCUITS.getPinCoords(fromNode, 'out', w.fromPin || 0);
-      const p2 = CIRCUITS.getPinCoords(toNode, 'in', w.toPin || 0);
-      const isOn = Boolean(lastEval.wireValues[w.id]);
-      const d = orthogonalRoundedPath(p1.x, p1.y, p2.x, p2.y);
+    const wireInfos = computeAllWirePolylines(byId, 0, 0);
+    lastWireInfos = wireInfos;
+    const { dots, hasJunction } = computeJunctionDots(wireInfos);
+
+    let selectedBadgeInfo = null;
+
+    const parts = wireInfos.map((info) => {
+      const { wire, netKey, isOn, pts } = info;
+      const isSelected = selectedWireId === wire.id;
+      const d = buildWirePathWithBridges(pts, wireInfos, netKey, hasJunction);
+
+      const hitLines = [];
+      let bestLen = -1;
+      let bestMid = null;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len < 3) continue;
+        const isHoriz = Math.abs(b.y - a.y) < 1;
+        hitLines.push(
+          `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="wire-seg-hit ${isHoriz ? 'wire-seg-h' : 'wire-seg-v'}" data-wire-id="${escapeHtml(wire.id)}" data-seg-idx="${i}"><title>Arrastra para mover tramo · Clic der.: Borrar · Doble clic: Ruta auto</title></line>`
+        );
+        if (len > bestLen) {
+          bestLen = len;
+          bestMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        }
+      }
+
+      if (isSelected && bestMid) {
+        selectedBadgeInfo = { wireId: wire.id, x: bestMid.x, y: bestMid.y };
+      }
+
       return `
-        <g class="wire-group" data-wire-id="${escapeHtml(w.id)}">
-          <path d="${d}" class="wire-hit"><title>Clic para desconectar este cable</title></path>
+        <g class="wire-group ${isSelected ? 'is-selected' : ''}" data-wire-id="${escapeHtml(wire.id)}">
           <path d="${d}" class="wire-path ${isOn ? 'wire-on' : 'wire-off'}"></path>
+          ${hitLines.join('')}
         </g>
       `;
     });
+
+    if (dots.length) {
+      const circles = dots.map((dot) =>
+        `<circle cx="${dot.x.toFixed(1)}" cy="${dot.y.toFixed(1)}" r="4.5" class="wire-junction ${dot.isOn ? 'wire-junction-on' : 'wire-junction-off'}"></circle>`
+      ).join('');
+      parts.push(`<g class="wire-junctions-layer">${circles}</g>`);
+    }
+
+    if (selectedBadgeInfo) {
+      const { wireId, x, y } = selectedBadgeInfo;
+      parts.push(`
+        <g class="wire-del-badge" data-del-wire="${escapeHtml(wireId)}" transform="translate(${x.toFixed(1)}, ${(y - 16).toFixed(1)})">
+          <title>Eliminar cable seleccionado</title>
+          <circle cx="0" cy="0" r="10"></circle>
+          <line x1="-3.5" y1="-3.5" x2="3.5" y2="3.5"></line>
+          <line x1="3.5" y1="-3.5" x2="-3.5" y2="3.5"></line>
+        </g>
+      `);
+    }
 
     if (pendingWire && byId[pendingWire.nodeId]) {
       const pAnchor = CIRCUITS.getPinCoords(byId[pendingWire.nodeId], pendingWire.anchorSide, pendingWire.pinIdx || 0);
@@ -603,18 +1086,18 @@
     pushHistory();
     const rect = el.stage.getBoundingClientRect();
     const center = clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    const snap = (v) => Math.max(24, Math.min(2200, Math.round(v / 12) * 12));
     const countOfType = state.nodes.filter((n) => n.type === type).length + 1;
     const node = {
       id: `${type.toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 100)}`,
       type,
       label: type === 'INPUT' ? `SW ${countOfType}` : (type === 'BUTTON' ? `BTN ${countOfType}` : (type === 'LED' ? `LED ${countOfType}` : def.label)),
-      x: snap(center.x - def.width / 2 + (Math.random() - 0.5) * 80),
-      y: snap(center.y - def.height / 2 + (Math.random() - 0.5) * 80),
+      x: clampNodeX(snapVal(center.x - def.width / 2 + (Math.random() - 0.5) * 80), def.width),
+      y: clampNodeY(snapVal(center.y - def.height / 2 + (Math.random() - 0.5) * 80), def.height),
       value: 0,
     };
     state.nodes.push(node);
     selectedIds.clear();
+    selectedWireId = null;
     selectedIds.add(node.id);
     AUDIO.place();
     recomputeAndRender();
@@ -628,6 +1111,7 @@
     state.nodes = state.nodes.filter((n) => !targetSet.has(n.id));
     state.wires = state.wires.filter((w) => !targetSet.has(w.from) && !targetSet.has(w.to));
     targetSet.forEach((id) => selectedIds.delete(id));
+    if (selectedWireId && !state.wires.some((w) => w.id === selectedWireId)) selectedWireId = null;
     if (pendingWire && targetSet.has(pendingWire.nodeId)) pendingWire = null;
     AUDIO.disconnect();
     recomputeAndRender();
@@ -641,28 +1125,34 @@
     const idMap = Object.create(null);
     const createdIds = [];
     sourceNodes.forEach((n) => {
+      const def = CIRCUITS.NODE_TYPES[n.type] || { width: 112, height: 68 };
       const newId = `${n.type.toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       idMap[n.id] = newId;
       createdIds.push(newId);
       state.nodes.push({
         ...cloneDeep(n),
         id: newId,
-        x: Math.min(2260, n.x + 36),
-        y: Math.min(1480, n.y + 36),
+        x: clampNodeX(n.x + 36, def.width),
+        y: clampNodeY(n.y + 36, def.height),
       });
     });
     state.wires.slice().forEach((w) => {
       if (idMap[w.from] && idMap[w.to]) {
-        state.wires.push({
+        const dup = {
           id: `w_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
           from: idMap[w.from],
           fromPin: w.fromPin || 0,
           to: idMap[w.to],
           toPin: w.toPin || 0,
-        });
+        };
+        if (Array.isArray(w.bends) && w.bends.length) {
+          dup.bends = w.bends.map((b) => ({ x: clampWireX(b.x + 36), y: clampWireY(b.y + 36) }));
+        }
+        state.wires.push(dup);
       }
     });
     if (!keepOriginalSelected) selectedIds.clear();
+    selectedWireId = null;
     createdIds.forEach((id) => selectedIds.add(id));
     AUDIO.place();
     recomputeAndRender();
@@ -785,20 +1275,26 @@
     const ox = -minX + pad;
     const oy = -minY + pad + 26;
 
-    // Orthogonal rounded wires
-    state.wires.forEach((wire) => {
-      const fn = byId[wire.from];
-      const tn = byId[wire.to];
-      if (!fn || !tn) return;
-      const p1 = CIRCUITS.getPinCoords(fn, 'out', wire.fromPin || 0);
-      const p2 = CIRCUITS.getPinCoords(tn, 'in', wire.toPin || 0);
-      const pts = buildOrthogonalPoints(p1.x + ox, p1.y + oy, p2.x + ox, p2.y + oy);
-      const path2d = new Path2D(roundedPolylinePath(pts, 12));
-      ctx.strokeStyle = lastEval.wireValues[wire.id] ? '#34d399' : '#475569';
+    // Orthogonal rounded wires with smart routing, bridge arcs and junction dots
+    const exportWireInfos = computeAllWirePolylines(byId, ox, oy);
+    const exportJunctions = computeJunctionDots(exportWireInfos);
+    exportWireInfos.forEach((info) => {
+      const d = buildWirePathWithBridges(info.pts, exportWireInfos, info.netKey, exportJunctions.hasJunction);
+      const path2d = new Path2D(d);
+      ctx.strokeStyle = info.isOn ? '#34d399' : '#475569';
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke(path2d);
+    });
+    exportJunctions.dots.forEach((dot) => {
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = dot.isOn ? '#34d399' : '#64748b';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#060a14';
+      ctx.stroke();
     });
 
     // Nodes
@@ -849,6 +1345,25 @@
     return null;
   }
 
+  function deleteWireById(wid) {
+    if (!wid || !state.wires.some((w) => w.id === wid)) return;
+    pushHistory();
+    state.wires = state.wires.filter((w) => w.id !== wid);
+    if (selectedWireId === wid) selectedWireId = null;
+    AUDIO.disconnect();
+    recomputeAndRender();
+    saveState(true);
+  }
+
+  function setSnapMode(enabled, notify) {
+    if (state.snapToGrid === enabled) return;
+    state.snapToGrid = enabled;
+    updateMoveModeUI();
+    AUDIO.click();
+    saveState(false);
+    if (notify) showToast(enabled ? 'Modo: Cuadrícula' : 'Modo: Libre');
+  }
+
   function bindEvents() {
     el.btnTruthTable.addEventListener('click', openTruthTable);
     el.truthCloseX.addEventListener('click', closeTruthTable);
@@ -862,6 +1377,7 @@
       state.nodes = [];
       state.wires = [];
       selectedIds.clear();
+      selectedWireId = null;
       pendingWire = null;
       recomputeAndRender();
       saveState(true);
@@ -874,6 +1390,10 @@
       saveState(false);
       if (state.soundEnabled) AUDIO.click();
     });
+
+    // Movement mode toggle (Grid vs Free)
+    if (el.btnModeGrid) el.btnModeGrid.addEventListener('click', () => setSnapMode(true, true));
+    if (el.btnModeFree) el.btnModeFree.addEventListener('click', () => setSnapMode(false, true));
 
     // Custom preset dropdown
     el.presetTrigger.addEventListener('click', (e) => {
@@ -907,15 +1427,21 @@
       addNode(btn.getAttribute('data-add-node'));
     });
 
-    el.wiresSvg.addEventListener('click', (e) => {
-      const grp = e.target.closest('[data-wire-id]');
-      if (!grp) return;
-      const wid = grp.getAttribute('data-wire-id');
-      pushHistory();
-      state.wires = state.wires.filter((w) => w.id !== wid);
-      AUDIO.disconnect();
-      recomputeAndRender();
-      saveState(true);
+    // Double-click a wire to reset manual bends back to auto-routing
+    el.wiresSvg.addEventListener('dblclick', (e) => {
+      const seg = e.target.closest('[data-wire-id]');
+      if (!seg) return;
+      const wid = seg.getAttribute('data-wire-id');
+      const w = state.wires.find((x) => x.id === wid);
+      if (w && Array.isArray(w.bends) && w.bends.length) {
+        e.stopPropagation();
+        pushHistory();
+        delete w.bends;
+        renderWires();
+        saveState(true);
+        AUDIO.click();
+        showToast('Ruta automática del cable restablecida');
+      }
     });
 
     // Momentary push buttons & delete & switch toggle
@@ -965,22 +1491,40 @@
     window.addEventListener('pointerup', releaseHoldBtn);
     window.addEventListener('pointercancel', releaseHoldBtn);
 
-    // Unified Stage Pointer Logic: wiring (drag OR click, out<->in), node drag, multi-select, Alt+click duplicate, pan
+    // Unified Stage Pointer Logic: wiring (drag OR click, out<->in), wire segment drag/delete, node drag, multi-select, Alt+click duplicate, pan
     el.stage.addEventListener('pointerdown', (e) => {
       AUDIO.unlock();
-      if (e.button === 2) {
-        pendingWire = null;
-        activeWireDrag = null;
-        renderNodes();
-        renderWires();
+
+      // Delete badge on selected wire
+      const delWireBadge = e.target.closest('[data-del-wire]');
+      if (delWireBadge) {
+        e.stopPropagation();
+        deleteWireById(delWireBadge.getAttribute('data-del-wire'));
         return;
       }
-      if (e.target.closest('[data-del-node], [data-toggle-input], [data-hold-btn], .wire-group')) return;
+
+      if (e.button === 2) {
+        if (pendingWire) {
+          pendingWire = null;
+          activeWireDrag = null;
+          renderNodes();
+          renderWires();
+          return;
+        }
+        const rightWire = e.target.closest('[data-wire-id]');
+        if (rightWire) {
+          e.stopPropagation();
+          deleteWireById(rightWire.getAttribute('data-wire-id'));
+        }
+        return;
+      }
+      if (e.target.closest('[data-del-node], [data-toggle-input], [data-hold-btn]')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
         e.stopPropagation();
         e.preventDefault();
+        selectedWireId = null;
         // If already in click-to-wire mode, try completing immediately
         if (pendingWire && (pendingWire.nodeId !== pin.nodeId || pendingWire.pinIdx !== pin.pinIdx) && pendingWire.anchorSide !== pin.side) {
           tryConnectPins(pendingWire.anchorSide, pendingWire.nodeId, pendingWire.pinIdx, pin.side, pin.nodeId, pin.pinIdx);
@@ -1014,11 +1558,43 @@
         return;
       }
 
+      // Wire segment drag / select
+      const segHit = e.target.closest('.wire-seg-hit[data-wire-id][data-seg-idx]');
+      if (segHit && !pendingWire) {
+        e.stopPropagation();
+        e.preventDefault();
+        const wid = segHit.getAttribute('data-wire-id');
+        const segIdx = parseInt(segHit.getAttribute('data-seg-idx'), 10);
+        const info = lastWireInfos.find((x) => x.wire.id === wid);
+        if (info && info.pts && segIdx >= 0 && segIdx < info.pts.length - 1) {
+          const a = info.pts[segIdx];
+          const b = info.pts[segIdx + 1];
+          const isHoriz = Math.abs(b.y - a.y) < 1;
+          draggingWire = {
+            wireId: wid,
+            segIdx,
+            isHoriz,
+            initialPts: info.pts.map((p) => ({ x: p.x, y: p.y })),
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            pointerId: e.pointerId,
+            moved: false,
+            historyPushed: false,
+          };
+          try { el.stage.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        return;
+      }
+
       const nodeEl = e.target.closest('[data-node-id]');
       if (nodeEl) {
         const nid = nodeEl.getAttribute('data-node-id');
         const modCtrl = e.ctrlKey || e.metaKey;
         const modAlt = e.altKey;
+        if (selectedWireId) {
+          selectedWireId = null;
+          renderWires();
+        }
 
         if (modAlt) {
           const base = selectedIds.has(nid) ? new Set(selectedIds) : new Set([nid]);
@@ -1060,6 +1636,10 @@
         return;
       }
 
+      if (selectedWireId) {
+        selectedWireId = null;
+        renderWires();
+      }
       if (!e.ctrlKey && !e.metaKey && selectedIds.size) {
         selectedIds.clear();
         renderNodes();
@@ -1087,6 +1667,79 @@
         }
         renderWires();
       }
+      if (draggingWire && e.pointerId === draggingWire.pointerId) {
+        const rawDx = e.clientX - draggingWire.startClientX;
+        const rawDy = e.clientY - draggingWire.startClientY;
+        if (!draggingWire.historyPushed && Math.hypot(rawDx, rawDy) > 4) {
+          pushHistory();
+          draggingWire.historyPushed = true;
+          draggingWire.moved = true;
+          selectedWireId = draggingWire.wireId;
+          selectedIds.clear();
+          renderNodes();
+        }
+        if (draggingWire.historyPushed) {
+          const wire = state.wires.find((x) => x.id === draggingWire.wireId);
+          if (wire) {
+            const dx = rawDx / camera.scale;
+            const dy = rawDy / camera.scale;
+            const pts = draggingWire.initialPts.map((p) => ({ x: p.x, y: p.y }));
+            const segIdx = draggingWire.segIdx;
+            const last = pts.length - 1;
+            let workingPts = pts;
+
+            if (pts.length === 2 && draggingWire.isHoriz) {
+              const targetY = clampWireY(snapVal(pts[0].y + dy));
+              const stub = Math.min(20, Math.abs(pts[1].x - pts[0].x) / 3);
+              const s = pts[1].x >= pts[0].x ? stub : -stub;
+              workingPts = [
+                pts[0],
+                { x: pts[0].x + s, y: pts[0].y },
+                { x: pts[0].x + s, y: targetY },
+                { x: pts[1].x - s, y: targetY },
+                { x: pts[1].x - s, y: pts[1].y },
+                pts[1],
+              ];
+            } else if (!draggingWire.isHoriz) {
+              const targetX = clampWireX(snapVal(pts[segIdx].x + dx));
+              pts[segIdx].x = targetX;
+              pts[segIdx + 1].x = targetX;
+            } else if (segIdx === 0) {
+              const targetY = clampWireY(snapVal(pts[0].y + dy));
+              const dx0 = pts[1].x - pts[0].x;
+              const stub = Math.max(12, Math.min(24, Math.abs(dx0) / 2));
+              const sx = pts[0].x + (dx0 >= 0 ? stub : -stub);
+              workingPts = [
+                pts[0],
+                { x: sx, y: pts[0].y },
+                { x: sx, y: targetY },
+                { x: pts[1].x, y: targetY },
+                ...pts.slice(2),
+              ];
+            } else if (segIdx === last - 1) {
+              const targetY = clampWireY(snapVal(pts[last].y + dy));
+              const dxL = pts[last].x - pts[last - 1].x;
+              const stub = Math.max(12, Math.min(24, Math.abs(dxL) / 2));
+              const ex = pts[last].x - (dxL >= 0 ? stub : -stub);
+              workingPts = [
+                ...pts.slice(0, last - 1),
+                { x: pts[last - 1].x, y: targetY },
+                { x: ex, y: targetY },
+                { x: ex, y: pts[last].y },
+                pts[last],
+              ];
+            } else {
+              const targetY = clampWireY(snapVal(pts[segIdx].y + dy));
+              pts[segIdx].y = targetY;
+              pts[segIdx + 1].y = targetY;
+            }
+
+            wire.bends = workingPts.slice(1, -1).map((p) => ({ x: p.x, y: p.y }));
+            renderWires();
+          }
+        }
+        return;
+      }
       if (draggingGroup && e.pointerId === draggingGroup.pointerId) {
         const dx = (e.clientX - draggingGroup.startClientX) / camera.scale;
         const dy = (e.clientY - draggingGroup.startClientY) / camera.scale;
@@ -1098,8 +1751,9 @@
           draggingGroup.origins.forEach((orig, id) => {
             const node = state.nodes.find((x) => x.id === id);
             if (!node) return;
-            node.x = Math.max(12, Math.min(2260, Math.round((orig.x + dx) / 12) * 12));
-            node.y = Math.max(12, Math.min(1480, Math.round((orig.y + dy) / 12) * 12));
+            const def = CIRCUITS.NODE_TYPES[node.type] || { width: 112, height: 68 };
+            node.x = clampNodeX(snapVal(orig.x + dx), def.width);
+            node.y = clampNodeY(snapVal(orig.y + dy), def.height);
             const nEl = el.nodesLayer.querySelector(`[data-node-id="${id}"]`);
             if (nEl) {
               nEl.style.left = `${node.x}px`;
@@ -1136,6 +1790,26 @@
           renderWires();
         }
       }
+      if (draggingWire && (e.pointerId == null || e.pointerId === draggingWire.pointerId)) {
+        const dw = draggingWire;
+        draggingWire = null;
+        if (dw.moved) {
+          const info = lastWireInfos.find((x) => x.wire.id === dw.wireId);
+          const wire = state.wires.find((x) => x.id === dw.wireId);
+          if (wire && info && info.pts) {
+            const simp = simplifyOrthogonalPoints(info.pts);
+            wire.bends = simp.slice(1, -1).map((p) => ({ x: p.x, y: p.y }));
+          }
+          renderWires();
+          saveState(true);
+        } else {
+          selectedWireId = selectedWireId === dw.wireId ? null : dw.wireId;
+          selectedIds.clear();
+          renderNodes();
+          renderWires();
+          AUDIO.click();
+        }
+      }
       if (draggingGroup && (e.pointerId == null || e.pointerId === draggingGroup.pointerId)) {
         if (draggingGroup.moved) saveState(true);
         draggingGroup = null;
@@ -1150,7 +1824,7 @@
     el.stage.addEventListener('pointercancel', endPointer);
 
     el.stage.addEventListener('contextmenu', (e) => {
-      if (pendingWire) e.preventDefault();
+      if (pendingWire || e.target.closest('[data-wire-id]')) e.preventDefault();
     });
 
     // Trackpad-friendly wheel: Ctrl+wheel / pinch = Zoom; normal scroll = Pan
@@ -1179,6 +1853,9 @@
           activeWireDrag = null;
           renderNodes();
           renderWires();
+        } else if (selectedWireId) {
+          selectedWireId = null;
+          renderWires();
         } else if (selectedIds.size) {
           selectedIds.clear();
           renderNodes();
@@ -1190,6 +1867,12 @@
 
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+
+      if (!mod && !e.altKey && k === 'g') {
+        e.preventDefault();
+        setSnapMode(!state.snapToGrid, true);
+        return;
+      }
 
       if (mod && k === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -1217,7 +1900,10 @@
         return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedIds.size) {
+        if (selectedWireId) {
+          e.preventDefault();
+          deleteWireById(selectedWireId);
+        } else if (selectedIds.size) {
           e.preventDefault();
           deleteNodes(Array.from(selectedIds));
         }
@@ -1228,6 +1914,7 @@
   function init() {
     renderPalette();
     loadInitialState();
+    updateMoveModeUI();
     updateSoundUI();
     updateClockUI();
     bindEvents();

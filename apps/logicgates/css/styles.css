@@ -132,6 +132,31 @@ select {
   border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 0.55rem;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: transparent;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  cursor: pointer;
+}
+
+.mode-btn:hover {
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.7);
+}
+
+.mode-btn.is-active {
+  color: #cffafe;
+  background: rgba(6, 182, 212, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
+}
+
 /* Lienzo principal */
 .logic-stage {
   position: relative;
@@ -153,6 +178,12 @@ select {
   box-shadow: inset 0 0 48px rgba(2, 6, 23, 0.72);
 }
 
+.logic-stage.is-free-mode {
+  background-image:
+    linear-gradient(to right, rgba(30, 41, 59, 0.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.13) 1px, transparent 1px);
+}
+
 .logic-stage.is-panning {
   cursor: grabbing;
 }
@@ -165,8 +196,8 @@ select {
   position: absolute;
   top: 0;
   left: 0;
-  width: 2400px;
-  height: 1600px;
+  width: 6000px;
+  height: 4000px;
   transform-origin: 0 0;
   will-change: transform;
 }
@@ -175,18 +206,26 @@ select {
   position: absolute;
   top: 0;
   left: 0;
-  width: 2400px;
-  height: 1600px;
+  width: 6000px;
+  height: 4000px;
   overflow: visible;
   pointer-events: none;
 }
 
-.wire-hit {
+.wire-seg-hit {
   fill: none;
   stroke: transparent;
-  stroke-width: 18;
-  cursor: pointer;
+  stroke-width: 16;
+  stroke-linecap: butt;
   pointer-events: stroke;
+}
+
+.wire-seg-h {
+  cursor: ns-resize;
+}
+
+.wire-seg-v {
+  cursor: ew-resize;
 }
 
 .wire-path {
@@ -194,7 +233,7 @@ select {
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: stroke 0.14s ease, filter 0.14s ease;
+  transition: stroke 0.14s ease, filter 0.14s ease, stroke-width 0.14s ease;
   pointer-events: none;
 }
 
@@ -208,8 +247,55 @@ select {
 }
 
 .wire-group:hover .wire-path {
+  stroke: #38bdf8;
+  filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.72));
+}
+
+.wire-group.is-selected .wire-path {
+  stroke: #22d3ee;
+  stroke-width: 3.6;
+  filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.9));
+}
+
+.wire-junction {
+  pointer-events: none;
+  transition: fill 0.14s ease, filter 0.14s ease;
+}
+
+.wire-junction-off {
+  fill: #64748b;
+  stroke: #060a14;
+  stroke-width: 1.5;
+}
+
+.wire-junction-on {
+  fill: #34d399;
+  stroke: #060a14;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.85));
+}
+
+.wire-del-badge {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.wire-del-badge circle {
+  fill: #0f172a;
+  stroke: rgba(244, 63, 94, 0.85);
+  stroke-width: 1.8;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
+.wire-del-badge:hover circle {
+  fill: rgba(244, 63, 94, 0.28);
   stroke: #fb7185;
-  filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.8));
+}
+
+.wire-del-badge line {
+  stroke: #fda4af;
+  stroke-width: 2.2;
+  stroke-linecap: round;
 }
 
 .wire-preview {
