@@ -40,6 +40,7 @@
     massMult: 1,
     soundEnabled: true,
     musicEnabled: true,
+    musicVolume: 0.7,
     simTime: 0,
     mergersCount: 0,
   };
@@ -83,7 +84,12 @@
     btnFit: document.getElementById('btn-fit'),
     btnExportPng: document.getElementById('btn-export-png'),
     btnClear: document.getElementById('btn-clear'),
+    musicWrap: document.getElementById('music-popover-wrap'),
     btnMusic: document.getElementById('btn-music'),
+    musicPopover: document.getElementById('music-popover'),
+    btnMusicToggle: document.getElementById('btn-music-toggle'),
+    musicVolSlider: document.getElementById('music-vol-slider'),
+    musicVolVal: document.getElementById('music-vol-val'),
     btnSound: document.getElementById('btn-sound'),
     soundOnIcon: document.getElementById('sound-on-icon'),
     soundOffIcon: document.getElementById('sound-off-icon'),
@@ -308,6 +314,7 @@
       showGrid: state.showGrid,
       soundEnabled: state.soundEnabled,
       musicEnabled: state.musicEnabled,
+      musicVolume: state.musicVolume,
       bodies: serializeBodies(state.bodies),
     };
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
@@ -324,6 +331,7 @@
           showGrid: state.showGrid,
           soundEnabled: state.soundEnabled,
           musicEnabled: state.musicEnabled,
+          musicVolume: state.musicVolume,
           bodies: serializeBodies(state.bodies),
         }), null, 1600);
       }
@@ -540,6 +548,7 @@
           if (typeof parsed.showGrid === 'boolean') state.showGrid = parsed.showGrid;
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (typeof parsed.musicEnabled === 'boolean') state.musicEnabled = parsed.musicEnabled;
+          if (typeof parsed.musicVolume === 'number' && parsed.musicVolume >= 0 && parsed.musicVolume <= 1) state.musicVolume = parsed.musicVolume;
           if (parsed.presetId && PHYSICS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           if (Array.isArray(parsed.bodies) && parsed.bodies.length) {
             state.bodies = parsed.bodies.map((b) => PHYSICS.makeBody(b));
@@ -611,11 +620,24 @@
 
     AUDIO.setEnabled(state.soundEnabled);
     if (typeof AUDIO.setAmbient === 'function') AUDIO.setAmbient(state.musicEnabled);
+    if (typeof AUDIO.setAmbientVolume === 'function') AUDIO.setAmbientVolume(state.musicVolume);
     if (el.btnMusic) {
       el.btnMusic.setAttribute('aria-pressed', String(state.musicEnabled));
       el.btnMusic.className = (state.musicEnabled && state.soundEnabled)
         ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 transition active:scale-95 shrink-0'
         : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
+    }
+    if (el.btnMusicToggle) {
+      el.btnMusicToggle.textContent = state.musicEnabled ? 'Activa' : 'Pausada';
+      el.btnMusicToggle.className = state.musicEnabled
+        ? 'px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/45 text-[10px] font-bold text-cyan-200 transition'
+        : 'px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-400 transition';
+    }
+    if (el.musicVolSlider && document.activeElement !== el.musicVolSlider) {
+      el.musicVolSlider.value = String(Math.round(state.musicVolume * 100));
+    }
+    if (el.musicVolVal) {
+      el.musicVolVal.textContent = `${Math.round(state.musicVolume * 100)}%`;
     }
     el.btnSound.setAttribute('aria-pressed', String(state.soundEnabled));
     el.soundOnIcon.classList.toggle('hidden', !state.soundEnabled);
@@ -715,16 +737,49 @@
     targetCtx.globalAlpha = 1;
 
     if (state.showGrid) {
-      const stepWorld = camera2d.scale < 0.4 ? 200 : (camera2d.scale < 0.8 ? 100 : 50);
-      const stepPx = stepWorld * camera2d.scale;
-      const origin = worldToScreen2d(0, 0);
-      const offX = ((origin.x % stepPx) + stepPx) % stepPx;
-      const offY = ((origin.y % stepPx) + stepPx) % stepPx;
-      targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
+      const stepWorld = camera2d.scale < 0.35 ? 180 : (camera2d.scale < 0.75 ? 110 : 70);
+      const subStep = stepWorld / 3;
+      const halfW = (width / 2) / camera2d.scale;
+      const halfH = (height / 2) / camera2d.scale;
+      const minX = Math.floor((camera2d.x - halfW) / stepWorld - 1) * stepWorld;
+      const maxX = Math.ceil((camera2d.x + halfW) / stepWorld + 1) * stepWorld;
+      const minY = Math.floor((camera2d.y - halfH) / stepWorld - 1) * stepWorld;
+      const maxY = Math.ceil((camera2d.y + halfH) / stepWorld + 1) * stepWorld;
+
+      const warp2d = (wx, wy) => {
+        let ox = 0, oy = 0;
+        for (let i = 0; i < state.bodies.length; i += 1) {
+          const b = state.bodies[i];
+          if (b.mass < 5) continue;
+          const dx = b.x - wx;
+          const dy = b.y - wy;
+          const d = Math.hypot(dx, dy) + 48;
+          const pull = Math.min(28, (b.mass * 0.42 * state.G) / (d * d) * 65);
+          ox += (dx / d) * pull;
+          oy += (dy / d) * pull;
+        }
+        return worldToScreen2d(wx + ox, wy + oy);
+      };
+
+      targetCtx.strokeStyle = 'rgba(34, 211, 238, 0.16)';
       targetCtx.lineWidth = 1;
       targetCtx.beginPath();
-      for (let x = offX; x < width; x += stepPx) { targetCtx.moveTo(x, 0); targetCtx.lineTo(x, height); }
-      for (let y = offY; y < height; y += stepPx) { targetCtx.moveTo(0, y); targetCtx.lineTo(width, y); }
+      for (let x = minX; x <= maxX; x += stepWorld) {
+        let first = true;
+        for (let y = minY; y <= maxY; y += subStep) {
+          const p = warp2d(x, y);
+          if (first) { targetCtx.moveTo(p.x, p.y); first = false; }
+          else targetCtx.lineTo(p.x, p.y);
+        }
+      }
+      for (let y = minY; y <= maxY; y += stepWorld) {
+        let first = true;
+        for (let x = minX; x <= maxX; x += subStep) {
+          const p = warp2d(x, y);
+          if (first) { targetCtx.moveTo(p.x, p.y); first = false; }
+          else targetCtx.lineTo(p.x, p.y);
+        }
+      }
       targetCtx.stroke();
     }
 
@@ -1240,14 +1295,32 @@
       updateControlsUI(); saveState(false);
       if (state.soundEnabled) AUDIO.click();
     });
-    if (el.btnMusic) {
-      el.btnMusic.addEventListener('click', () => {
+    if (el.btnMusic && el.musicPopover) {
+      el.btnMusic.addEventListener('click', (e) => {
+        e.stopPropagation();
+        AUDIO.unlock();
+        const isHidden = el.musicPopover.classList.toggle('hidden');
+        el.btnMusic.setAttribute('aria-expanded', String(!isHidden));
+        AUDIO.click();
+      });
+      el.musicPopover.addEventListener('click', (e) => e.stopPropagation());
+    }
+    if (el.btnMusicToggle) {
+      el.btnMusicToggle.addEventListener('click', () => {
         AUDIO.unlock();
         state.musicEnabled = !state.musicEnabled;
         updateControlsUI(); saveState(false);
         AUDIO.click();
-        showToast(state.musicEnabled ? 'Música espacial activada' : 'Música espacial pausada');
       });
+    }
+    if (el.musicVolSlider) {
+      el.musicVolSlider.addEventListener('input', () => {
+        AUDIO.unlock();
+        state.musicVolume = Math.max(0, Math.min(1, parseInt(el.musicVolSlider.value, 10) / 100));
+        if (typeof AUDIO.setAmbientVolume === 'function') AUDIO.setAmbientVolume(state.musicVolume);
+        if (el.musicVolVal) el.musicVolVal.textContent = `${Math.round(state.musicVolume * 100)}%`;
+      });
+      el.musicVolSlider.addEventListener('change', () => saveState(false));
     }
     if (el.btnOrbits) {
       el.btnOrbits.addEventListener('click', () => {
@@ -1271,6 +1344,10 @@
     });
     document.addEventListener('click', (e) => {
       if (!el.presetDropdown.contains(e.target)) closePresetMenu();
+      if (el.musicPopover && el.musicWrap && !el.musicWrap.contains(e.target)) {
+        el.musicPopover.classList.add('hidden');
+        if (el.btnMusic) el.btnMusic.setAttribute('aria-expanded', 'false');
+      }
       if (el.bodyPickerPopover && !el.bodyPickerPopover.classList.contains('hidden')) {
         if (!el.bodyPickerPopover.contains(e.target) && el.btnBodyPicker && !el.btnBodyPicker.contains(e.target)) {
           closeBodyPicker();
@@ -1509,6 +1586,10 @@
 
       if (e.key === 'Escape') {
         if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
+        else if (el.musicPopover && !el.musicPopover.classList.contains('hidden')) {
+          el.musicPopover.classList.add('hidden');
+          if (el.btnMusic) el.btnMusic.setAttribute('aria-expanded', 'false');
+        }
         else if (el.bodyPickerPopover && !el.bodyPickerPopover.classList.contains('hidden')) closeBodyPicker();
         else if (slingshot) slingshot = null;
         else if (selectedBodyId) { selectedBodyId = null; updateInspector(); }

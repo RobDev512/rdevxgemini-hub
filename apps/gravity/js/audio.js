@@ -2,7 +2,8 @@
  * =========================================================================
  * SANDBOX DE GRAVEDAD · AUDIO Y MÚSICA ESPACIAL (window.GRAVITY_AUDIO)
  * - Web Audio API procedural sin archivos externos
- * - Efectos de lanzamiento/fusión + pad ambiental espacial generativo
+ * - Pad cósmico luminoso (acordes Maj9 / Add9) + reverb estéreo procedural
+ * - Destellos cristalinos suaves y control de volumen independiente
  * =========================================================================
  */
 window.GRAVITY_AUDIO = (function () {
@@ -11,8 +12,8 @@ window.GRAVITY_AUDIO = (function () {
   let ctx = null;
   let enabled = true;
   let ambientEnabled = true;
+  let ambientVolume = 0.7; // 0..1
 
-  // Ambient synthesizer nodes
   let ambientMaster = null;
   let ambientFilter = null;
   let ambientOscs = [];
@@ -20,13 +21,14 @@ window.GRAVITY_AUDIO = (function () {
   let shimmerTimer = null;
   let chordIdx = 0;
 
+  // Lush, uplifting cosmic Major9 / Add9 progression (warm, dreamy, zero scary low drones)
   const CHORDS = [
-    [73.42, 110.0, 146.83, 185.0],   // Dmaj (D2 A2 D3 F#3)
-    [65.41, 98.0, 130.81, 164.81],   // Cmaj (C2 G2 C3 E3)
-    [58.27, 87.31, 116.54, 174.61],  // Bb   (Bb1 F2 Bb2 F3)
-    [61.74, 92.5, 138.59, 164.81],   // Bm/sus
+    [130.81, 196.0, 246.94, 293.66, 392.0], // Cmaj9
+    [110.0,  164.81, 196.0, 246.94, 329.63], // Am9
+    [174.61, 220.0, 261.63, 329.63, 392.0], // Fmaj9
+    [146.83, 196.0, 246.94, 293.66, 392.0], // G/D airy
   ];
-  const SHIMMER_NOTES = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66];
+  const SHIMMER_NOTES = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
 
   function ensureCtx() {
     if (!ctx) {
@@ -39,6 +41,27 @@ window.GRAVITY_AUDIO = (function () {
     return ctx;
   }
 
+  function createSpaceReverb(ac, duration) {
+    const dur = duration || 3.0;
+    const rate = ac.sampleRate;
+    const len = Math.floor(rate * dur);
+    const impulse = ac.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch += 1) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < len; i += 1) {
+        const env = Math.pow(1 - i / len, 2.35);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+    }
+    const convolver = ac.createConvolver();
+    convolver.buffer = impulse;
+    return convolver;
+  }
+
+  function targetGain() {
+    return Math.max(0.0001, Math.min(0.45, ambientVolume * 0.42));
+  }
+
   function startAmbient() {
     if (!enabled || !ambientEnabled) return;
     const ac = ensureCtx();
@@ -46,56 +69,53 @@ window.GRAVITY_AUDIO = (function () {
 
     ambientMaster = ac.createGain();
     ambientMaster.gain.setValueAtTime(0.0001, ac.currentTime);
-    ambientMaster.gain.linearRampToValueAtTime(0.28, ac.currentTime + 1.4);
+    ambientMaster.gain.linearRampToValueAtTime(targetGain(), ac.currentTime + 1.8);
 
     ambientFilter = ac.createBiquadFilter();
     ambientFilter.type = 'lowpass';
-    ambientFilter.frequency.setValueAtTime(820, ac.currentTime);
-    ambientFilter.Q.setValueAtTime(1.15, ac.currentTime);
+    ambientFilter.frequency.setValueAtTime(1250, ac.currentTime);
+    ambientFilter.Q.setValueAtTime(0.65, ac.currentTime);
 
-    ambientFilter.connect(ambientMaster);
+    const reverb = createSpaceReverb(ac, 3.0);
+    const wetGain = ac.createGain();
+    wetGain.gain.setValueAtTime(0.55, ac.currentTime);
+    const dryGain = ac.createGain();
+    dryGain.gain.setValueAtTime(0.55, ac.currentTime);
+
+    ambientFilter.connect(dryGain);
+    dryGain.connect(ambientMaster);
+    ambientFilter.connect(reverb);
+    reverb.connect(wetGain);
+    wetGain.connect(ambientMaster);
     ambientMaster.connect(ac.destination);
 
-    // Gentle LFO breathing on the low-pass cutoff
+    // Slow airy filter breathing
     const lfo = ac.createOscillator();
     const lfoGain = ac.createGain();
     lfo.type = 'sine';
-    lfo.frequency.setValueAtTime(0.09, ac.currentTime);
-    lfoGain.gain.setValueAtTime(260, ac.currentTime);
+    lfo.frequency.setValueAtTime(0.06, ac.currentTime);
+    lfoGain.gain.setValueAtTime(320, ac.currentTime);
     lfo.connect(lfoGain);
     lfoGain.connect(ambientFilter.frequency);
     lfo.start();
     ambientOscs.push({ osc: lfo, gain: lfoGain });
 
-    // 4 evolving pad voices
+    // 5 warm silky pad voices
     const baseChord = CHORDS[chordIdx % CHORDS.length];
     baseChord.forEach((freq, i) => {
       const osc = ac.createOscillator();
       const g = ac.createGain();
-      osc.type = i < 2 ? 'sine' : 'triangle';
+      osc.type = i === 0 ? 'sine' : (i % 2 === 0 ? 'triangle' : 'sine');
       osc.frequency.setValueAtTime(freq, ac.currentTime);
-      osc.detune.setValueAtTime((i % 2 === 0 ? -5.5 : 5.5), ac.currentTime);
-      g.gain.setValueAtTime(i < 2 ? 0.38 : 0.18, ac.currentTime);
+      osc.detune.setValueAtTime((i % 2 === 0 ? -4 : 4), ac.currentTime);
+      g.gain.setValueAtTime(i === 0 ? 0.24 : 0.12, ac.currentTime);
       osc.connect(g);
       g.connect(ambientFilter);
       osc.start();
       ambientOscs.push({ osc, gain: g, voiceIdx: i });
     });
 
-    // Immediate welcoming crystalline shimmer
-    const welcome = ac.createOscillator();
-    const wGain = ac.createGain();
-    welcome.type = 'sine';
-    welcome.frequency.setValueAtTime(587.33, ac.currentTime);
-    wGain.gain.setValueAtTime(0.0001, ac.currentTime);
-    wGain.gain.linearRampToValueAtTime(0.075, ac.currentTime + 0.15);
-    wGain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 2.2);
-    welcome.connect(wGain);
-    wGain.connect(ambientMaster);
-    welcome.start();
-    welcome.stop(ac.currentTime + 2.4);
-
-    // Slowly morph chords every 9 seconds
+    // Gentle chord progression every 10s
     chordTimer = setInterval(() => {
       if (!ctx || !ambientMaster) return;
       chordIdx = (chordIdx + 1) % CHORDS.length;
@@ -103,15 +123,14 @@ window.GRAVITY_AUDIO = (function () {
       const now = ctx.currentTime;
       ambientOscs.forEach((v) => {
         if (typeof v.voiceIdx === 'number' && chord[v.voiceIdx]) {
-          v.osc.frequency.exponentialRampToValueAtTime(chord[v.voiceIdx], now + 3.8);
+          v.osc.frequency.exponentialRampToValueAtTime(chord[v.voiceIdx], now + 4.5);
         }
       });
-    }, 9000);
+    }, 10000);
 
-    // Delicate crystalline star shimmer every 4–7 seconds
-    shimmerTimer = setInterval(() => {
-      if (!ctx || !ambientMaster || !enabled || !ambientEnabled) return;
-      if (Math.random() < 0.35) return;
+    // Soft shimmering celestial swells
+    const triggerShimmer = () => {
+      if (!ctx || !ambientMaster || !ambientFilter || !enabled || !ambientEnabled) return;
       const freq = SHIMMER_NOTES[Math.floor(Math.random() * SHIMMER_NOTES.length)];
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
@@ -119,13 +138,17 @@ window.GRAVITY_AUDIO = (function () {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.085, now + 0.32);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+      g.gain.linearRampToValueAtTime(0.095, now + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 4.0);
       osc.connect(g);
-      g.connect(ambientMaster);
+      g.connect(ambientFilter);
       osc.start(now);
-      osc.stop(now + 3.4);
-    }, 4800);
+      osc.stop(now + 4.2);
+    };
+    setTimeout(triggerShimmer, 450);
+    shimmerTimer = setInterval(() => {
+      if (Math.random() > 0.22) triggerShimmer();
+    }, 3600);
   }
 
   function stopAmbient() {
@@ -141,12 +164,12 @@ window.GRAVITY_AUDIO = (function () {
       try {
         master.gain.cancelScheduledValues(now);
         master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
-        master.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
       } catch (_) {}
       setTimeout(() => {
         oscs.forEach((v) => { try { v.osc.stop(); } catch (_) {} });
         try { master.disconnect(); } catch (_) {}
-      }, 650);
+      }, 550);
     }
   }
 
@@ -169,6 +192,22 @@ window.GRAVITY_AUDIO = (function () {
 
   function isAmbient() {
     return ambientEnabled;
+  }
+
+  function setAmbientVolume(v) {
+    const num = Math.max(0, Math.min(1, Number(v)));
+    ambientVolume = Number.isFinite(num) ? num : 0.7;
+    if (ambientMaster && ctx) {
+      const now = ctx.currentTime;
+      try {
+        ambientMaster.gain.cancelScheduledValues(now);
+        ambientMaster.gain.setTargetAtTime(targetGain(), now, 0.08);
+      } catch (_) {}
+    }
+  }
+
+  function getAmbientVolume() {
+    return ambientVolume;
   }
 
   function tone(freq, endFreq, dur, type, vol) {
@@ -198,24 +237,24 @@ window.GRAVITY_AUDIO = (function () {
 
   function launch(mass) {
     const m = Math.max(1, mass || 10);
-    const startFreq = Math.max(110, 440 - Math.log10(m + 1) * 85);
-    tone(startFreq, startFreq * 1.35, 0.14, 'sine', 0.06);
+    const startFreq = Math.max(120, 440 - Math.log10(m + 1) * 80);
+    tone(startFreq, startFreq * 1.32, 0.14, 'sine', 0.055);
   }
 
   function merge(mass) {
     const m = Math.max(2, mass || 20);
-    const base = Math.max(55, 190 - Math.log10(m + 1) * 32);
-    tone(base, base * 0.42, 0.34, 'triangle', 0.11);
-    setTimeout(() => tone(base * 2.5, base * 3.1, 0.24, 'sine', 0.042), 25);
+    const base = Math.max(65, 200 - Math.log10(m + 1) * 32);
+    tone(base, base * 0.48, 0.34, 'triangle', 0.1);
+    setTimeout(() => tone(base * 2.5, base * 3.0, 0.24, 'sine', 0.045), 25);
   }
 
   function preset() {
-    tone(330, 440, 0.09, 'sine', 0.045);
-    setTimeout(() => tone(495, 660, 0.14, 'sine', 0.045), 60);
+    tone(392, 494, 0.1, 'sine', 0.045);
+    setTimeout(() => tone(587, 784, 0.15, 'sine', 0.045), 60);
   }
 
   function deleteBody() {
-    tone(260, 110, 0.12, 'sawtooth', 0.038);
+    tone(260, 130, 0.12, 'triangle', 0.038);
   }
 
   return {
@@ -223,6 +262,8 @@ window.GRAVITY_AUDIO = (function () {
     setEnabled,
     setAmbient,
     isAmbient,
+    setAmbientVolume,
+    getAmbientVolume,
     click,
     launch,
     merge,

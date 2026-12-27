@@ -105,11 +105,35 @@ window.GRAVITY_RENDERER_3D = (function () {
       new THREE.PointsMaterial({ size: 2.5, vertexColors: true, transparent: true, opacity: 0.86 })
     ));
 
-    // Optional equatorial grid
-    const gridHelper = new THREE.GridHelper(1800, 36, 0x1e3a5f, 0x0f1f36);
-    gridHelper.position.y = -2;
-    gridHelper.visible = false;
-    scene.add(gridHelper);
+    // Dynamic Einstein spacetime curvature mesh (deformed by gravitational potential)
+    const GRID_SIZE = 2200;
+    const GRID_SEG = 44;
+    const gridGeo = new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE, GRID_SEG, GRID_SEG);
+    gridGeo.rotateX(-Math.PI / 2);
+    const gridVertCount = gridGeo.attributes.position.count;
+    const gridBaseXZ = new Float32Array(gridVertCount * 2);
+    const gridColors = new Float32Array(gridVertCount * 3);
+    const gPosAttr = gridGeo.attributes.position;
+    for (let i = 0; i < gridVertCount; i += 1) {
+      gridBaseXZ[i * 2] = gPosAttr.getX(i);
+      gridBaseXZ[i * 2 + 1] = gPosAttr.getZ(i);
+      gridColors[i * 3] = 0.12;
+      gridColors[i * 3 + 1] = 0.26;
+      gridColors[i * 3 + 2] = 0.46;
+    }
+    gridGeo.setAttribute('color', new THREE.BufferAttribute(gridColors, 3));
+    const gridMesh = new THREE.Mesh(
+      gridGeo,
+      new THREE.MeshBasicMaterial({
+        wireframe: true,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    gridMesh.visible = false;
+    scene.add(gridMesh);
 
     // Procedural texture caches
     const texCache = new Map();
@@ -896,7 +920,37 @@ window.GRAVITY_RENDERER_3D = (function () {
     }
 
     function syncBodies(bodies, selectedId, showTrails, showGrid, PHYSICS, shockwaves, showOrbits, G) {
-      gridHelper.visible = Boolean(showGrid);
+      gridMesh.visible = Boolean(showGrid);
+      if (gridMesh.visible) {
+        const pos = gridGeo.attributes.position;
+        const col = gridGeo.attributes.color;
+        const gScale = Math.max(0.2, G || 1);
+        for (let i = 0; i < gridVertCount; i += 1) {
+          const gx = gridBaseXZ[i * 2];
+          const gz = gridBaseXZ[i * 2 + 1];
+          let well = 0;
+          for (let j = 0; j < bodies.length; j += 1) {
+            const b = bodies[j];
+            const dx = gx - b.x;
+            const dz = gz - b.y;
+            const d2 = dx * dx + dz * dz + 1900;
+            well += (b.mass * 1.45 * gScale) / Math.sqrt(d2);
+          }
+          const depth = Math.min(280, well);
+          pos.setY(i, -depth - 12);
+          const t = Math.min(1, depth / 170);
+          // Flat slate-blue -> cyan slope -> warm amber deep gravity well
+          if (t < 0.5) {
+            const k = t * 2;
+            col.setXYZ(i, 0.1 + k * 0.04, 0.22 + k * 0.58, 0.4 + k * 0.52);
+          } else {
+            const k = (t - 0.5) * 2;
+            col.setXYZ(i, 0.14 + k * 0.84, 0.8 - k * 0.26, 0.92 - k * 0.72);
+          }
+        }
+        pos.needsUpdate = true;
+        col.needsUpdate = true;
+      }
       const nowSec = performance.now() * 0.001;
       const alive = new Set();
 
