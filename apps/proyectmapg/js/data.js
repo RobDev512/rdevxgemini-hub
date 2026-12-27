@@ -216,13 +216,13 @@ window.PMG_DATA = {
       priority: 'media',
       targetDate: 'Ene 2027',
       url: '../gravity/',
-      description: 'Construye sistemas estelares lanzando planetas en órbita por arrastre o Auto-órbita, ajustando masas y gravedad G, con estelas luminosas, vectores, predicción orbital, inspector flotante, fusiones gravitacionales y 8 sistemas preconfigurados.',
-      tags: ['Física N-Cuerpos', 'Canvas', 'Órbitas', 'Simulador'],
+      description: 'Simulador N-cuerpos en 2D y 3D (Three.js) con 10 tipos de cuerpos celestes por categoría, cometas con cola, cinturones de asteroides, modo Órbita 1 clic / Lanzar / Cámara, nombres flotantes editables, fusiones gravitacionales y 8 sistemas preconfigurados.',
+      tags: ['Three.js', 'Física N-Cuerpos', '3D', 'Órbitas'],
       progress: 100,
       tasks: [
-        { id: 'gr1', text: 'Motor físico N-cuerpos Velocity-Verlet con fusiones y 6 tipos de cuerpos', done: true },
-        { id: 'gr2', text: 'Lanzamiento por arrastre con predicción orbital, Auto-órbita y 8 presets', done: true },
-        { id: 'gr3', text: 'Estelas luminosas, inspector flotante, PNG HD 2× y Auto-Sync (App_gravity)', done: true },
+        { id: 'gr1', text: 'Motor físico N-cuerpos 3D Velocity-Verlet, fusiones y 10 tipos celestes', done: true },
+        { id: 'gr2', text: 'Vista dual 2D/3D (Three.js), Órbita 1 clic, Lanzar, Cámara y 8 presets', done: true },
+        { id: 'gr3', text: '+Cinturón, +Cometas, nombres editables, PNG HD 2× y Auto-Sync (App_gravity)', done: true },
       ],
     },
     {
@@ -588,10 +588,10 @@ window.PMG_DATA = {
       { id: 'v_lg20', ver: 'v2.0', status: 'pending', notes: 'Exportación a JSON/Verilog básico y galería de CPUs de 4 bits' },
     ],
     proj_gravity: [
-      { id: 'v_gr10', ver: 'v1.0', status: 'done', notes: 'Motor Velocity-Verlet, 6 tipos de cuerpos, 8 presets, Auto-órbita, estelas y PNG HD' },
-      { id: 'v_gr11', ver: 'v1.1', status: 'pending', notes: 'Nombres y colores editables, lente gravitacional y cinturón de asteroides' },
-      { id: 'v_gr12', ver: 'v1.2', status: 'pending', notes: 'Mapa de energía potencial, curva de velocidad y modo comparación' },
-      { id: 'v_gr20', ver: 'v2.0', status: 'pending', notes: 'Vista 3D con Three.js, mallas de curvatura espaciotemporal y export GIF/MP4' },
+      { id: 'v_gr10', ver: 'v1.0', status: 'done', notes: '2D/3D (Three.js), 10 tipos de cuerpos, 8 presets, Órbita 1 clic, cometas y cinturón' },
+      { id: 'v_gr11', ver: 'v1.1', status: 'pending', notes: 'Curvatura espaciotemporal 3D (malla tipo Einstein) y lente gravitacional' },
+      { id: 'v_gr12', ver: 'v1.2', status: 'pending', notes: 'Telemetría en vivo (energía/excentricidad) y fragmentos físicos en colisión' },
+      { id: 'v_gr20', ver: 'v2.0', status: 'pending', notes: 'Modo Misión Espacial (sonda/Hohmann), export GIF/WebM y links compartibles' },
     ],
   },
 };

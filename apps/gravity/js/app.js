@@ -1,10 +1,10 @@
 /**
  * =========================================================================
- * SANDBOX DE GRAVEDAD v1.0 · APP PRINCIPAL
- * - Canvas 2D HD con campo estelar parallax, estelas, anillos y fusiones
- * - Lanzamiento por arrastre con predicción orbital o Auto-órbita en 1 clic
- * - Pan (rueda normal / clic derecho), Zoom (Ctrl+Rueda / pellizco)
- * - Auto-Sync Admin en Google Sheets (App_gravity)
+ * SANDBOX DE GRAVEDAD v1.0 · APP PRINCIPAL (2D / 3D THREE.JS)
+ * - Un solo motor físico N-cuerpos 3D renderizado en 2D Canvas o 3D Three.js
+ * - 10 tipos celestes en 3 categorías, cometas con cola, +Cinturón, +Cometas
+ * - Herramientas claras: Órbita (1 clic), Lanzar (arrastre), Cámara
+ * - Nombres flotantes, inspector editable y Auto-Sync Admin (App_gravity)
  * =========================================================================
  */
 (function () {
@@ -16,36 +16,45 @@
   const PHYSICS = window.GRAVITY_PHYSICS;
   const AUDIO = window.GRAVITY_AUDIO;
 
+  const BODY_CATEGORIES = [
+    { id: 'minor', label: 'Menores', items: ['asteroid', 'comet', 'moon'] },
+    { id: 'planets', label: 'Planetas', items: ['rocky', 'habitable', 'gas'] },
+    { id: 'stars', label: 'Estrellas', items: ['star', 'red_giant', 'neutron', 'blackhole'] },
+  ];
+
   const state = {
     bodies: [],
     presetId: 'solar_mini',
+    viewMode: '3d', // '3d' | '2d'
+    tool: 'orbit', // 'orbit' | 'slingshot' | 'camera'
+    activeBodyCat: 'planets',
+    activeType: 'habitable',
     G: PHYSICS.DEFAULT_G,
     timeScale: 1,
     paused: false,
     showTrails: true,
+    showNames: true,
     showVectors: false,
     showGrid: false,
-    autoOrbit: true,
-    activeType: 'rocky',
     massMult: 1,
     soundEnabled: true,
     simTime: 0,
     mergersCount: 0,
   };
 
+  let r3d = { available: false };
   let selectedBodyId = null;
   let followBodyId = null;
   let undoStack = [];
   let redoStack = [];
   let shockwaves = [];
   let sparks = [];
-  let stars = [];
-  let rafId = null;
+  let stars2d = [];
   let lastFrameTs = 0;
   let trailTick = 0;
   let hudTick = 0;
 
-  const camera = {
+  const camera2d = {
     x: 0,
     y: 0,
     scale: 0.9,
@@ -57,7 +66,8 @@
     origY: 0,
   };
 
-  let slingshot = null; // { pointerId, startWorldX, startWorldY, curWorldX, curWorldY, startClientX, startClientY, moved, type, mass }
+  let cam3dDrag = null; // { pointerId, lastX, lastY, panMode }
+  let slingshot = null; // { pointerId, startX, startY, startZ, curX, curY, curZ, startClientX, startClientY, moved, type, mass }
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -76,6 +86,8 @@
     soundOffIcon: document.getElementById('sound-off-icon'),
     btnAuth: document.getElementById('rdev-auth-btn'),
 
+    btnView2d: document.getElementById('btn-view-2d'),
+    btnView3d: document.getElementById('btn-view-3d'),
     presetDropdown: document.getElementById('preset-dropdown'),
     presetTrigger: document.getElementById('preset-trigger'),
     presetTriggerLabel: document.getElementById('preset-trigger-label'),
@@ -88,21 +100,29 @@
     btnZoomIn: document.getElementById('btn-zoom-in'),
     zoomLabel: document.getElementById('zoom-label'),
 
-    bodyTypeBar: document.getElementById('body-type-bar'),
-    massSlider: document.getElementById('mass-slider'),
-    massVal: document.getElementById('mass-val'),
-    btnAutoOrbit: document.getElementById('btn-auto-orbit'),
+    toolGroup: document.getElementById('tool-group'),
+    btnAddBelt: document.getElementById('btn-add-belt'),
+    btnAddComets: document.getElementById('btn-add-comets'),
     btnTrails: document.getElementById('btn-trails'),
+    btnNames: document.getElementById('btn-names'),
     btnVectors: document.getElementById('btn-vectors'),
     btnGrid: document.getElementById('btn-grid'),
 
+    bodyCatTabs: document.getElementById('body-cat-tabs'),
+    bodyTypeBar: document.getElementById('body-type-bar'),
+    massSlider: document.getElementById('mass-slider'),
+    massVal: document.getElementById('mass-val'),
+
     stage: document.getElementById('gravity-stage'),
-    canvas: document.getElementById('gravity-canvas'),
+    canvas2d: document.getElementById('gravity-canvas'),
+    canvas3d: document.getElementById('gravity-canvas-3d'),
+    overlay: document.getElementById('gravity-overlay'),
     hudStats: document.getElementById('hud-stats'),
+    modeHint: document.getElementById('mode-hint'),
 
     inspector: document.getElementById('body-inspector'),
     inspDot: document.getElementById('insp-dot'),
-    inspName: document.getElementById('insp-name'),
+    inspNameInput: document.getElementById('insp-name-input'),
     inspSpeed: document.getElementById('insp-speed'),
     inspMass: document.getElementById('insp-mass'),
     inspMassVal: document.getElementById('insp-mass-val'),
@@ -111,7 +131,8 @@
     btnInspDelete: document.getElementById('btn-insp-delete'),
   };
 
-  const ctx = el.canvas.getContext('2d');
+  const ctx2d = el.canvas2d.getContext('2d');
+  const ctxOv = el.overlay.getContext('2d');
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -124,16 +145,10 @@
 
   function cloneBodies(list) {
     return list.map((b) => ({
-      id: b.id,
-      name: b.name,
-      type: b.type,
-      x: b.x,
-      y: b.y,
-      vx: b.vx,
-      vy: b.vy,
-      mass: b.mass,
-      radius: b.radius,
-      color: b.color,
+      id: b.id, name: b.name, type: b.type,
+      x: b.x, y: b.y, z: b.z || 0,
+      vx: b.vx, vy: b.vy, vz: b.vz || 0,
+      mass: b.mass, radius: b.radius, color: b.color,
       pinned: Boolean(b.pinned),
       trail: Array.isArray(b.trail) ? b.trail.slice(-40) : [],
     }));
@@ -141,16 +156,14 @@
 
   function serializeBodies(list) {
     return list.map((b) => ({
-      id: b.id,
-      name: b.name,
-      type: b.type,
+      id: b.id, name: b.name, type: b.type,
       x: Math.round(b.x * 100) / 100,
       y: Math.round(b.y * 100) / 100,
+      z: Math.round((b.z || 0) * 100) / 100,
       vx: Math.round(b.vx * 100) / 100,
       vy: Math.round(b.vy * 100) / 100,
-      mass: b.mass,
-      radius: b.radius,
-      color: b.color,
+      vz: Math.round((b.vz || 0) * 100) / 100,
+      mass: b.mass, radius: b.radius, color: b.color,
       pinned: Boolean(b.pinned),
     }));
   }
@@ -166,13 +179,20 @@
     }, 2200);
   }
 
+  function stageSize() {
+    return {
+      w: el.stage.clientWidth || 960,
+      h: el.stage.clientHeight || 540,
+    };
+  }
+
   function initStarfield() {
-    stars = [];
+    stars2d = [];
     for (let i = 0; i < 240; i += 1) {
-      stars.push({
+      stars2d.push({
         x: Math.random(),
         y: Math.random(),
-        r: Math.random() * 1.45 + 0.35,
+        r: Math.random() * 1.4 + 0.35,
         a: Math.random() * 0.65 + 0.2,
         p: 0.04 + Math.random() * 0.14,
         hue: i % 11 === 0 ? '#bae6fd' : (i % 17 === 0 ? '#fed7aa' : '#f8fafc'),
@@ -180,46 +200,43 @@
     }
   }
 
-  function resizeCanvas() {
-    const rect = el.stage.getBoundingClientRect();
+  function resizeAll() {
+    const { w, h } = stageSize();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(300, Math.floor(rect.width));
-    const h = Math.max(300, Math.floor(rect.height));
-    if (el.canvas.width !== w * dpr || el.canvas.height !== h * dpr) {
-      el.canvas.width = w * dpr;
-      el.canvas.height = h * dpr;
-    }
-    el.canvas.style.width = `${w}px`;
-    el.canvas.style.height = `${h}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    el.canvas2d.width = w * dpr;
+    el.canvas2d.height = h * dpr;
+    el.canvas2d.style.width = `${w}px`;
+    el.canvas2d.style.height = `${h}px`;
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    el.overlay.width = w * dpr;
+    el.overlay.height = h * dpr;
+    el.overlay.style.width = `${w}px`;
+    el.overlay.style.height = `${h}px`;
+    ctxOv.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (r3d.available) r3d.resize(w, h);
   }
 
-  function stageSize() {
-    return {
-      w: el.stage.clientWidth || 960,
-      h: el.stage.clientHeight || 560,
-    };
-  }
-
-  function worldToScreen(wx, wy) {
+  function worldToScreen2d(wx, wy) {
     const { w, h } = stageSize();
     return {
-      x: (wx - camera.x) * camera.scale + w / 2,
-      y: (wy - camera.y) * camera.scale + h / 2,
-    };
-  }
-
-  function screenToWorld(sx, sy) {
-    const { w, h } = stageSize();
-    return {
-      x: (sx - w / 2) / camera.scale + camera.x,
-      y: (sy - h / 2) / camera.scale + camera.y,
+      x: (wx - camera2d.x) * camera2d.scale + w / 2,
+      y: (wy - camera2d.y) * camera2d.scale + h / 2,
     };
   }
 
   function clientToWorld(clientX, clientY) {
+    if (state.viewMode === '3d' && r3d.available) {
+      return r3d.screenToPlane(clientX, clientY);
+    }
     const rect = el.stage.getBoundingClientRect();
-    return screenToWorld(clientX - rect.left, clientY - rect.top);
+    const { w, h } = stageSize();
+    return {
+      x: (clientX - rect.left - w / 2) / camera2d.scale + camera2d.x,
+      y: (clientY - rect.top - h / 2) / camera2d.scale + camera2d.y,
+      z: 0,
+    };
   }
 
   function pushHistory() {
@@ -234,17 +251,13 @@
   }
 
   function updateHistoryButtons() {
-    if (el.btnUndo) el.btnUndo.disabled = undoStack.length === 0;
-    if (el.btnRedo) el.btnRedo.disabled = redoStack.length === 0;
+    el.btnUndo.disabled = undoStack.length === 0;
+    el.btnRedo.disabled = redoStack.length === 0;
   }
 
   function undo() {
     if (!undoStack.length) return;
-    redoStack.push({
-      bodies: cloneBodies(state.bodies),
-      simTime: state.simTime,
-      mergersCount: state.mergersCount,
-    });
+    redoStack.push({ bodies: cloneBodies(state.bodies), simTime: state.simTime, mergersCount: state.mergersCount });
     const prev = undoStack.pop();
     state.bodies = cloneBodies(prev.bodies);
     state.simTime = prev.simTime || 0;
@@ -260,11 +273,7 @@
 
   function redo() {
     if (!redoStack.length) return;
-    undoStack.push({
-      bodies: cloneBodies(state.bodies),
-      simTime: state.simTime,
-      mergersCount: state.mergersCount,
-    });
+    undoStack.push({ bodies: cloneBodies(state.bodies), simTime: state.simTime, mergersCount: state.mergersCount });
     const next = redoStack.pop();
     state.bodies = cloneBodies(next.bodies);
     state.simTime = next.simTime || 0;
@@ -279,111 +288,157 @@
   function saveState(syncCloud) {
     const payload = {
       presetId: state.presetId,
+      viewMode: state.viewMode,
       G: state.G,
       timeScale: state.timeScale,
       showTrails: state.showTrails,
+      showNames: state.showNames,
       showVectors: state.showVectors,
       showGrid: state.showGrid,
-      autoOrbit: state.autoOrbit,
       soundEnabled: state.soundEnabled,
       bodies: serializeBodies(state.bodies),
     };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
     if (syncCloud && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.isAdmin === 'function' && window.RDEV_CLOUD.isAdmin()) {
       if (typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
-        window.RDEV_CLOUD.scheduleAutoSave(
-          'gravity',
-          () => ({
-            presetId: state.presetId,
-            G: state.G,
-            showTrails: state.showTrails,
-            showVectors: state.showVectors,
-            showGrid: state.showGrid,
-            autoOrbit: state.autoOrbit,
-            soundEnabled: state.soundEnabled,
-            bodies: serializeBodies(state.bodies),
-          }),
-          null,
-          1600
-        );
+        window.RDEV_CLOUD.scheduleAutoSave('gravity', () => ({
+          presetId: state.presetId,
+          viewMode: state.viewMode,
+          G: state.G,
+          showTrails: state.showTrails,
+          showNames: state.showNames,
+          showVectors: state.showVectors,
+          showGrid: state.showGrid,
+          soundEnabled: state.soundEnabled,
+          bodies: serializeBodies(state.bodies),
+        }), null, 1600);
       }
     }
   }
 
   function fitView() {
+    followBodyId = null;
+    if (state.viewMode === '3d' && r3d.available) {
+      r3d.fitBodies(state.bodies);
+      updateZoomLabel();
+      return;
+    }
     if (!state.bodies.length) {
-      camera.x = 0;
-      camera.y = 0;
-      camera.scale = 1;
+      camera2d.x = 0; camera2d.y = 0; camera2d.scale = 1;
       updateZoomLabel();
       return;
     }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     state.bodies.forEach((b) => {
       const pad = b.radius + 36;
-      minX = Math.min(minX, b.x - pad);
-      minY = Math.min(minY, b.y - pad);
-      maxX = Math.max(maxX, b.x + pad);
-      maxY = Math.max(maxY, b.y + pad);
+      minX = Math.min(minX, b.x - pad); minY = Math.min(minY, b.y - pad);
+      maxX = Math.max(maxX, b.x + pad); maxY = Math.max(maxY, b.y + pad);
     });
     const { w, h } = stageSize();
     const spanW = Math.max(260, maxX - minX + 120);
     const spanH = Math.max(220, maxY - minY + 120);
-    camera.scale = Math.max(0.22, Math.min(1.6, Math.min(w / spanW, h / spanH)));
-    camera.x = (minX + maxX) / 2;
-    camera.y = (minY + maxY) / 2;
-    followBodyId = null;
+    camera2d.scale = Math.max(0.22, Math.min(1.6, Math.min(w / spanW, h / spanH)));
+    camera2d.x = (minX + maxX) / 2;
+    camera2d.y = (minY + maxY) / 2;
     updateZoomLabel();
   }
 
   function updateZoomLabel() {
-    el.zoomLabel.textContent = `${Math.round(camera.scale * 100)}%`;
+    if (state.viewMode === '3d' && r3d.available) {
+      el.zoomLabel.textContent = `${r3d.getZoomPercent()}%`;
+    } else {
+      el.zoomLabel.textContent = `${Math.round(camera2d.scale * 100)}%`;
+    }
   }
 
   function zoomAt(factor, clientX, clientY) {
-    const prev = camera.scale;
+    if (state.viewMode === '3d' && r3d.available) {
+      r3d.zoomBy(1 / factor);
+      updateZoomLabel();
+      return;
+    }
+    const prev = camera2d.scale;
     const next = Math.max(0.15, Math.min(4.0, prev * factor));
     if (next === prev) return;
     if (clientX != null && clientY != null && !followBodyId) {
-      const rect = el.stage.getBoundingClientRect();
-      const sx = clientX - rect.left;
-      const sy = clientY - rect.top;
-      const before = screenToWorld(sx, sy);
-      camera.scale = next;
-      const after = screenToWorld(sx, sy);
-      camera.x += before.x - after.x;
-      camera.y += before.y - after.y;
+      const before = clientToWorld(clientX, clientY);
+      camera2d.scale = next;
+      const after = clientToWorld(clientX, clientY);
+      camera2d.x += before.x - after.x;
+      camera2d.y += before.y - after.y;
     } else {
-      camera.scale = next;
+      camera2d.scale = next;
     }
     updateZoomLabel();
+  }
+
+  function setViewMode(mode) {
+    if (mode === '3d' && !r3d.available) {
+      showToast('WebGL / Three.js no disponible en este navegador. Usando vista 2D.');
+      state.viewMode = '2d';
+    } else {
+      state.viewMode = mode === '3d' ? '3d' : '2d';
+    }
+    const is3d = state.viewMode === '3d';
+    el.canvas2d.classList.toggle('hidden', is3d);
+    el.canvas3d.classList.toggle('hidden', !is3d);
+    el.btnView2d.classList.toggle('is-active', !is3d);
+    el.btnView3d.classList.toggle('is-active', is3d);
+    fitView();
+    updateModeHint();
+    saveState(false);
+    AUDIO.click();
+  }
+
+  function updateModeHint() {
+    const is3d = state.viewMode === '3d';
+    let text = '';
+    if (state.tool === 'camera') {
+      text = is3d
+        ? 'Arrastra para rotar en 3D · Rueda o clic derecho: Desplazar · Ctrl+Rueda: Zoom'
+        : 'Arrastra para mover la cámara · Ctrl+Rueda: Zoom · Espacio: Pausa';
+    } else if (state.tool === 'slingshot') {
+      text = 'Arrastra y suelta para lanzar con velocidad y trayectoria · Clic en cuerpo: Inspector';
+    } else {
+      text = is3d
+        ? '1 clic coloca en órbita circular · Clic derecho: Rotar 3D · Ctrl+Rueda: Zoom'
+        : '1 clic coloca en órbita circular · Clic derecho: Mover cámara · Ctrl+Rueda: Zoom';
+    }
+    el.modeHint.textContent = text;
+    el.stage.classList.toggle('is-camera-tool', state.tool === 'camera');
   }
 
   function bodyTypeIcon(type) {
     switch (type) {
       case 'asteroid': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#94a3b8"><polygon points="8 4 16 3 21 10 17 19 8 20 3 13"/></svg>';
+      case 'comet': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><path d="M4 20 15 9" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="7" r="4" fill="#bae6fd"/></svg>';
+      case 'moon': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#cbd5e1"><path d="M18 14.5A7.5 7.5 0 0 1 9.5 6a7.5 7.5 0 1 0 8.5 8.5Z"/></svg>';
       case 'rocky': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#38bdf8"><circle cx="12" cy="12" r="8"/></svg>';
+      case 'habitable': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" fill="#0ea5e9" stroke="#34d399" stroke-width="2"/><path d="M8 10c2-1 4 0 4 2s2 3 4 1" stroke="#34d399" stroke-width="2.2" stroke-linecap="round"/></svg>';
       case 'gas': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-22 12 12)" stroke="#fde047" stroke-width="1.8"/><circle cx="12" cy="12" r="5.5" fill="#fbbf24"/></svg>';
-      case 'star': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#fb923c"><circle cx="12" cy="12" r="6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/></svg>';
-      case 'neutron': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" fill="#a78bfa"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(35 12 12)" stroke="#ddd6fe" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-35 12 12)" stroke="#a78bfa" stroke-width="1.6"/></svg>';
+      case 'star': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#fb923c"><circle cx="12" cy="12" r="6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#fde047" stroke-width="1.9" stroke-linecap="round"/></svg>';
+      case 'red_giant': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="#f43f5e"><circle cx="12" cy="12" r="9"/><circle cx="10" cy="10" r="3" fill="#fda4af" fill-opacity="0.5"/></svg>';
+      case 'neutron': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.8" fill="#a78bfa"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(35 12 12)" stroke="#ddd6fe" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-35 12 12)" stroke="#a78bfa" stroke-width="1.6"/></svg>';
       case 'blackhole': return '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7" fill="#020617" stroke="#f97316" stroke-width="2.4"/><ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-18 12 12)" stroke="#fdba74" stroke-width="1.3"/></svg>';
       default: return '';
     }
   }
 
-  function renderBodyTypeBar() {
-    const order = ['asteroid', 'rocky', 'gas', 'star', 'neutron', 'blackhole'];
-    el.bodyTypeBar.innerHTML = '<span class="text-[11px] font-bold text-slate-400 mr-0.5">Crear:</span>' +
-      order.map((key) => {
-        const def = PHYSICS.BODY_TYPES[key];
-        const active = state.activeType === key;
-        return `<button type="button" data-body-type="${key}" class="body-type-btn ${active ? 'is-active' : ''}" title="${escapeHtml(def.name)} (masa base ${def.mass})">
-          ${bodyTypeIcon(key)}
-          <span>${escapeHtml(def.name)}</span>
-        </button>`;
-      }).join('');
+  function renderBodyPalette() {
+    el.bodyCatTabs.innerHTML = BODY_CATEGORIES.map((c) => {
+      const active = c.id === state.activeBodyCat;
+      return `<button type="button" role="tab" aria-selected="${active}" data-body-cat="${c.id}" class="body-cat-tab ${active ? 'is-active' : ''}">${escapeHtml(c.label)} <span class="opacity-60 text-[10px]">${c.items.length}</span></button>`;
+    }).join('');
+
+    const cat = BODY_CATEGORIES.find((c) => c.id === state.activeBodyCat) || BODY_CATEGORIES[1];
+    el.bodyTypeBar.innerHTML = cat.items.map((key) => {
+      const def = PHYSICS.BODY_TYPES[key];
+      const active = state.activeType === key;
+      return `<button type="button" data-body-type="${key}" class="body-type-btn ${active ? 'is-active' : ''}" title="${escapeHtml(def.name)} (masa base ${def.mass})">
+        ${bodyTypeIcon(key)}
+        <span>${escapeHtml(def.name)}</span>
+      </button>`;
+    }).join('');
   }
 
   function renderPresetMenu() {
@@ -438,12 +493,13 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
+          if (parsed.viewMode === '2d' || parsed.viewMode === '3d') state.viewMode = parsed.viewMode;
           if (typeof parsed.G === 'number' && parsed.G >= 0.2 && parsed.G <= 2.5) state.G = parsed.G;
           if (typeof parsed.timeScale === 'number') state.timeScale = parsed.timeScale;
           if (typeof parsed.showTrails === 'boolean') state.showTrails = parsed.showTrails;
+          if (typeof parsed.showNames === 'boolean') state.showNames = parsed.showNames;
           if (typeof parsed.showVectors === 'boolean') state.showVectors = parsed.showVectors;
           if (typeof parsed.showGrid === 'boolean') state.showGrid = parsed.showGrid;
-          if (typeof parsed.autoOrbit === 'boolean') state.autoOrbit = parsed.autoOrbit;
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (parsed.presetId && PHYSICS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           if (Array.isArray(parsed.bodies) && parsed.bodies.length) {
@@ -453,13 +509,11 @@
         }
       }
     } catch (_) {}
+    if (!r3d.available) state.viewMode = '2d';
     renderPresetMenu();
-    if (!restored) {
-      loadPreset('solar_mini', true);
-    } else {
-      fitView();
-    }
+    if (!restored) loadPreset('solar_mini', true);
     updateControlsUI();
+    setViewMode(state.viewMode);
     updateHistoryButtons();
   }
 
@@ -471,15 +525,16 @@
         state.bodies = resp.data.bodies.map((b) => PHYSICS.makeBody(b));
         if (typeof resp.data.G === 'number') state.G = resp.data.G;
         if (resp.data.presetId && PHYSICS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
+        if (resp.data.viewMode === '2d' || (resp.data.viewMode === '3d' && r3d.available)) state.viewMode = resp.data.viewMode;
         if (typeof resp.data.showTrails === 'boolean') state.showTrails = resp.data.showTrails;
+        if (typeof resp.data.showNames === 'boolean') state.showNames = resp.data.showNames;
         if (typeof resp.data.showVectors === 'boolean') state.showVectors = resp.data.showVectors;
         if (typeof resp.data.showGrid === 'boolean') state.showGrid = resp.data.showGrid;
-        if (typeof resp.data.autoOrbit === 'boolean') state.autoOrbit = resp.data.autoOrbit;
         selectedBodyId = null;
         followBodyId = null;
         renderPresetMenu();
         updateControlsUI();
-        fitView();
+        setViewMode(state.viewMode);
         saveState(false);
       }
     } catch (_) {}
@@ -492,18 +547,20 @@
 
     el.gravitySlider.value = String(state.G);
     el.gravityVal.textContent = `${state.G.toFixed(1)}×`;
-
     el.massSlider.value = String(state.massMult);
     el.massVal.textContent = `${state.massMult.toFixed(1)}×`;
 
     el.speedGroup.querySelectorAll('[data-speed]').forEach((btn) => {
       btn.classList.toggle('is-active', parseFloat(btn.getAttribute('data-speed')) === state.timeScale);
     });
+    el.toolGroup.querySelectorAll('[data-tool]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-tool') === state.tool);
+    });
 
-    el.btnAutoOrbit.classList.toggle('is-active', state.autoOrbit);
-    el.btnAutoOrbit.setAttribute('aria-pressed', String(state.autoOrbit));
     el.btnTrails.classList.toggle('is-active', state.showTrails);
     el.btnTrails.setAttribute('aria-pressed', String(state.showTrails));
+    el.btnNames.classList.toggle('is-active', state.showNames);
+    el.btnNames.setAttribute('aria-pressed', String(state.showNames));
     el.btnVectors.classList.toggle('is-active', state.showVectors);
     el.btnVectors.setAttribute('aria-pressed', String(state.showVectors));
     el.btnGrid.classList.toggle('is-active', state.showGrid);
@@ -517,6 +574,7 @@
       ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0'
       : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
 
+    updateModeHint();
     updateInspector();
   }
 
@@ -534,8 +592,10 @@
     }
     el.inspector.classList.remove('hidden');
     el.inspDot.style.background = body.color;
-    el.inspName.textContent = body.name || PHYSICS.BODY_TYPES[body.type].name;
-    el.inspSpeed.textContent = `v = ${Math.hypot(body.vx, body.vy).toFixed(1)}`;
+    if (document.activeElement !== el.inspNameInput) {
+      el.inspNameInput.value = body.name || PHYSICS.BODY_TYPES[body.type].name;
+    }
+    el.inspSpeed.textContent = `v = ${Math.hypot(body.vx, body.vy, body.vz || 0).toFixed(1)}`;
     if (document.activeElement !== el.inspMass) {
       el.inspMass.value = String(Math.min(10000, Math.max(0.5, body.mass)));
     }
@@ -547,43 +607,55 @@
   }
 
   function spawnMergerFx(m) {
-    shockwaves.push({
-      x: m.x,
-      y: m.y,
-      r: 6,
-      maxR: Math.max(36, m.radius * 3.5),
-      alpha: 0.95,
-      color: m.color || '#fbbf24',
-    });
-    const sparkCount = Math.min(20, 8 + Math.floor(Math.log10(m.mass + 1) * 4));
-    for (let i = 0; i < sparkCount; i += 1) {
-      const ang = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.4;
+    shockwaves.push({ x: m.x, y: m.y, z: m.z || 0, r: 6, maxR: Math.max(36, m.radius * 3.5), alpha: 0.95, color: m.color || '#fbbf24' });
+    const count = Math.min(18, 8 + Math.floor(Math.log10(m.mass + 1) * 4));
+    for (let i = 0; i < count; i += 1) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
       const spd = 45 + Math.random() * 140;
-      sparks.push({
-        x: m.x,
-        y: m.y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd,
-        life: 0.5 + Math.random() * 0.45,
-        maxLife: 0.95,
-        color: i % 2 === 0 ? '#fde68a' : (m.color || '#38bdf8'),
-      });
+      sparks.push({ x: m.x, y: m.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.5 + Math.random() * 0.4, maxLife: 0.9, color: i % 2 === 0 ? '#fde68a' : (m.color || '#38bdf8') });
     }
   }
 
-  function drawScene(targetCtx, width, height, forExport) {
+  function computeLaunchVelocity(s) {
+    let vx = (s.startX - s.curX) * 2.1;
+    let vy = (s.startY - s.curY) * 2.1;
+    let vz = (s.startZ - s.curZ) * 2.1;
+    if (!s.moved && state.tool === 'orbit') {
+      const orb = PHYSICS.computeCircularVelocity(s.startX, s.startY, s.startZ, state.bodies, state.G);
+      vx = orb.vx; vy = orb.vy; vz = orb.vz;
+    }
+    return { vx, vy, vz };
+  }
+
+  function drawOverlayLabels(targetCtx, width, height, items) {
+    if (!state.showNames) return;
+    targetCtx.font = '700 10.5px Inter, system-ui, sans-serif';
+    targetCtx.textAlign = 'center';
+    items.forEach((it) => {
+      if (!it.name) return;
+      if (it.x < -30 || it.x > width + 30 || it.y < -20 || it.y > height + 20) return;
+      const ly = it.y - it.radius - 7;
+      targetCtx.fillStyle = 'rgba(4, 7, 15, 0.72)';
+      const tw = targetCtx.measureText(it.name).width;
+      targetCtx.beginPath();
+      targetCtx.roundRect(it.x - tw / 2 - 4, ly - 10, tw + 8, 13, 4);
+      targetCtx.fill();
+      targetCtx.fillStyle = it.id === selectedBodyId ? '#67e8f9' : '#e2e8f0';
+      targetCtx.fillText(it.name, it.x, ly);
+    });
+  }
+
+  function drawScene2d(targetCtx, width, height, forExport) {
     targetCtx.save();
-    // Deep space background
     const bg = targetCtx.createRadialGradient(width * 0.5, height * 0.5, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
     bg.addColorStop(0, '#0a1228');
     bg.addColorStop(1, '#04070f');
     targetCtx.fillStyle = bg;
     targetCtx.fillRect(0, 0, width, height);
 
-    // Parallax starfield
-    stars.forEach((st) => {
-      const sx = ((st.x * width - camera.x * st.p) % width + width) % width;
-      const sy = ((st.y * height - camera.y * st.p) % height + height) % height;
+    stars2d.forEach((st) => {
+      const sx = ((st.x * width - camera2d.x * st.p) % width + width) % width;
+      const sy = ((st.y * height - camera2d.y * st.p) % height + height) % height;
       targetCtx.globalAlpha = st.a;
       targetCtx.fillStyle = st.hue;
       targetCtx.beginPath();
@@ -592,44 +664,35 @@
     });
     targetCtx.globalAlpha = 1;
 
-    // Optional spatial grid
     if (state.showGrid) {
-      const stepWorld = camera.scale < 0.4 ? 200 : (camera.scale < 0.8 ? 100 : 50);
-      const stepPx = stepWorld * camera.scale;
-      const origin = worldToScreen(0, 0);
+      const stepWorld = camera2d.scale < 0.4 ? 200 : (camera2d.scale < 0.8 ? 100 : 50);
+      const stepPx = stepWorld * camera2d.scale;
+      const origin = worldToScreen2d(0, 0);
       const offX = ((origin.x % stepPx) + stepPx) % stepPx;
       const offY = ((origin.y % stepPx) + stepPx) % stepPx;
       targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
       targetCtx.lineWidth = 1;
       targetCtx.beginPath();
-      for (let x = offX; x < width; x += stepPx) {
-        targetCtx.moveTo(x, 0);
-        targetCtx.lineTo(x, height);
-      }
-      for (let y = offY; y < height; y += stepPx) {
-        targetCtx.moveTo(0, y);
-        targetCtx.lineTo(width, y);
-      }
+      for (let x = offX; x < width; x += stepPx) { targetCtx.moveTo(x, 0); targetCtx.lineTo(x, height); }
+      for (let y = offY; y < height; y += stepPx) { targetCtx.moveTo(0, y); targetCtx.lineTo(width, y); }
       targetCtx.stroke();
     }
 
-    // World transform
     targetCtx.translate(width / 2, height / 2);
-    targetCtx.scale(camera.scale, camera.scale);
-    targetCtx.translate(-camera.x, -camera.y);
+    targetCtx.scale(camera2d.scale, camera2d.scale);
+    targetCtx.translate(-camera2d.x, -camera2d.y);
 
-    // Luminous fading trails
+    // Trails
     if (state.showTrails) {
       state.bodies.forEach((b) => {
         if (!b.trail || b.trail.length < 2) return;
         const len = b.trail.length;
         const def = PHYSICS.BODY_TYPES[b.type] || PHYSICS.BODY_TYPES.rocky;
         targetCtx.lineCap = 'round';
-        targetCtx.lineWidth = Math.max(1.2 / camera.scale, Math.min(3.5, b.radius * 0.24));
+        targetCtx.lineWidth = Math.max(1.2 / camera2d.scale, Math.min(3.5, b.radius * 0.24));
         for (let i = 1; i < len; i += 1) {
-          const t = i / len;
           targetCtx.strokeStyle = b.color === '#020617' ? def.trailColor : b.color;
-          targetCtx.globalAlpha = t * 0.52;
+          targetCtx.globalAlpha = (i / len) * 0.5;
           targetCtx.beginPath();
           targetCtx.moveTo(b.trail[i - 1].x, b.trail[i - 1].y);
           targetCtx.lineTo(b.trail[i].x, b.trail[i].y);
@@ -639,11 +702,11 @@
       });
     }
 
-    // Shockwaves & merger sparks
+    // FX
     shockwaves.forEach((sw) => {
       targetCtx.globalAlpha = Math.max(0, sw.alpha);
       targetCtx.strokeStyle = sw.color;
-      targetCtx.lineWidth = 2.5 / camera.scale;
+      targetCtx.lineWidth = 2.5 / camera2d.scale;
       targetCtx.beginPath();
       targetCtx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
       targetCtx.stroke();
@@ -652,7 +715,7 @@
       targetCtx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
       targetCtx.fillStyle = sp.color;
       targetCtx.beginPath();
-      targetCtx.arc(sp.x, sp.y, 2.2 / camera.scale, 0, Math.PI * 2);
+      targetCtx.arc(sp.x, sp.y, 2.2 / camera2d.scale, 0, Math.PI * 2);
       targetCtx.fill();
     });
     targetCtx.globalAlpha = 1;
@@ -661,32 +724,47 @@
     if (state.showVectors) {
       state.bodies.forEach((b) => {
         if (b.pinned) return;
-        const spd = Math.hypot(b.vx, b.vy);
-        if (spd < 1) return;
-        const scale = 0.28;
-        const ex = b.x + b.vx * scale;
-        const ey = b.y + b.vy * scale;
         targetCtx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
-        targetCtx.lineWidth = 1.6 / camera.scale;
+        targetCtx.lineWidth = 1.6 / camera2d.scale;
         targetCtx.beginPath();
         targetCtx.moveTo(b.x, b.y);
-        targetCtx.lineTo(ex, ey);
+        targetCtx.lineTo(b.x + b.vx * 0.28, b.y + b.vy * 0.28);
         targetCtx.stroke();
       });
     }
 
-    // Celestial bodies
+    // Bodies
     state.bodies.forEach((b) => {
       const def = PHYSICS.BODY_TYPES[b.type] || PHYSICS.BODY_TYPES.rocky;
       const r = b.radius;
 
-      // Selection ring
+      // Comet tail pointing away from nearest star
+      if (b.type === 'comet') {
+        const star = PHYSICS.findNearestStar(b, state.bodies);
+        if (star) {
+          const dx = b.x - star.x;
+          const dy = b.y - star.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const len = Math.max(22, Math.min(85, 2600 / (d + 50)));
+          const grad = targetCtx.createLinearGradient(b.x, b.y, b.x + (dx / d) * len, b.y + (dy / d) * len);
+          grad.addColorStop(0, 'rgba(186, 230, 253, 0.82)');
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          targetCtx.strokeStyle = grad;
+          targetCtx.lineWidth = Math.max(2.2, r * 1.15);
+          targetCtx.lineCap = 'round';
+          targetCtx.beginPath();
+          targetCtx.moveTo(b.x, b.y);
+          targetCtx.lineTo(b.x + (dx / d) * len, b.y + (dy / d) * len);
+          targetCtx.stroke();
+        }
+      }
+
       if (!forExport && b.id === selectedBodyId) {
         targetCtx.strokeStyle = '#22d3ee';
-        targetCtx.lineWidth = 2 / camera.scale;
-        targetCtx.setLineDash([5 / camera.scale, 4 / camera.scale]);
+        targetCtx.lineWidth = 2 / camera2d.scale;
+        targetCtx.setLineDash([5 / camera2d.scale, 4 / camera2d.scale]);
         targetCtx.beginPath();
-        targetCtx.arc(b.x, b.y, r + 9 / camera.scale, 0, Math.PI * 2);
+        targetCtx.arc(b.x, b.y, r + 9 / camera2d.scale, 0, Math.PI * 2);
         targetCtx.stroke();
         targetCtx.setLineDash([]);
       }
@@ -701,7 +779,6 @@
         targetCtx.arc(b.x, b.y, r * 2.8, 0, Math.PI * 2);
         targetCtx.fill();
 
-        // Accretion disk
         targetCtx.save();
         targetCtx.translate(b.x, b.y);
         targetCtx.rotate(-0.32);
@@ -712,7 +789,6 @@
         targetCtx.stroke();
         targetCtx.restore();
 
-        // Event horizon
         targetCtx.fillStyle = '#020617';
         targetCtx.strokeStyle = '#fb923c';
         targetCtx.lineWidth = 1.6;
@@ -721,7 +797,6 @@
         targetCtx.fill();
         targetCtx.stroke();
       } else {
-        // Corona / glow
         const glowR = def.emissive ? r * 3.1 : r * 2.1;
         const glow = targetCtx.createRadialGradient(b.x, b.y, r * 0.2, b.x, b.y, glowR);
         glow.addColorStop(0, b.type === 'star' ? '#fef08a' : b.color);
@@ -732,7 +807,6 @@
         targetCtx.arc(b.x, b.y, glowR, 0, Math.PI * 2);
         targetCtx.fill();
 
-        // Gas giant rings behind/around
         if (b.type === 'gas' || def.rings) {
           targetCtx.save();
           targetCtx.translate(b.x, b.y);
@@ -745,86 +819,63 @@
           targetCtx.restore();
         }
 
-        // Core sphere
-        const bodyGrad = targetCtx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, r * 0.1, b.x, b.y, r);
-        bodyGrad.addColorStop(0, b.type === 'star' ? '#fef9c3' : '#f8fafc');
-        bodyGrad.addColorStop(0.35, b.color);
-        bodyGrad.addColorStop(1, b.type === 'star' ? '#ea580c' : '#0f172a');
-        targetCtx.fillStyle = bodyGrad;
+        const grad = targetCtx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, r * 0.1, b.x, b.y, r);
+        grad.addColorStop(0, b.type === 'star' ? '#fef9c3' : '#f8fafc');
+        grad.addColorStop(0.35, b.color);
+        grad.addColorStop(1, b.type === 'star' || b.type === 'red_giant' ? '#7f1d1d' : '#0f172a');
+        targetCtx.fillStyle = grad;
         targetCtx.beginPath();
         targetCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
         targetCtx.fill();
       }
-
-      // Pin indicator
-      if (b.pinned) {
-        targetCtx.fillStyle = '#fbbf24';
-        targetCtx.beginPath();
-        targetCtx.arc(b.x, b.y - r - 5 / camera.scale, 2.5 / camera.scale, 0, Math.PI * 2);
-        targetCtx.fill();
-      }
     });
 
-    // Live slingshot trajectory prediction
+    // Live slingshot preview in 2D
     if (!forExport && slingshot) {
-      let vx = (slingshot.startWorldX - slingshot.curWorldX) * 2.1;
-      let vy = (slingshot.startWorldY - slingshot.curWorldY) * 2.1;
-      if (!slingshot.moved && state.autoOrbit) {
-        const orb = PHYSICS.computeCircularVelocity(slingshot.startWorldX, slingshot.startWorldY, state.bodies, state.G);
-        vx = orb.vx;
-        vy = orb.vy;
-      }
-      const candDef = PHYSICS.BODY_TYPES[slingshot.type];
-      const candR = PHYSICS.radiusFromMass(slingshot.mass, slingshot.type);
+      const { vx, vy, vz } = computeLaunchVelocity(slingshot);
+      const def = PHYSICS.BODY_TYPES[slingshot.type];
+      const cr = PHYSICS.radiusFromMass(slingshot.mass, slingshot.type);
       const pts = PHYSICS.predictTrajectory({
-        x: slingshot.startWorldX,
-        y: slingshot.startWorldY,
-        vx,
-        vy,
-        mass: slingshot.mass,
-        type: slingshot.type,
-        color: candDef.color,
-        radius: candR,
+        x: slingshot.startX, y: slingshot.startY, z: slingshot.startZ,
+        vx, vy, vz, mass: slingshot.mass, type: slingshot.type, color: def.color, radius: cr,
       }, state.bodies, state.G, 90, 0.032);
-
       targetCtx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
-      targetCtx.lineWidth = 2 / camera.scale;
-      targetCtx.setLineDash([6 / camera.scale, 5 / camera.scale]);
+      targetCtx.lineWidth = 2 / camera2d.scale;
+      targetCtx.setLineDash([6 / camera2d.scale, 5 / camera2d.scale]);
       targetCtx.beginPath();
-      pts.forEach((p, idx) => {
-        if (idx === 0) targetCtx.moveTo(p.x, p.y);
-        else targetCtx.lineTo(p.x, p.y);
-      });
+      pts.forEach((p, idx) => (idx === 0 ? targetCtx.moveTo(p.x, p.y) : targetCtx.lineTo(p.x, p.y)));
       targetCtx.stroke();
       targetCtx.setLineDash([]);
 
-      // Drag line
       if (slingshot.moved) {
         targetCtx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
-        targetCtx.lineWidth = 1.8 / camera.scale;
+        targetCtx.lineWidth = 1.8 / camera2d.scale;
         targetCtx.beginPath();
-        targetCtx.moveTo(slingshot.startWorldX, slingshot.startWorldY);
-        targetCtx.lineTo(slingshot.curWorldX, slingshot.curWorldY);
+        targetCtx.moveTo(slingshot.startX, slingshot.startY);
+        targetCtx.lineTo(slingshot.curX, slingshot.curY);
         targetCtx.stroke();
       }
-
-      // Ghost body
       targetCtx.globalAlpha = 0.78;
-      targetCtx.fillStyle = candDef.color;
-      targetCtx.strokeStyle = '#e0f2fe';
-      targetCtx.lineWidth = 1.8 / camera.scale;
+      targetCtx.fillStyle = def.color;
       targetCtx.beginPath();
-      targetCtx.arc(slingshot.startWorldX, slingshot.startWorldY, candR, 0, Math.PI * 2);
+      targetCtx.arc(slingshot.startX, slingshot.startY, cr, 0, Math.PI * 2);
       targetCtx.fill();
-      targetCtx.stroke();
       targetCtx.globalAlpha = 1;
     }
 
     targetCtx.restore();
 
+    if (forExport && state.showNames) {
+      const items = state.bodies.map((b) => {
+        const sp = worldToScreen2d(b.x, b.y);
+        return { id: b.id, name: b.name, x: sp.x, y: sp.y, radius: b.radius * camera2d.scale };
+      });
+      drawOverlayLabels(targetCtx, width, height, items);
+    }
     if (forExport) {
       targetCtx.fillStyle = 'rgba(248, 250, 252, 0.92)';
       targetCtx.font = '800 16px Inter, system-ui, sans-serif';
+      targetCtx.textAlign = 'left';
       targetCtx.fillText(`Sandbox de Gravedad · ${PHYSICS.PRESETS[state.presetId]?.name || 'Sistema'} · RDev × Gemini`, 22, 32);
     }
   }
@@ -841,10 +892,7 @@
       state.simTime += dt;
       if (res.mergers.length) {
         state.mergersCount += res.mergers.length;
-        res.mergers.forEach((m) => {
-          spawnMergerFx(m);
-          AUDIO.merge(m.mass);
-        });
+        res.mergers.forEach((m) => { spawnMergerFx(m); AUDIO.merge(m.mass); });
         if (selectedBodyId && !state.bodies.some((b) => b.id === selectedBodyId)) selectedBodyId = null;
         if (followBodyId && !state.bodies.some((b) => b.id === followBodyId)) followBodyId = null;
         updateInspector();
@@ -852,40 +900,68 @@
       trailTick += 1;
       if (trailTick % 2 === 0) {
         state.bodies.forEach((b) => {
-          b.trail.push({ x: b.x, y: b.y });
+          b.trail.push({ x: b.x, y: b.y, z: b.z || 0 });
           if (b.trail.length > MAX_TRAIL) b.trail.shift();
         });
       }
     }
 
-    // Update FX
     shockwaves = shockwaves.filter((sw) => {
       sw.r += (sw.maxR - sw.r) * 0.14 + 0.6;
       sw.alpha -= rawDt * 1.45;
       return sw.alpha > 0.02;
     });
     sparks = sparks.filter((sp) => {
-      sp.x += sp.vx * rawDt;
-      sp.y += sp.vy * rawDt;
-      sp.vx *= 0.96;
-      sp.vy *= 0.96;
-      sp.life -= rawDt;
+      sp.x += sp.vx * rawDt; sp.y += sp.vy * rawDt;
+      sp.vx *= 0.96; sp.vy *= 0.96; sp.life -= rawDt;
       return sp.life > 0;
     });
 
-    // Follow body camera
     if (followBodyId) {
       const target = state.bodies.find((b) => b.id === followBodyId);
       if (target) {
-        camera.x += (target.x - camera.x) * 0.16;
-        camera.y += (target.y - camera.y) * 0.16;
+        if (state.viewMode === '3d' && r3d.available) {
+          r3d.followPoint(target.x, target.y, target.z || 0);
+        } else {
+          camera2d.x += (target.x - camera2d.x) * 0.16;
+          camera2d.y += (target.y - camera2d.y) * 0.16;
+        }
       } else {
         followBodyId = null;
       }
     }
 
     const { w, h } = stageSize();
-    drawScene(ctx, w, h, false);
+    ctxOv.clearRect(0, 0, w, h);
+
+    if (state.viewMode === '3d' && r3d.available) {
+      r3d.syncBodies(state.bodies, selectedBodyId, state.showTrails, state.showGrid, PHYSICS, shockwaves);
+      if (slingshot) {
+        const { vx, vy, vz } = computeLaunchVelocity(slingshot);
+        const def = PHYSICS.BODY_TYPES[slingshot.type];
+        const cr = PHYSICS.radiusFromMass(slingshot.mass, slingshot.type);
+        const pts = PHYSICS.predictTrajectory({
+          x: slingshot.startX, y: slingshot.startY, z: slingshot.startZ,
+          vx, vy, vz, mass: slingshot.mass, type: slingshot.type, color: def.color, radius: cr,
+        }, state.bodies, state.G, 90, 0.032);
+        r3d.setPreview(pts, { x: slingshot.startX, y: slingshot.startY, z: slingshot.startZ, radius: cr, color: def.color });
+      } else {
+        r3d.setPreview(null, null);
+      }
+      r3d.render();
+      if (state.showNames) {
+        drawOverlayLabels(ctxOv, w, h, r3d.projectBodies(state.bodies));
+      }
+    } else {
+      drawScene2d(ctx2d, w, h, false);
+      if (state.showNames) {
+        const items = state.bodies.map((b) => {
+          const sp = worldToScreen2d(b.x, b.y);
+          return { id: b.id, name: b.name, x: sp.x, y: sp.y, radius: b.radius * camera2d.scale };
+        });
+        drawOverlayLabels(ctxOv, w, h, items);
+      }
+    }
 
     hudTick += 1;
     if (hudTick % 6 === 0) {
@@ -893,7 +969,7 @@
       if (selectedBodyId) updateInspector();
     }
 
-    rafId = requestAnimationFrame(stepFrame);
+    requestAnimationFrame(stepFrame);
   }
 
   function exportPNG() {
@@ -903,21 +979,34 @@
     cv.width = w * scale;
     cv.height = h * scale;
     const c2 = cv.getContext('2d');
-    c2.scale(scale, scale);
-    drawScene(c2, w, h, true);
+    if (state.viewMode === '3d' && r3d.available) {
+      c2.drawImage(el.canvas3d, 0, 0, cv.width, cv.height);
+      c2.drawImage(el.overlay, 0, 0, cv.width, cv.height);
+      c2.scale(scale, scale);
+      c2.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      c2.font = '800 16px Inter, system-ui, sans-serif';
+      c2.fillText(`Sandbox de Gravedad 3D · ${PHYSICS.PRESETS[state.presetId]?.name || 'Sistema'} · RDev × Gemini`, 22, 32);
+    } else {
+      c2.scale(scale, scale);
+      drawScene2d(c2, w, h, true);
+    }
     const a = document.createElement('a');
-    a.download = `gravedad-${state.presetId}-rdev.png`;
+    a.download = `gravedad-${state.viewMode}-${state.presetId}-rdev.png`;
     a.href = cv.toDataURL('image/png');
     a.click();
     AUDIO.click();
     showToast('Imagen PNG HD descargada.');
   }
 
-  function findBodyAt(wx, wy) {
+  function findBodyAt(clientX, clientY) {
+    if (state.viewMode === '3d' && r3d.available) {
+      return r3d.pickBody(clientX, clientY, state.bodies);
+    }
+    const wPos = clientToWorld(clientX, clientY);
     for (let i = state.bodies.length - 1; i >= 0; i -= 1) {
       const b = state.bodies[i];
-      const hitR = Math.max(b.radius + 6 / camera.scale, 14 / camera.scale);
-      if (Math.hypot(wx - b.x, wy - b.y) <= hitR) return b;
+      const hitR = Math.max(b.radius + 6 / camera2d.scale, 14 / camera2d.scale);
+      if (Math.hypot(wPos.x - b.x, wPos.y - b.y) <= hitR) return b;
     }
     return null;
   }
@@ -929,7 +1018,7 @@
   }
 
   function bindEvents() {
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', resizeAll);
 
     el.btnPlayPause.addEventListener('click', togglePause);
     el.btnUndo.addEventListener('click', undo);
@@ -939,30 +1028,21 @@
     el.btnExportPng.addEventListener('click', exportPNG);
     el.btnClear.addEventListener('click', () => {
       if (state.bodies.length) pushHistory();
-      state.bodies = [];
-      state.simTime = 0;
-      state.mergersCount = 0;
-      shockwaves = [];
-      sparks = [];
-      selectedBodyId = null;
-      followBodyId = null;
-      updateInspector();
-      saveState(true);
-      AUDIO.deleteBody();
-      showToast('Espacio vacío. Arrastra para lanzar nuevos cuerpos.');
+      state.bodies = []; state.simTime = 0; state.mergersCount = 0;
+      shockwaves = []; sparks = []; selectedBodyId = null; followBodyId = null;
+      updateInspector(); saveState(true); AUDIO.deleteBody();
+      showToast('Espacio vacío. Elige un cuerpo y haz clic para crear.');
     });
     el.btnSound.addEventListener('click', () => {
       state.soundEnabled = !state.soundEnabled;
-      updateControlsUI();
-      saveState(false);
+      updateControlsUI(); saveState(false);
       if (state.soundEnabled) AUDIO.click();
     });
 
-    // Preset dropdown
-    el.presetTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePresetMenu();
-    });
+    el.btnView2d.addEventListener('click', () => setViewMode('2d'));
+    el.btnView3d.addEventListener('click', () => setViewMode('3d'));
+
+    el.presetTrigger.addEventListener('click', (e) => { e.stopPropagation(); togglePresetMenu(); });
     el.presetMenu.addEventListener('click', (e) => {
       const item = e.target.closest('[data-pick-preset]');
       if (!item) return;
@@ -975,17 +1055,35 @@
     });
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
 
-    // Speed buttons
     el.speedGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-speed]');
       if (!btn) return;
       state.timeScale = parseFloat(btn.getAttribute('data-speed')) || 1;
-      updateControlsUI();
-      saveState(false);
-      AUDIO.click();
+      updateControlsUI(); saveState(false); AUDIO.click();
     });
 
-    // Sliders
+    el.toolGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tool]');
+      if (!btn) return;
+      state.tool = btn.getAttribute('data-tool');
+      updateControlsUI(); AUDIO.click();
+    });
+
+    el.btnAddBelt.addEventListener('click', () => {
+      pushHistory();
+      const added = PHYSICS.spawnAsteroidBelt(state.bodies, state.G, state.viewMode === '3d');
+      state.bodies.push(...added);
+      AUDIO.preset(); saveState(true);
+      showToast(`Cinturón añadido (+${added.length} cuerpos)`);
+    });
+    el.btnAddComets.addEventListener('click', () => {
+      pushHistory();
+      const added = PHYSICS.spawnCometShower(state.bodies, state.G, state.viewMode === '3d');
+      state.bodies.push(...added);
+      AUDIO.launch(12); saveState(true);
+      showToast(`Lluvia de cometas (+${added.length})`);
+    });
+
     el.gravitySlider.addEventListener('input', () => {
       state.G = parseFloat(el.gravitySlider.value) || 1;
       el.gravityVal.textContent = `${state.G.toFixed(1)}×`;
@@ -996,27 +1094,36 @@
       el.massVal.textContent = `${state.massMult.toFixed(1)}×`;
     });
 
-    // Zoom buttons
     el.btnZoomOut.addEventListener('click', () => { zoomAt(1 / 1.2); AUDIO.click(); });
     el.btnZoomIn.addEventListener('click', () => { zoomAt(1.2); AUDIO.click(); });
 
-    // Body type bar
+    el.bodyCatTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-body-cat]');
+      if (!tab) return;
+      state.activeBodyCat = tab.getAttribute('data-body-cat');
+      const cat = BODY_CATEGORIES.find((c) => c.id === state.activeBodyCat);
+      if (cat && !cat.items.includes(state.activeType)) state.activeType = cat.items[0];
+      renderBodyPalette(); AUDIO.click();
+    });
     el.bodyTypeBar.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-body-type]');
       if (!btn) return;
       state.activeType = btn.getAttribute('data-body-type');
-      renderBodyTypeBar();
-      AUDIO.click();
+      renderBodyPalette(); AUDIO.click();
     });
 
-    // Visual toggles
-    el.btnAutoOrbit.addEventListener('click', () => { state.autoOrbit = !state.autoOrbit; updateControlsUI(); saveState(false); AUDIO.click(); });
     el.btnTrails.addEventListener('click', () => { state.showTrails = !state.showTrails; updateControlsUI(); saveState(false); AUDIO.click(); });
+    el.btnNames.addEventListener('click', () => { state.showNames = !state.showNames; updateControlsUI(); saveState(false); AUDIO.click(); });
     el.btnVectors.addEventListener('click', () => { state.showVectors = !state.showVectors; updateControlsUI(); saveState(false); AUDIO.click(); });
     el.btnGrid.addEventListener('click', () => { state.showGrid = !state.showGrid; updateControlsUI(); saveState(false); AUDIO.click(); });
 
-    // Inspector controls
+    // Inspector
     el.inspector.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.inspNameInput.addEventListener('change', () => {
+      const body = state.bodies.find((b) => b.id === selectedBodyId);
+      const val = el.inspNameInput.value.trim();
+      if (body && val) { body.name = val; saveState(true); AUDIO.click(); }
+    });
     el.inspMass.addEventListener('input', () => {
       const body = state.bodies.find((b) => b.id === selectedBodyId);
       if (!body) return;
@@ -1028,17 +1135,14 @@
     el.btnInspFollow.addEventListener('click', () => {
       if (!selectedBodyId) return;
       followBodyId = followBodyId === selectedBodyId ? null : selectedBodyId;
-      updateInspector();
-      AUDIO.click();
+      updateInspector(); AUDIO.click();
     });
     el.btnInspPin.addEventListener('click', () => {
       const body = state.bodies.find((b) => b.id === selectedBodyId);
       if (!body) return;
       body.pinned = !body.pinned;
-      if (body.pinned) { body.vx = 0; body.vy = 0; }
-      updateInspector();
-      saveState(true);
-      AUDIO.click();
+      if (body.pinned) { body.vx = 0; body.vy = 0; body.vz = 0; }
+      updateInspector(); saveState(true); AUDIO.click();
     });
     el.btnInspDelete.addEventListener('click', () => {
       if (!selectedBodyId) return;
@@ -1046,31 +1150,32 @@
       state.bodies = state.bodies.filter((b) => b.id !== selectedBodyId);
       if (followBodyId === selectedBodyId) followBodyId = null;
       selectedBodyId = null;
-      updateInspector();
-      saveState(true);
-      AUDIO.deleteBody();
+      updateInspector(); saveState(true); AUDIO.deleteBody();
     });
 
-    // Canvas pointer interactions
-    el.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.canvas.addEventListener('pointerdown', (e) => {
+    // Unified pointer handlers on stage
+    el.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#body-inspector')) return;
       AUDIO.unlock();
-      // Right or middle mouse button -> Pan camera
-      if (e.button === 2 || e.button === 1) {
+
+      const isCameraGesture = state.tool === 'camera' || e.button === 2 || e.button === 1;
+      if (isCameraGesture) {
         followBodyId = null;
-        camera.panning = true;
-        camera.pointerId = e.pointerId;
-        camera.startX = e.clientX;
-        camera.startY = e.clientY;
-        camera.origX = camera.x;
-        camera.origY = camera.y;
+        if (state.viewMode === '3d' && r3d.available) {
+          cam3dDrag = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY, panMode: e.button === 1 || e.shiftKey };
+        } else {
+          camera2d.panning = true;
+          camera2d.pointerId = e.pointerId;
+          camera2d.startX = e.clientX; camera2d.startY = e.clientY;
+          camera2d.origX = camera2d.x; camera2d.origY = camera2d.y;
+        }
         el.stage.classList.add('is-panning');
-        try { el.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        try { el.stage.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
 
-      const wPos = clientToWorld(e.clientX, e.clientY);
-      const hit = findBodyAt(wPos.x, wPos.y);
+      const hit = findBodyAt(e.clientX, e.clientY);
       if (hit) {
         selectedBodyId = hit.id;
         updateInspector();
@@ -1078,33 +1183,36 @@
         return;
       }
 
-      // Start slingshot launch
+      const wPos = clientToWorld(e.clientX, e.clientY);
       const def = PHYSICS.BODY_TYPES[state.activeType] || PHYSICS.BODY_TYPES.rocky;
       slingshot = {
         pointerId: e.pointerId,
-        startWorldX: wPos.x,
-        startWorldY: wPos.y,
-        curWorldX: wPos.x,
-        curWorldY: wPos.y,
-        startClientX: e.clientX,
-        startClientY: e.clientY,
-        moved: false,
-        type: def.type,
-        mass: def.mass * state.massMult,
+        startX: wPos.x, startY: wPos.y, startZ: wPos.z || 0,
+        curX: wPos.x, curY: wPos.y, curZ: wPos.z || 0,
+        startClientX: e.clientX, startClientY: e.clientY,
+        moved: false, type: def.type, mass: def.mass * state.massMult,
       };
-      try { el.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      try { el.stage.setPointerCapture(e.pointerId); } catch (_) {}
     });
 
-    el.canvas.addEventListener('pointermove', (e) => {
-      if (camera.panning && e.pointerId === camera.pointerId) {
-        camera.x = camera.origX - (e.clientX - camera.startX) / camera.scale;
-        camera.y = camera.origY - (e.clientY - camera.startY) / camera.scale;
+    el.stage.addEventListener('pointermove', (e) => {
+      if (cam3dDrag && e.pointerId === cam3dDrag.pointerId) {
+        const dx = e.clientX - cam3dDrag.lastX;
+        const dy = e.clientY - cam3dDrag.lastY;
+        cam3dDrag.lastX = e.clientX;
+        cam3dDrag.lastY = e.clientY;
+        if (cam3dDrag.panMode) r3d.panBy(dx, dy);
+        else r3d.orbitBy(dx, dy);
+        return;
+      }
+      if (camera2d.panning && e.pointerId === camera2d.pointerId) {
+        camera2d.x = camera2d.origX - (e.clientX - camera2d.startX) / camera2d.scale;
+        camera2d.y = camera2d.origY - (e.clientY - camera2d.startY) / camera2d.scale;
         return;
       }
       if (slingshot && e.pointerId === slingshot.pointerId) {
         const wPos = clientToWorld(e.clientX, e.clientY);
-        slingshot.curWorldX = wPos.x;
-        slingshot.curWorldY = wPos.y;
+        slingshot.curX = wPos.x; slingshot.curY = wPos.y; slingshot.curZ = wPos.z || 0;
         if (Math.hypot(e.clientX - slingshot.startClientX, e.clientY - slingshot.startClientY) > 8) {
           slingshot.moved = true;
         }
@@ -1112,30 +1220,26 @@
     });
 
     const endPointer = (e) => {
-      if (camera.panning && e.pointerId === camera.pointerId) {
-        camera.panning = false;
-        camera.pointerId = null;
+      if (cam3dDrag && e.pointerId === cam3dDrag.pointerId) {
+        cam3dDrag = null;
+        el.stage.classList.remove('is-panning');
+        return;
+      }
+      if (camera2d.panning && e.pointerId === camera2d.pointerId) {
+        camera2d.panning = false;
+        camera2d.pointerId = null;
         el.stage.classList.remove('is-panning');
         return;
       }
       if (slingshot && e.pointerId === slingshot.pointerId) {
         const s = slingshot;
         slingshot = null;
-        let vx = (s.startWorldX - s.curWorldX) * 2.1;
-        let vy = (s.startWorldY - s.curWorldY) * 2.1;
-        if (!s.moved && state.autoOrbit) {
-          const orb = PHYSICS.computeCircularVelocity(s.startWorldX, s.startWorldY, state.bodies, state.G);
-          vx = orb.vx;
-          vy = orb.vy;
-        }
+        const { vx, vy, vz } = computeLaunchVelocity(s);
         pushHistory();
         const body = PHYSICS.makeBody({
-          type: s.type,
-          mass: s.mass,
-          x: s.startWorldX,
-          y: s.startWorldY,
-          vx,
-          vy,
+          type: s.type, mass: s.mass,
+          x: s.startX, y: s.startY, z: s.startZ,
+          vx, vy, vz,
         });
         state.bodies.push(body);
         selectedBodyId = body.id;
@@ -1144,23 +1248,25 @@
         saveState(true);
       }
     };
-    el.canvas.addEventListener('pointerup', endPointer);
-    el.canvas.addEventListener('pointercancel', endPointer);
+    el.stage.addEventListener('pointerup', endPointer);
+    el.stage.addEventListener('pointercancel', endPointer);
 
-    // Trackpad-friendly wheel: Ctrl+wheel / pinch = Zoom; normal scroll = Pan
+    // Trackpad wheel: Ctrl+wheel / pinch = Zoom; normal scroll = Pan
     el.stage.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) {
         const factor = Math.exp(-e.deltaY * 0.0045);
         zoomAt(Math.max(0.75, Math.min(1.3, factor)), e.clientX, e.clientY);
+      } else if (state.viewMode === '3d' && r3d.available) {
+        followBodyId = null;
+        r3d.panBy(-e.deltaX * 0.85, -e.deltaY * 0.85);
       } else {
         followBodyId = null;
-        camera.x += e.deltaX / camera.scale;
-        camera.y += e.deltaY / camera.scale;
+        camera2d.x += e.deltaX / camera2d.scale;
+        camera2d.y += e.deltaY / camera2d.scale;
       }
     }, { passive: false });
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -1170,60 +1276,39 @@
       if (e.key === 'Escape') {
         if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
         else if (slingshot) slingshot = null;
-        else if (selectedBodyId) {
-          selectedBodyId = null;
-          updateInspector();
-        }
+        else if (selectedBodyId) { selectedBodyId = null; updateInspector(); }
         return;
       }
-      if (e.code === 'Space') {
-        e.preventDefault();
-        togglePause();
-        return;
-      }
-      if (mod && k === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        undo();
-        return;
-      }
-      if ((mod && k === 'z' && e.shiftKey) || (mod && k === 'y')) {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      if (!mod && k === 'f') {
-        fitView();
-        AUDIO.click();
-        return;
-      }
-      if (!mod && k === 'r') {
-        loadPreset(state.presetId, false);
-        return;
-      }
+      if (e.code === 'Space') { e.preventDefault(); togglePause(); return; }
+      if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+      if ((mod && k === 'z' && e.shiftKey) || (mod && k === 'y')) { e.preventDefault(); redo(); return; }
+      if (!mod && k === 'f') { fitView(); AUDIO.click(); return; }
+      if (!mod && k === 'r') { loadPreset(state.presetId, false); return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBodyId) {
         e.preventDefault();
         pushHistory();
         state.bodies = state.bodies.filter((b) => b.id !== selectedBodyId);
         if (followBodyId === selectedBodyId) followBodyId = null;
         selectedBodyId = null;
-        updateInspector();
-        saveState(true);
-        AUDIO.deleteBody();
+        updateInspector(); saveState(true); AUDIO.deleteBody();
       }
     });
   }
 
   function init() {
     initStarfield();
-    resizeCanvas();
-    renderBodyTypeBar();
+    if (window.GRAVITY_RENDERER_3D) {
+      r3d = window.GRAVITY_RENDERER_3D.create(el.canvas3d);
+    }
+    resizeAll();
+    renderBodyPalette();
     loadInitialState();
     bindEvents();
     if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
       window.RDEV_CLOUD.bindAdminTrigger(el.btnAuth, null, { variant: 'header' });
     }
     syncFromCloud();
-    rafId = requestAnimationFrame(stepFrame);
+    requestAnimationFrame(stepFrame);
   }
 
   window.addEventListener('DOMContentLoaded', init);
