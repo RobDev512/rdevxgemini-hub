@@ -301,7 +301,47 @@ select {
   z-index: 5;
 }
 
-/* Dock flotante inferior dentro del lienzo */
+/* Popover selector de cuerpo y masa */
+.body-picker-popover {
+  position: absolute;
+  bottom: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  width: min(440px, calc(100% - 20px));
+  padding: 0.65rem 0.78rem;
+  border-radius: 1rem;
+  background: rgba(7, 11, 22, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+}
+
+.body-picker-popover.hidden {
+  display: none;
+}
+
+.body-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.72rem;
+  border-radius: 0.75rem;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ecfeff;
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid rgba(34, 211, 238, 0.58);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.body-picker-trigger:hover {
+  background: rgba(6, 182, 212, 0.28);
+  border-color: rgba(34, 211, 238, 0.85);
+}
+
+/* Dock flotante slim de 1 sola fila */
 .creation-dock {
   position: absolute;
   bottom: 12px;
@@ -309,13 +349,14 @@ select {
   transform: translateX(-50%);
   z-index: 20;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: 0.42rem;
-  padding: 0.42rem 0.65rem;
-  max-width: calc(100% - 20px);
-  border-radius: 1.05rem;
+  padding: 0.36rem 0.55rem;
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  border-radius: 999px;
   background: rgba(7, 11, 22, 0.88);
   border: 1px solid rgba(56, 189, 248, 0.34);
   backdrop-filter: blur(16px);
@@ -326,7 +367,7 @@ select {
 /* Inspector flotante del cuerpo seleccionado (encima del dock) */
 .body-inspector {
   position: absolute;
-  bottom: 68px;
+  bottom: 62px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 21;
@@ -403,7 +444,8 @@ select {
 @media (max-width: 639px) {
   .custom-dropdown-btn { min-width: 155px; }
   .gravity-stage { height: 74vh; min-height: 440px; }
-  .creation-dock { bottom: 44px; padding: 0.36rem 0.5rem; gap: 0.3rem; }
-  .body-inspector { bottom: 130px; }
+  .creation-dock { bottom: 44px; padding: 0.32rem 0.45rem; gap: 0.28rem; }
+  .body-picker-popover { bottom: 94px; }
+  .body-inspector { bottom: 94px; }
   .rdev-hub-back { bottom: 8px; left: 8px; font-size: 11px; padding: 5px 10px; }
 }

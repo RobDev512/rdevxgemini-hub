@@ -46,12 +46,12 @@ window.GRAVITY_AUDIO = (function () {
 
     ambientMaster = ac.createGain();
     ambientMaster.gain.setValueAtTime(0.0001, ac.currentTime);
-    ambientMaster.gain.linearRampToValueAtTime(0.055, ac.currentTime + 2.4);
+    ambientMaster.gain.linearRampToValueAtTime(0.28, ac.currentTime + 1.4);
 
     ambientFilter = ac.createBiquadFilter();
     ambientFilter.type = 'lowpass';
-    ambientFilter.frequency.setValueAtTime(420, ac.currentTime);
-    ambientFilter.Q.setValueAtTime(1.1, ac.currentTime);
+    ambientFilter.frequency.setValueAtTime(820, ac.currentTime);
+    ambientFilter.Q.setValueAtTime(1.15, ac.currentTime);
 
     ambientFilter.connect(ambientMaster);
     ambientMaster.connect(ac.destination);
@@ -60,8 +60,8 @@ window.GRAVITY_AUDIO = (function () {
     const lfo = ac.createOscillator();
     const lfoGain = ac.createGain();
     lfo.type = 'sine';
-    lfo.frequency.setValueAtTime(0.07, ac.currentTime);
-    lfoGain.gain.setValueAtTime(190, ac.currentTime);
+    lfo.frequency.setValueAtTime(0.09, ac.currentTime);
+    lfoGain.gain.setValueAtTime(260, ac.currentTime);
     lfo.connect(lfoGain);
     lfoGain.connect(ambientFilter.frequency);
     lfo.start();
@@ -74,13 +74,26 @@ window.GRAVITY_AUDIO = (function () {
       const g = ac.createGain();
       osc.type = i < 2 ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(freq, ac.currentTime);
-      osc.detune.setValueAtTime((i % 2 === 0 ? -5 : 5), ac.currentTime);
-      g.gain.setValueAtTime(i < 2 ? 0.34 : 0.14, ac.currentTime);
+      osc.detune.setValueAtTime((i % 2 === 0 ? -5.5 : 5.5), ac.currentTime);
+      g.gain.setValueAtTime(i < 2 ? 0.38 : 0.18, ac.currentTime);
       osc.connect(g);
       g.connect(ambientFilter);
       osc.start();
       ambientOscs.push({ osc, gain: g, voiceIdx: i });
     });
+
+    // Immediate welcoming crystalline shimmer
+    const welcome = ac.createOscillator();
+    const wGain = ac.createGain();
+    welcome.type = 'sine';
+    welcome.frequency.setValueAtTime(587.33, ac.currentTime);
+    wGain.gain.setValueAtTime(0.0001, ac.currentTime);
+    wGain.gain.linearRampToValueAtTime(0.075, ac.currentTime + 0.15);
+    wGain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 2.2);
+    welcome.connect(wGain);
+    wGain.connect(ambientMaster);
+    welcome.start();
+    welcome.stop(ac.currentTime + 2.4);
 
     // Slowly morph chords every 9 seconds
     chordTimer = setInterval(() => {
@@ -106,7 +119,7 @@ window.GRAVITY_AUDIO = (function () {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.018, now + 0.35);
+      g.gain.linearRampToValueAtTime(0.085, now + 0.32);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
       osc.connect(g);
       g.connect(ambientMaster);

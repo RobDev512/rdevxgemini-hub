@@ -133,62 +133,92 @@ window.GRAVITY_RENDERER_3D = (function () {
       return tex;
     }
 
+    // Fast seamless 3D value noise & FBM for seam-free spherical ImageData textures
+    function hash3(ix, iy, iz, seed) {
+      let h = (ix * 374761393 + iy * 668265263 + iz * 2147483647 + seed * 1274126177) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    }
+
+    function noise3(x, y, z, seed) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      let fx = x - ix, fy = y - iy, fz = z - iz;
+      fx = fx * fx * (3 - 2 * fx);
+      fy = fy * fy * (3 - 2 * fy);
+      fz = fz * fz * (3 - 2 * fz);
+      const n000 = hash3(ix, iy, iz, seed);
+      const n100 = hash3(ix + 1, iy, iz, seed);
+      const n010 = hash3(ix, iy + 1, iz, seed);
+      const n110 = hash3(ix + 1, iy + 1, iz, seed);
+      const n001 = hash3(ix, iy, iz + 1, seed);
+      const n101 = hash3(ix + 1, iy, iz + 1, seed);
+      const n011 = hash3(ix, iy + 1, iz + 1, seed);
+      const n111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+      const nx00 = n000 + (n100 - n000) * fx;
+      const nx10 = n010 + (n110 - n010) * fx;
+      const nx01 = n001 + (n101 - n001) * fx;
+      const nx11 = n011 + (n111 - n011) * fx;
+      const nxy0 = nx00 + (nx10 - nx00) * fy;
+      const nxy1 = nx01 + (nx11 - nx01) * fy;
+      return nxy0 + (nxy1 - nxy0) * fz;
+    }
+
+    function fbm3(x, y, z, octaves, seed) {
+      let sum = 0, amp = 0.5, freq = 1, norm = 0;
+      for (let i = 0; i < octaves; i += 1) {
+        sum += noise3(x * freq, y * freq, z * freq, seed + i * 17) * amp;
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.02;
+      }
+      return sum / norm;
+    }
+
     function makeSolarTexture(baseHex, isRedGiant) {
-      const key = `solar:${baseHex}:${isRedGiant}`;
+      const key = `solar_fbm:${baseHex}:${isRedGiant}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 512, h = 256;
+      const w = 384, h = 192;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
-      const base = hexToRgb(baseHex);
-      const rng = seededRand(hashString(key));
+      const img = c.createImageData(w, h);
+      const d = img.data;
+      const seed = hashString(key) & 0xffff;
 
-      c.fillStyle = rgbStr(base.r, base.g, base.b);
-      c.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 1) {
+        const v = (y + 0.5) / h;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi);
+        const ny = Math.cos(phi);
+        for (let x = 0; x < w; x += 1) {
+          const theta = (x / w) * Math.PI * 2;
+          const nx = Math.cos(theta) * sinP;
+          const nz = Math.sin(theta) * sinP;
+          // Domain-warped plasma granulation
+          const warp = fbm3(nx * 3.2, ny * 3.2, nz * 3.2, 3, seed);
+          const gran = fbm3(nx * 6.5 + warp * 1.1, ny * 6.5 + warp * 1.1, nz * 6.5 + warp * 1.1, 4, seed + 5);
+          const micro = fbm3(nx * 14, ny * 14, nz * 14, 2, seed + 13);
+          const t = Math.max(0, Math.min(1, gran * 0.72 + micro * 0.28 + 0.14));
 
-      // Dense multi-scale convective plasma cells
-      for (let i = 0; i < 900; i += 1) {
-        const x = rng() * w;
-        const y = rng() * h;
-        const r = 3 + rng() * 22;
-        const hot = rng() > 0.32;
-        const g = c.createRadialGradient(x, y, 0, x, y, r);
-        if (hot) {
-          g.addColorStop(0, isRedGiant ? 'rgba(255, 210, 140, 0.58)' : 'rgba(255, 253, 215, 0.78)');
-          g.addColorStop(1, 'rgba(255, 140, 40, 0)');
-        } else {
-          g.addColorStop(0, isRedGiant ? 'rgba(85, 8, 22, 0.7)' : 'rgba(165, 45, 8, 0.55)');
-          g.addColorStop(1, 'rgba(120, 30, 0, 0)');
+          // Incandescent blackbody ramp (bright white-gold center, rich fiery orange lanes, NO muddy black blotches)
+          let r, g, b;
+          if (isRedGiant) {
+            r = 155 + t * 100;
+            g = Math.pow(t, 1.55) * 195;
+            b = Math.pow(t, 2.9) * 125;
+          } else {
+            r = 215 + t * 40;
+            g = 90 + Math.pow(t, 1.2) * 165;
+            b = Math.pow(t, 2.15) * 215;
+          }
+          const idx = (y * w + x) * 4;
+          d[idx] = clamp255(r);
+          d[idx + 1] = clamp255(g);
+          d[idx + 2] = clamp255(b);
+          d[idx + 3] = 255;
         }
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(x, y, r, 0, Math.PI * 2);
-        c.fill();
       }
-      // Bright faculae filaments
-      c.strokeStyle = isRedGiant ? 'rgba(254, 215, 170, 0.25)' : 'rgba(254, 249, 195, 0.34)';
-      c.lineWidth = 1.4;
-      for (let i = 0; i < 42; i += 1) {
-        const x = rng() * w;
-        const y = 18 + rng() * (h - 36);
-        c.beginPath();
-        c.arc(x, y, 8 + rng() * 18, rng() * Math.PI, rng() * Math.PI + 1.4);
-        c.stroke();
-      }
-      // Sunspots with penumbra
-      for (let i = 0; i < 9; i += 1) {
-        const x = rng() * w;
-        const y = 40 + rng() * (h - 80);
-        const r = 4 + rng() * 9;
-        c.fillStyle = isRedGiant ? 'rgba(90, 12, 24, 0.55)' : 'rgba(140, 40, 10, 0.55)';
-        c.beginPath();
-        c.ellipse(x, y, r * 1.6, r * 1.25, rng() * Math.PI, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = 'rgba(35, 6, 4, 0.78)';
-        c.beginPath();
-        c.ellipse(x, y, r * 0.8, r * 0.65, rng() * Math.PI, 0, Math.PI * 2);
-        c.fill();
-      }
+      c.putImageData(img, 0, 0);
       const tex = new THREE.CanvasTexture(cv);
       tex.wrapS = THREE.RepeatWrapping;
       texCache.set(key, tex);
@@ -196,42 +226,56 @@ window.GRAVITY_RENDERER_3D = (function () {
     }
 
     function makeGasGiantTexture(baseHex) {
-      const key = `gas:${baseHex}`;
+      const key = `gas_fbm:${baseHex}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 512, h = 256;
+      const w = 384, h = 192;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
+      const img = c.createImageData(w, h);
+      const d = img.data;
       const base = hexToRgb(baseHex);
-      const rng = seededRand(hashString(key));
+      const seed = hashString(key) & 0xffff;
 
       for (let y = 0; y < h; y += 1) {
-        const t = y / h;
-        const wave = Math.sin(t * Math.PI * 13) * 28 + Math.cos(t * Math.PI * 29) * 16 + Math.sin(t * Math.PI * 52) * 7 + (rng() - 0.5) * 6;
-        const poleDark = 1 - Math.pow(Math.abs(t - 0.5) * 2, 2.0) * 0.42;
-        c.fillStyle = rgbStr((base.r + wave) * poleDark, (base.g + wave * 0.82) * poleDark, (base.b + wave * 0.58) * poleDark);
-        c.fillRect(0, y, w, 1);
-      }
-      // Swirling turbulent cloud streaks & chevrons
-      for (let i = 0; i < 120; i += 1) {
-        const y = rng() * h;
-        const thick = 1.2 + rng() * 4.5;
-        c.fillStyle = rng() > 0.48 ? 'rgba(255,248,225,0.2)' : 'rgba(82,42,14,0.22)';
-        c.fillRect(rng() * w, y, 36 + rng() * 140, thick);
-      }
-      // Great Red Spot with inner swirl
-      const sx = 180 + rng() * 150;
-      const sy = h * (0.58 + rng() * 0.12);
-      const sg = c.createRadialGradient(sx, sy, 3, sx, sy, 34);
-      sg.addColorStop(0, 'rgba(154, 42, 20, 0.92)');
-      sg.addColorStop(0.5, 'rgba(218, 98, 48, 0.72)');
-      sg.addColorStop(0.85, 'rgba(248, 198, 148, 0.35)');
-      sg.addColorStop(1, 'rgba(220, 118, 62, 0)');
-      c.fillStyle = sg;
-      c.beginPath();
-      c.ellipse(sx, sy, 38, 19, 0, 0, Math.PI * 2);
-      c.fill();
+        const v = (y + 0.5) / h;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi);
+        const ny = Math.cos(phi);
+        const poleDark = 1 - Math.pow(Math.abs(ny), 2.3) * 0.4;
+        for (let x = 0; x < w; x += 1) {
+          const u = x / w;
+          const theta = u * Math.PI * 2;
+          const nx = Math.cos(theta) * sinP;
+          const nz = Math.sin(theta) * sinP;
+          const turb = fbm3(nx * 3.8, ny * 8.5, nz * 3.8, 4, seed);
+          const lat = ny + (turb - 0.5) * 0.16;
+          const band1 = Math.sin(lat * 18) * 0.5 + 0.5;
+          const band2 = Math.cos(lat * 39 + turb * 2.5) * 0.5 + 0.5;
+          const mix = band1 * 0.65 + band2 * 0.35;
 
+          // Great Red Spot
+          const du = ((u - 0.52) + 1.5) % 1 - 0.5;
+          const dv = v - 0.63;
+          const spotDist = Math.hypot(du * 7.5, dv * 15);
+          const spot = spotDist < 1 ? Math.pow(1 - spotDist, 1.35) : 0;
+
+          let r = (base.r * (0.62 + mix * 0.58) + 28 * mix) * poleDark;
+          let g = (base.g * (0.58 + mix * 0.56) + 22 * mix) * poleDark;
+          let b = (base.b * (0.55 + mix * 0.62) + 18 * mix) * poleDark;
+          if (spot > 0) {
+            r = r * (1 - spot * 0.72) + 205 * (spot * 0.72);
+            g = g * (1 - spot * 0.72) + 78 * (spot * 0.72);
+            b = b * (1 - spot * 0.72) + 42 * (spot * 0.72);
+          }
+          const idx = (y * w + x) * 4;
+          d[idx] = clamp255(r);
+          d[idx + 1] = clamp255(g);
+          d[idx + 2] = clamp255(b);
+          d[idx + 3] = 255;
+        }
+      }
+      c.putImageData(img, 0, 0);
       const tex = new THREE.CanvasTexture(cv);
       tex.wrapS = THREE.RepeatWrapping;
       texCache.set(key, tex);
@@ -264,54 +308,63 @@ window.GRAVITY_RENDERER_3D = (function () {
     }
 
     function makeHabitableTexture(baseHex) {
-      const key = `hab:${baseHex}`;
+      const key = `hab_fbm:${baseHex}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 512, h = 256;
+      const w = 384, h = 192;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
-      const rng = seededRand(hashString(key));
+      const img = c.createImageData(w, h);
+      const d = img.data;
+      const seed = hashString(key) & 0xffff;
 
-      const og = c.createLinearGradient(0, 0, 0, h);
-      og.addColorStop(0, '#082f49');
-      og.addColorStop(0.3, '#0369a1');
-      og.addColorStop(0.5, '#0284c7');
-      og.addColorStop(0.7, '#0369a1');
-      og.addColorStop(1, '#082f49');
-      c.fillStyle = og;
-      c.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 1) {
+        const v = (y + 0.5) / h;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi);
+        const ny = Math.cos(phi);
+        const absLat = Math.abs(ny);
+        for (let x = 0; x < w; x += 1) {
+          const theta = (x / w) * Math.PI * 2;
+          const nx = Math.cos(theta) * sinP;
+          const nz = Math.sin(theta) * sinP;
+          const elev = fbm3(nx * 2.5, ny * 2.5, nz * 2.5, 5, seed);
+          const clouds = fbm3(nx * 3.6 + 1.2, ny * 5.2, nz * 3.6 - 0.7, 4, seed + 29);
 
-      // Clustered continents with turquoise coastal shelves
-      for (let i = 0; i < 8; i += 1) {
-        const cx = rng() * w;
-        const cy = 48 + rng() * (h - 96);
-        for (let k = 0; k < 7; k += 1) {
-          const lx = (cx + (rng() - 0.5) * 65 + w) % w;
-          const ly = cy + (rng() - 0.5) * 34;
-          const rx = 14 + rng() * 28;
-          const ry = 10 + rng() * 20;
-          c.fillStyle = 'rgba(14, 165, 233, 0.45)';
-          c.beginPath();
-          c.ellipse(lx, ly, rx + 5, ry + 4, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = k > 4 ? 'rgba(194, 158, 92, 0.85)' : 'rgba(28, 148, 86, 0.92)';
-          c.beginPath();
-          c.ellipse(lx, ly, rx, ry, (rng() - 0.5) * 1.2, 0, Math.PI * 2);
-          c.fill();
+          let r, g, b;
+          if (absLat > 0.86 - (elev - 0.5) * 0.14) {
+            r = 235; g = 244; b = 252; // Polar ice cap
+          } else if (elev < 0.49) {
+            const shelf = Math.max(0, (elev - 0.42) / 0.07);
+            r = 4 + shelf * 16;
+            g = 52 + shelf * 112;
+            b = 112 + shelf * 92;
+          } else if (elev < 0.54) {
+            r = 42; g = 148; b = 78; // Coastal green
+          } else if (elev < 0.66) {
+            const dry = Math.max(0, Math.min(1, (0.38 - absLat) * 2.4));
+            r = 38 + dry * 158;
+            g = 128 + dry * 28;
+            b = 64 + dry * 18;
+          } else {
+            r = 165; g = 158; b = 152; // Mountain ridge
+          }
+
+          if (clouds > 0.58) {
+            const ca = Math.min(0.82, (clouds - 0.58) * 3.2);
+            r = r * (1 - ca) + 248 * ca;
+            g = g * (1 - ca) + 250 * ca;
+            b = b * (1 - ca) + 255 * ca;
+          }
+
+          const idx = (y * w + x) * 4;
+          d[idx] = clamp255(r);
+          d[idx + 1] = clamp255(g);
+          d[idx + 2] = clamp255(b);
+          d[idx + 3] = 255;
         }
       }
-      // Polar ice caps
-      c.fillStyle = 'rgba(241, 245, 249, 0.92)';
-      c.fillRect(0, 0, w, 18);
-      c.fillRect(0, h - 18, w, 18);
-      // Wispy swirling clouds
-      c.fillStyle = 'rgba(255, 255, 255, 0.36)';
-      for (let i = 0; i < 64; i += 1) {
-        c.beginPath();
-        c.ellipse(rng() * w, 16 + rng() * (h - 32), 20 + rng() * 58, 2.5 + rng() * 6, (rng() - 0.5) * 0.25, 0, Math.PI * 2);
-        c.fill();
-      }
-
+      c.putImageData(img, 0, 0);
       const tex = new THREE.CanvasTexture(cv);
       tex.wrapS = THREE.RepeatWrapping;
       texCache.set(key, tex);
@@ -319,39 +372,51 @@ window.GRAVITY_RENDERER_3D = (function () {
     }
 
     function makeRockyTexture(baseHex, craters) {
-      const key = `rocky:${baseHex}:${craters}`;
+      const key = `rocky_fbm:${baseHex}:${craters}`;
       if (texCache.has(key)) return texCache.get(key);
-      const w = 512, h = 256;
+      const w = 384, h = 192;
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
       const c = cv.getContext('2d');
+      const img = c.createImageData(w, h);
+      const d = img.data;
       const base = hexToRgb(baseHex);
-      const rng = seededRand(hashString(key));
+      const seed = hashString(key) & 0xffff;
 
-      c.fillStyle = rgbStr(base.r, base.g, base.b);
-      c.fillRect(0, 0, w, h);
-
-      // Dark maria basins & regolith variation
-      for (let i = 0; i < 280; i += 1) {
-        const delta = (rng() - 0.5) * 68;
-        c.fillStyle = rgbStr(base.r + delta, base.g + delta, base.b + delta, 0.32);
-        c.beginPath();
-        c.arc(rng() * w, rng() * h, 6 + rng() * 24, 0, Math.PI * 2);
-        c.fill();
+      for (let y = 0; y < h; y += 1) {
+        const v = (y + 0.5) / h;
+        const phi = v * Math.PI;
+        const sinP = Math.sin(phi);
+        const ny = Math.cos(phi);
+        for (let x = 0; x < w; x += 1) {
+          const theta = (x / w) * Math.PI * 2;
+          const nx = Math.cos(theta) * sinP;
+          const nz = Math.sin(theta) * sinP;
+          const n = fbm3(nx * 4.2, ny * 4.2, nz * 4.2, 5, seed);
+          const shade = 0.56 + n * 0.78;
+          const idx = (y * w + x) * 4;
+          d[idx] = clamp255(base.r * shade);
+          d[idx + 1] = clamp255(base.g * shade);
+          d[idx + 2] = clamp255(base.b * shade);
+          d[idx + 3] = 255;
+        }
       }
-      // Multi-scale impact craters with bright ejecta rim
+      c.putImageData(img, 0, 0);
+
+      // Subtle shaded impact craters
+      const rng = seededRand(seed + 91);
       for (let i = 0; i < craters * 2; i += 1) {
         const x = rng() * w;
-        const y = rng() * h;
-        const r = 2.5 + rng() * 11;
-        c.fillStyle = rgbStr(base.r * 0.48, base.g * 0.48, base.b * 0.48, 0.62);
+        const y = 12 + rng() * (h - 24);
+        const r = 2 + rng() * 9;
+        c.fillStyle = rgbStr(base.r * 0.45, base.g * 0.45, base.b * 0.45, 0.42);
         c.beginPath();
         c.arc(x, y, r, 0, Math.PI * 2);
         c.fill();
-        c.strokeStyle = rgbStr(base.r + 58, base.g + 58, base.b + 58, 0.42);
-        c.lineWidth = 1.4;
+        c.strokeStyle = rgbStr(base.r + 52, base.g + 52, base.b + 52, 0.34);
+        c.lineWidth = 1.1;
         c.beginPath();
-        c.arc(x - 0.8, y - 0.8, r, 0, Math.PI * 2);
+        c.arc(x - 0.7, y - 0.7, r, 0, Math.PI * 2);
         c.stroke();
       }
 

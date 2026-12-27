@@ -702,21 +702,21 @@ window.GRAVITY_PHYSICS = (function () {
         return [];
       case 'solar_mini':
       default: {
-        const mSun = 2400;
-        const rEarth = 235;
-        const mEarth = 42;
+        const mSun = 6000;
+        const rEarth = 270;
+        const mEarth = 32;
         const vEarth = orbitalSpeed(mSun + mEarth, rEarth);
-        const dMoon = 18.5; // Well inside Earth's Hill sphere (~42) and safely clear of radii (8.5+2.6=11.1)
-        const vMoonRel = orbitalSpeed(mEarth + 0.35, dMoon);
+        const dMoon = 14.5; // ~44% of Earth's Hill radius (~32.7), clear of radii (8.5+2.4=10.9)
+        const vMoonRel = orbitalSpeed(mEarth + 0.12, dMoon);
         return zeroNetMomentum([
-          makeBody({ id: 'sm_sun', name: 'Sol', type: 'star', mass: mSun, radius: 22, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }),
-          makeBody({ id: 'sm_mer', name: 'Mercurio', type: 'asteroid', mass: 2, radius: 4.5, x: 105, y: 0, z: 4, vx: 0, vy: orbitalSpeed(mSun + 2, 105), vz: -6, color: '#cbd5e1' }),
-          makeBody({ id: 'sm_ven', name: 'Venus', type: 'rocky', mass: 9, radius: 7, x: -162, y: 0, z: -6, vx: 0, vy: -orbitalSpeed(mSun + 9, 162), vz: 6, color: '#fde047' }),
+          makeBody({ id: 'sm_sun', name: 'Sol', type: 'star', mass: mSun, radius: 23, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }),
+          makeBody({ id: 'sm_mer', name: 'Mercurio', type: 'asteroid', mass: 0.6, radius: 4.5, x: 105, y: 0, z: 4, vx: 0, vy: orbitalSpeed(mSun + 0.6, 105), vz: -6, color: '#cbd5e1' }),
+          makeBody({ id: 'sm_ven', name: 'Venus', type: 'rocky', mass: 2.2, radius: 7, x: -175, y: 0, z: -6, vx: 0, vy: -orbitalSpeed(mSun + 2.2, 175), vz: 6, color: '#fde047' }),
           makeBody({ id: 'sm_ear', name: 'Tierra', type: 'habitable', mass: mEarth, radius: 8.5, x: 0, y: -rEarth, z: 0, vx: vEarth, vy: 0, vz: 0, color: '#38bdf8' }),
-          makeBody({ id: 'sm_mon', name: 'Luna', type: 'moon', mass: 0.35, radius: 2.6, x: 0, y: -(rEarth + dMoon), z: 0, vx: vEarth + vMoonRel, vy: 0, vz: 0, color: '#e2e8f0' }),
-          makeBody({ id: 'sm_mar', name: 'Marte', type: 'rocky', mass: 7, radius: 6.5, x: 320, y: 0, z: 10, vx: 0, vy: orbitalSpeed(mSun + 7, 320), vz: -8, color: '#f87171' }),
-          makeBody({ id: 'sm_jup', name: 'Júpiter', type: 'gas', mass: 68, radius: 14, x: -435, y: 0, z: -14, vx: 0, vy: -orbitalSpeed(mSun + 68, 435), vz: 6, color: '#fbbf24' }),
-          makeBody({ id: 'sm_com', name: 'Cometa', type: 'comet', mass: 0.5, radius: 3.4, x: 390, y: -260, z: 54, vx: -135, vy: 120, vz: -22 }),
+          makeBody({ id: 'sm_mon', name: 'Luna', type: 'moon', mass: 0.12, radius: 2.4, x: 0, y: -(rEarth + dMoon), z: 0, vx: vEarth + vMoonRel, vy: 0, vz: 0, color: '#e2e8f0' }),
+          makeBody({ id: 'sm_mar', name: 'Marte', type: 'rocky', mass: 1.4, radius: 6.5, x: 370, y: 0, z: 12, vx: 0, vy: orbitalSpeed(mSun + 1.4, 370), vz: -8, color: '#f87171' }),
+          makeBody({ id: 'sm_jup', name: 'Júpiter', type: 'gas', mass: 32, radius: 14.5, x: -500, y: 0, z: -18, vx: 0, vy: -orbitalSpeed(mSun + 32, 500), vz: 8, color: '#fbbf24' }),
+          makeBody({ id: 'sm_com', name: 'Cometa', type: 'comet', mass: 0.25, radius: 3.4, x: 520, y: 0, z: 85, vx: 0, vy: orbitalSpeed(mSun, 520) * 0.72, vz: 28 }),
         ]);
       }
     }

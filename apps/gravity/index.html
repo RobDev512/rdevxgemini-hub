@@ -196,9 +196,22 @@
         <button id="btn-insp-delete" type="button" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-[10.5px] font-bold text-rose-200 transition" title="Eliminar (Supr)">Borrar</button>
       </div>
 
-      <!-- Dock flotante inferior dentro del lienzo (todo al alcance sin subir/bajar) -->
+      <!-- Popover selector de cuerpo y masa (se abre encima del dock) -->
+      <div id="body-picker-popover" class="body-picker-popover hidden" role="dialog" aria-label="Elegir cuerpo celeste">
+        <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/90">
+          <div id="body-cat-tabs" class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/90 border border-slate-800" role="tablist" aria-label="Categorías"></div>
+          <label class="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-slate-300" title="Multiplicador de masa">
+            <span class="text-slate-400">Masa</span>
+            <input id="mass-slider" type="range" min="0.25" max="4" step="0.25" value="1" class="w-16 accent-amber-400" />
+            <span id="mass-val" class="tabular-nums min-w-[28px] text-amber-200">1.0×</span>
+          </label>
+        </div>
+        <div id="body-type-bar" class="flex flex-wrap items-center gap-1.5 pt-2" role="group" aria-label="Cuerpo"></div>
+      </div>
+
+      <!-- Dock flotante slim de 1 sola fila -->
       <div id="creation-dock" class="creation-dock" role="toolbar" aria-label="Herramientas de creación">
-        <div id="tool-group" class="flex items-center gap-1">
+        <div id="tool-group" class="flex items-center gap-1 shrink-0">
           <button type="button" data-tool="orbit" class="tool-btn is-active" title="1 clic coloca el cuerpo en órbita circular estable">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><circle cx="18.5" cy="6" r="2"/></svg>
             <span class="hidden sm:inline">Órbita</span>
@@ -213,21 +226,18 @@
           </button>
         </div>
 
-        <span class="w-px h-5 bg-slate-700/80 hidden sm:inline-block"></span>
+        <span class="w-px h-5 bg-slate-700/80 shrink-0"></span>
 
-        <div id="body-cat-tabs" class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/90 border border-slate-800" role="tablist" aria-label="Categorías"></div>
-        <div id="body-type-bar" class="flex flex-wrap items-center gap-1" role="group" aria-label="Cuerpo"></div>
+        <button id="btn-body-picker" type="button" class="body-picker-trigger shrink-0" aria-expanded="false" aria-controls="body-picker-popover" title="Elegir tipo de cuerpo y masa">
+          <span id="picker-icon" class="inline-flex items-center"></span>
+          <span id="picker-label">Habitable</span>
+          <svg class="w-3 h-3 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
 
-        <span class="w-px h-5 bg-slate-700/80 hidden md:inline-block"></span>
+        <span class="w-px h-5 bg-slate-700/80 shrink-0"></span>
 
-        <label class="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-300" title="Multiplicador de masa">
-          <span class="text-slate-400">Masa</span>
-          <input id="mass-slider" type="range" min="0.25" max="4" step="0.25" value="1" class="w-12 sm:w-14 accent-amber-400" />
-          <span id="mass-val" class="tabular-nums min-w-[26px] text-amber-200">1.0×</span>
-        </label>
-
-        <button id="btn-add-belt" type="button" class="action-pill" title="Genera un cinturón de 14 asteroides">+ Cinturón</button>
-        <button id="btn-add-comets" type="button" class="action-pill action-pill-cyan" title="Lanza 6 cometas en órbitas excéntricas">+ Cometas</button>
+        <button id="btn-add-belt" type="button" class="action-pill shrink-0" title="Genera un cinturón de 14 asteroides">+ Cinturón</button>
+        <button id="btn-add-comets" type="button" class="action-pill action-pill-cyan shrink-0" title="Lanza 6 cometas en órbitas excéntricas">+ Cometas</button>
       </div>
     </div>
   </main>

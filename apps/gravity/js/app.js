@@ -116,6 +116,10 @@
 
     bodyCatTabs: document.getElementById('body-cat-tabs'),
     bodyTypeBar: document.getElementById('body-type-bar'),
+    btnBodyPicker: document.getElementById('btn-body-picker'),
+    bodyPickerPopover: document.getElementById('body-picker-popover'),
+    pickerIcon: document.getElementById('picker-icon'),
+    pickerLabel: document.getElementById('picker-label'),
     massSlider: document.getElementById('mass-slider'),
     massVal: document.getElementById('mass-val'),
 
@@ -449,6 +453,29 @@
         <span>${escapeHtml(def.name)}</span>
       </button>`;
     }).join('');
+
+    if (el.pickerIcon && el.pickerLabel) {
+      const activeDef = PHYSICS.BODY_TYPES[state.activeType] || PHYSICS.BODY_TYPES.habitable;
+      el.pickerIcon.innerHTML = bodyTypeIcon(activeDef.type);
+      el.pickerLabel.textContent = activeDef.name;
+    }
+  }
+
+  function closeBodyPicker() {
+    if (el.bodyPickerPopover) el.bodyPickerPopover.classList.add('hidden');
+    if (el.btnBodyPicker) el.btnBodyPicker.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleBodyPicker() {
+    if (!el.bodyPickerPopover) return;
+    const isHidden = el.bodyPickerPopover.classList.toggle('hidden');
+    if (el.btnBodyPicker) el.btnBodyPicker.setAttribute('aria-expanded', String(!isHidden));
+    if (!isHidden) {
+      // Hide inspector temporarily so popover never overlaps it
+      el.inspector.classList.add('hidden');
+    } else {
+      updateInspector();
+    }
   }
 
   function renderPresetMenu() {
@@ -1244,7 +1271,20 @@
     });
     document.addEventListener('click', (e) => {
       if (!el.presetDropdown.contains(e.target)) closePresetMenu();
+      if (el.bodyPickerPopover && !el.bodyPickerPopover.classList.contains('hidden')) {
+        if (!el.bodyPickerPopover.contains(e.target) && el.btnBodyPicker && !el.btnBodyPicker.contains(e.target)) {
+          closeBodyPicker();
+        }
+      }
     });
+    if (el.bodyPickerPopover) el.bodyPickerPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+    if (el.btnBodyPicker) {
+      el.btnBodyPicker.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBodyPicker();
+        AUDIO.click();
+      });
+    }
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
 
     el.speedGroup.addEventListener('click', (e) => {
@@ -1301,7 +1341,9 @@
       const btn = e.target.closest('[data-body-type]');
       if (!btn) return;
       state.activeType = btn.getAttribute('data-body-type');
-      renderBodyPalette(); AUDIO.click();
+      renderBodyPalette();
+      closeBodyPicker();
+      AUDIO.click();
     });
 
     el.btnTrails.addEventListener('click', () => { state.showTrails = !state.showTrails; updateControlsUI(); saveState(false); AUDIO.click(); });
@@ -1348,7 +1390,7 @@
     // Unified pointer handlers on stage
     el.stage.addEventListener('contextmenu', (e) => e.preventDefault());
     el.stage.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#body-inspector, #creation-dock, #visual-toggles')) return;
+      if (e.target.closest('#body-inspector, #creation-dock, #body-picker-popover, #visual-toggles')) return;
       AUDIO.unlock();
 
       const isCameraGesture = state.tool === 'camera' || e.button === 2 || e.button === 1;
@@ -1467,6 +1509,7 @@
 
       if (e.key === 'Escape') {
         if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
+        else if (el.bodyPickerPopover && !el.bodyPickerPopover.classList.contains('hidden')) closeBodyPicker();
         else if (slingshot) slingshot = null;
         else if (selectedBodyId) { selectedBodyId = null; updateInspector(); }
         return;
