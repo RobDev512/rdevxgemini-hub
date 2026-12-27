@@ -1,9 +1,9 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.0 · MOTOR 3D THREE.JS (window.DADO_ENGINE)
- * - Dados poliédricos reales: D4, D6, D8, D10, D12, D20 con números en Canvas
- * - Física 3D de rebote sobre tapete oscuro con sombras suaves y choque entre dados
- * - Resultado criptográfico justo (crypto.getRandomValues) alineado al rostro visible
+ * DADO 3D & RETOS v1.0 · MOTOR 3D THREE.JS + FÍSICA REALISTA CANNON.JS
+ * - Cuerpos rígidos poliédricos reales (Box para D6, ConvexPolyhedron para D4..D20)
+ * - Rebotan sobre vértices, aristas y caras reales con fricción y colisiones entre sí
+ * - CERO slerp ni auto-acomodo artificial: se lee la cara superior real al detenerse
  * =========================================================================
  */
 window.DADO_ENGINE = (function () {
@@ -19,25 +19,36 @@ window.DADO_ENGINE = (function () {
   };
 
   let THREE = null;
+  let CANNON = null;
   let canvas = null;
   let renderer = null;
   let scene = null;
   let camera = null;
+  let world = null;
+  let diceMat = null;
+  let wallBodies = null;
   let activeDice = [];
   let geometryCache = {};
   let rafId = null;
   let lastTime = 0;
   let rolling = false;
   let rollResolver = null;
-  let settleStarted = false;
-  let settleElapsed = 0;
   let rollElapsed = 0;
   let boundsX = 4.6;
-  let boundsZ = 2.9;
+  let boundsZ = 2.65;
   let resizeObserver = null;
   let flickVec = { x: 0, z: 0 };
   let dragStart = null;
   let onBounceCb = null;
+
+  function secureFloat() {
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      return buf[0] / 4294967296;
+    }
+    return Math.random();
+  }
 
   function secureInt(maxExclusive) {
     if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
@@ -53,28 +64,6 @@ window.DADO_ENGINE = (function () {
     return Math.floor(Math.random() * maxExclusive);
   }
 
-  function getDieColor(sides) {
-    return DIE_COLORS[sides] || DIE_COLORS[6];
-  }
-
-  function getDieRadius(sides) {
-    if (sides === 4) return 0.72;
-    if (sides === 6) return 0.68;
-    if (sides === 8) return 0.7;
-    if (sides === 10) return 0.72;
-    if (sides === 12) return 0.74;
-    return 0.78;
-  }
-
-  function secureFloat() {
-    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
-      const buf = new Uint32Array(1);
-      window.crypto.getRandomValues(buf);
-      return buf[0] / 4294967296;
-    }
-    return Math.random();
-  }
-
   function randomUniformQuaternion() {
     const u1 = secureFloat();
     const u2 = secureFloat() * Math.PI * 2;
@@ -87,6 +76,19 @@ window.DADO_ENGINE = (function () {
       sq2 * Math.sin(u3),
       sq2 * Math.cos(u3)
     ).normalize();
+  }
+
+  function getDieColor(sides) {
+    return DIE_COLORS[sides] || DIE_COLORS[6];
+  }
+
+  function getDieRadius(sides) {
+    if (sides === 4) return 0.72;
+    if (sides === 6) return 0.68;
+    if (sides === 8) return 0.7;
+    if (sides === 10) return 0.72;
+    if (sides === 12) return 0.74;
+    return 0.78;
   }
 
   function createRoundedBoxGeometry(size, bevelRadius, segments) {
@@ -122,7 +124,6 @@ window.DADO_ENGINE = (function () {
     c.height = size;
     const ctx = c.getContext('2d');
 
-    // Glossy warm ivory-white surface
     const grad = ctx.createRadialGradient(size * 0.42, size * 0.36, 14, size * 0.5, size * 0.5, size * 0.72);
     grad.addColorStop(0, '#ffffff');
     grad.addColorStop(0.72, '#f1f5f9');
@@ -130,7 +131,6 @@ window.DADO_ENGINE = (function () {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Keep pips well inside [0.27..0.73] so bevels never distort them
     const lo = size * 0.28;
     const mid = size * 0.5;
     const hi = size * 0.72;
@@ -149,13 +149,11 @@ window.DADO_ENGINE = (function () {
     pts.forEach(function (pt) {
       const x = pt[0];
       const y = pt[1];
-      // Subtle recessed rim highlight
       ctx.beginPath();
       ctx.arc(x + 1.5, y + 2, pipR + 2, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fill();
 
-      // Inner dimple shading
       const pg = ctx.createRadialGradient(x - pipR * 0.25, y - pipR * 0.28, pipR * 0.15, x, y, pipR);
       if (isRed) {
         pg.addColorStop(0, '#ef4444');
@@ -188,22 +186,11 @@ window.DADO_ENGINE = (function () {
     ctx.fillStyle = palette.body;
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle radial sheen
     const grad = ctx.createRadialGradient(size * 0.5, size * 0.44, 10, size * 0.5, size * 0.5, size * 0.62);
     grad.addColorStop(0, 'rgba(255,255,255,0.14)');
     grad.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
-
-    // Border highlight for crisp D6 edges
-    if (sides === 6) {
-      ctx.strokeStyle = palette.edge;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(10, 10, size - 20, size - 20);
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(22, 22, size - 44, size - 44);
-    }
 
     const txt = String(label);
     let fontSize = 112;
@@ -212,7 +199,6 @@ window.DADO_ENGINE = (function () {
     else if (sides === 10) fontSize = txt.length > 1 ? 68 : 78;
     else if (sides === 8) fontSize = 78;
     else if (sides === 4) fontSize = 86;
-    else fontSize = 116;
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -222,7 +208,6 @@ window.DADO_ENGINE = (function () {
     ctx.fillStyle = palette.text;
     ctx.fillText(txt, size / 2, size / 2);
 
-    // Underline 6 and 9 on multi-digit dice for legibility
     if (sides > 6 && (txt === '6' || txt === '9')) {
       ctx.fillStyle = palette.edge;
       ctx.fillRect(size / 2 - 22, size / 2 + fontSize * 0.44, 44, 7);
@@ -239,15 +224,12 @@ window.DADO_ENGINE = (function () {
     const indices = [];
     const h = radius * 1.08;
     const eq = radius * 0.96;
-    // Exact pentagonal trapezohedron coplanarity: yOff = h * (1 - cos(36°)) / (1 + cos(36°))
     const cos36 = Math.cos(Math.PI / 5);
     const yOff = h * ((1 - cos36) / (1 + cos36));
 
-    // 0: top pole, 1: bottom pole
     verts.push(0, h, 0);
     verts.push(0, -h, 0);
 
-    // 2..6: upper ring, 7..11: lower ring (offset 36 deg)
     for (let i = 0; i < 5; i++) {
       const a = (i * 2 * Math.PI) / 5;
       verts.push(Math.cos(a) * eq, yOff, Math.sin(a) * eq);
@@ -257,7 +239,6 @@ window.DADO_ENGINE = (function () {
       verts.push(Math.cos(a) * eq, -yOff, Math.sin(a) * eq);
     }
 
-    // 5 upper kites + 5 lower kites (CCW outward)
     for (let i = 0; i < 5; i++) {
       const u0 = 2 + i;
       const u1 = 2 + ((i + 1) % 5);
@@ -275,10 +256,6 @@ window.DADO_ENGINE = (function () {
     return g;
   }
 
-  /**
-   * Builds a non-indexed BufferGeometry grouped by real polygon face, with
-   * upright planar UVs and outward normals per face so canvas textures align cleanly.
-   */
   function buildPolyhedronData(sides) {
     if (geometryCache[sides]) return geometryCache[sides];
     const palette = getDieColor(sides);
@@ -286,8 +263,8 @@ window.DADO_ENGINE = (function () {
 
     if (sides === 6) {
       const boxSize = radius * 1.62;
+      const half = boxSize / 2;
       const geom = createRoundedBoxGeometry(boxSize, boxSize * 0.16, 6);
-      // BoxGeometry face order: +X, -X, +Y, -Y, +Z, -Z (opposite faces sum to 7)
       const values = [3, 4, 1, 6, 2, 5];
       const normals = [
         new THREE.Vector3(1, 0, 0),
@@ -304,13 +281,15 @@ window.DADO_ENGINE = (function () {
           metalness: 0.04,
         });
       });
+      const cannonShape = CANNON ? new CANNON.Box(new CANNON.Vec3(half, half, half)) : null;
       const entry = {
         geometry: geom,
         materials: materials,
         faceValues: values,
         faceNormals: normals,
         radius: radius,
-        restHeight: boxSize / 2,
+        restHeight: half,
+        cannonShape: cannonShape,
       };
       geometryCache[sides] = entry;
       return entry;
@@ -328,7 +307,6 @@ window.DADO_ENGINE = (function () {
     const pos = nonIdx.getAttribute('position');
     const triCount = pos.count / 3;
 
-    // Group coplanar triangles into real faces
     const groups = [];
     const va = new THREE.Vector3();
     const vb = new THREE.Vector3();
@@ -359,13 +337,25 @@ window.DADO_ENGINE = (function () {
       targetGroup.tris.push([va.clone(), vb.clone(), vc.clone()]);
     }
 
-    // Reconstruct BufferGeometry ordered by face group with custom UVs
+    // Deduplicated vertex table for Cannon.js ConvexPolyhedron
+    const uniqueVerts = [];
+    const cannonVerts = [];
+    function getUniqueVertexIndex(pt) {
+      for (let i = 0; i < uniqueVerts.length; i++) {
+        if (uniqueVerts[i].distanceToSquared(pt) < 1e-6) return i;
+      }
+      uniqueVerts.push(pt.clone());
+      if (CANNON) cannonVerts.push(new CANNON.Vec3(pt.x, pt.y, pt.z));
+      return uniqueVerts.length - 1;
+    }
+
     const newPositions = [];
     const newNormals = [];
     const newUvs = [];
     const faceValues = [];
     const faceNormals = [];
     const materials = [];
+    const cannonFaces = [];
     const outGeom = new THREE.BufferGeometry();
 
     let vCursor = 0;
@@ -384,25 +374,39 @@ window.DADO_ENGINE = (function () {
         }
       }
       centroid.divideScalar(vertTotal);
-
-      // Ensure outward normal
       if (centroid.dot(n) < 0) n.negate();
 
       const refUp = Math.abs(n.dot(worldUp)) > 0.92 ? altUp : worldUp;
       const uAxis = new THREE.Vector3().crossVectors(refUp, n).normalize();
       const vAxis = new THREE.Vector3().crossVectors(n, uAxis).normalize();
 
-      // Determine max radial extent for clean UV scaling
       let maxExtent = 0.001;
+      const faceIdxSet = [];
       for (let ti = 0; ti < grp.tris.length; ti++) {
         for (let k = 0; k < 3; k++) {
-          const rel = grp.tris[ti][k].clone().sub(centroid);
+          const pt = grp.tris[ti][k];
+          const rel = pt.clone().sub(centroid);
           maxExtent = Math.max(maxExtent, Math.abs(rel.dot(uAxis)), Math.abs(rel.dot(vAxis)));
+          const uIdx = getUniqueVertexIndex(pt);
+          if (faceIdxSet.indexOf(uIdx) === -1) faceIdxSet.push(uIdx);
         }
       }
+
+      // Sort polygon face indices strictly CCW when viewed from outside
+      faceIdxSet.sort(function (ia, ib) {
+        const ra = uniqueVerts[ia].clone().sub(centroid);
+        const rb = uniqueVerts[ib].clone().sub(centroid);
+        return Math.atan2(ra.dot(vAxis), ra.dot(uAxis)) - Math.atan2(rb.dot(vAxis), rb.dot(uAxis));
+      });
+      if (faceIdxSet.length >= 3) {
+        const e1 = uniqueVerts[faceIdxSet[1]].clone().sub(uniqueVerts[faceIdxSet[0]]);
+        const e2 = uniqueVerts[faceIdxSet[2]].clone().sub(uniqueVerts[faceIdxSet[0]]);
+        if (e1.cross(e2).dot(n) < 0) faceIdxSet.reverse();
+        cannonFaces.push(faceIdxSet);
+      }
+
       const uvScale = sides === 4 ? 0.34 : (sides === 10 ? 0.38 : 0.42);
       const start = vCursor;
-
       for (let ti = 0; ti < grp.tris.length; ti++) {
         const tri = grp.tris[ti];
         for (let k = 0; k < 3; k++) {
@@ -432,7 +436,11 @@ window.DADO_ENGINE = (function () {
     outGeom.setAttribute('normal', new THREE.Float32BufferAttribute(newNormals, 3));
     outGeom.setAttribute('uv', new THREE.Float32BufferAttribute(newUvs, 2));
 
-    // Add subtle crisp wireframe edge outline for readability
+    let cannonShape = null;
+    if (CANNON && cannonVerts.length >= 4 && cannonFaces.length >= 4) {
+      cannonShape = new CANNON.ConvexPolyhedron(cannonVerts, cannonFaces);
+    }
+
     const edgeGeom = new THREE.EdgesGeometry(raw, 18);
     const entry = {
       geometry: outGeom,
@@ -441,33 +449,52 @@ window.DADO_ENGINE = (function () {
       faceValues: faceValues,
       faceNormals: faceNormals,
       radius: radius,
+      restHeight: radius * 0.92,
       edgeColor: palette.edge,
+      cannonShape: cannonShape,
     };
     geometryCache[sides] = entry;
     return entry;
   }
 
-  function clearDiceMeshes() {
-    if (!scene) return;
+  function clearDice() {
     activeDice.forEach(function (d) {
-      scene.remove(d.mesh);
+      if (scene && d.mesh) scene.remove(d.mesh);
+      if (world && d.body) world.removeBody(d.body);
     });
     activeDice = [];
   }
 
-  function computeTargetQuaternion(die, faceIdx) {
-    const localNormal = die.data.faceNormals[faceIdx].clone().normalize();
-    // Tilt D4 slightly toward camera (+Z/+Y) so the winning face reads clearly
+  function readPhysicalTopFace(die) {
+    // D4 reads the slanted front face visible to the camera; all others read flat top face (+Y)
     const targetUp = die.sides === 4
-      ? new THREE.Vector3(0, 0.72, 0.69).normalize()
+      ? new THREE.Vector3(0, 0.58, 0.81).normalize()
       : new THREE.Vector3(0, 1, 0);
+    let bestIdx = 0;
+    let bestDot = -Infinity;
+    const tmp = new THREE.Vector3();
+
+    for (let f = 0; f < die.data.faceNormals.length; f++) {
+      tmp.copy(die.data.faceNormals[f]).applyQuaternion(die.mesh.quaternion).normalize();
+      const dot = tmp.dot(targetUp);
+      if (dot > bestDot) {
+        bestDot = dot;
+        bestIdx = f;
+      }
+    }
+    return die.data.faceValues[bestIdx];
+  }
+
+  function computePreviewQuaternion(data, faceIdx, yaw) {
+    const localNormal = data.faceNormals[faceIdx].clone().normalize();
+    const targetUp = new THREE.Vector3(0, 1, 0);
     const qAlign = new THREE.Quaternion().setFromUnitVectors(localNormal, targetUp);
-    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), die.finalYaw);
-    return qYaw.multiply(qAlign);
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    return qYaw.multiply(qAlign).normalize();
   }
 
   function spawnDice(traySpecs, isRoll) {
-    clearDiceMeshes();
+    clearDice();
     const specs = (Array.isArray(traySpecs) && traySpecs.length) ? traySpecs.slice(0, 12) : [6];
     const cols = Math.min(specs.length, Math.max(2, Math.ceil(Math.sqrt(specs.length * 1.4))));
     const rows = Math.ceil(specs.length / cols);
@@ -488,259 +515,203 @@ window.DADO_ENGINE = (function () {
 
       const r = idx % cols;
       const c = Math.floor(idx / cols);
-      const spacingX = Math.min(2.2, (boundsX * 1.65) / Math.max(1, cols));
-      const spacingZ = Math.min(2.0, (boundsZ * 1.55) / Math.max(1, rows));
+      const spacingX = Math.min(2.15, (boundsX * 1.55) / Math.max(1, cols));
+      const spacingZ = Math.min(1.95, (boundsZ * 1.45) / Math.max(1, rows));
       const restX = (r - (cols - 1) / 2) * spacingX;
       const restZ = (c - (rows - 1) / 2) * spacingZ;
-
-      const faceCount = data.faceValues.length;
-      const previewFaceIdx = secureInt(faceCount);
       const restY = data.restHeight || data.radius;
 
-      const die = {
-        sides: sides,
-        data: data,
-        mesh: mesh,
-        radius: data.radius,
-        restHeight: restY,
-        winFaceIdx: previewFaceIdx,
-        value: data.faceValues[previewFaceIdx],
-        color: getDieColor(sides).edge,
-        finalYaw: (secureFloat() - 0.5) * 0.75,
-        vel: new THREE.Vector3(),
-        angVel: new THREE.Vector3(),
-        targetQuat: null,
-        settled: !isRoll,
-      };
+      let body = null;
+      if (world && CANNON && data.cannonShape) {
+        body = new CANNON.Body({
+          mass: 1,
+          shape: data.cannonShape,
+          material: diceMat,
+          linearDamping: 0.08,
+          angularDamping: 0.12,
+          allowSleep: true,
+          sleepSpeedLimit: 0.12,
+          sleepTimeLimit: 0.36,
+        });
+        body.addEventListener('collide', function (e) {
+          if (!rolling || !onBounceCb || !e || !e.contact) return;
+          const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+          if (impact > 1.2) {
+            onBounceCb(Math.min(1, impact / 12));
+          }
+        });
+      }
 
       if (isRoll) {
-        // Start from a uniformly random 3D orientation & throw with lively spin/velocity
-        const launchX = restX + (secureFloat() - 0.5) * 2.8 - flickVec.x * 2.2;
-        const launchZ = restZ + (secureFloat() - 0.5) * 2.0 - flickVec.z * 1.6;
-        mesh.position.set(
-          Math.max(-boundsX + die.radius, Math.min(boundsX - die.radius, launchX)),
-          4.2 + secureFloat() * 1.8 + idx * 0.16,
-          Math.max(-boundsZ + die.radius, Math.min(boundsZ - die.radius, launchZ))
-        );
-        mesh.quaternion.copy(randomUniformQuaternion());
+        const q = randomUniformQuaternion();
+        const startX = Math.max(-boundsX + 0.9, Math.min(boundsX - 0.9, restX + (secureFloat() - 0.5) * 2.4 - flickVec.x * 2.2));
+        const startZ = Math.max(-boundsZ + 0.9, Math.min(boundsZ - 0.9, restZ + (secureFloat() - 0.5) * 1.8 - flickVec.z * 1.6));
+        const startY = 4.2 + secureFloat() * 1.8 + idx * 0.25;
 
-        const signX = secureFloat() < 0.5 ? -1 : 1;
-        const signZ = secureFloat() < 0.5 ? -1 : 1;
-        die.vel.set(
-          (signX * (4.5 + secureFloat() * 5.0)) + flickVec.x * 6.5,
-          1.4 + secureFloat() * 2.8,
-          (signZ * (3.2 + secureFloat() * 4.2)) + flickVec.z * 5.2
-        );
-        die.angVel.set(
-          (secureFloat() < 0.5 ? -1 : 1) * (14 + secureFloat() * 14),
-          (secureFloat() < 0.5 ? -1 : 1) * (10 + secureFloat() * 12),
-          (secureFloat() < 0.5 ? -1 : 1) * (14 + secureFloat() * 14)
-        );
+        mesh.position.set(startX, startY, startZ);
+        mesh.quaternion.copy(q);
+
+        if (body) {
+          body.position.set(startX, startY, startZ);
+          body.quaternion.set(q.x, q.y, q.z, q.w);
+          const signX = secureFloat() < 0.5 ? -1 : 1;
+          const signZ = secureFloat() < 0.5 ? -1 : 1;
+          body.velocity.set(
+            signX * (4.0 + secureFloat() * 5.2) + flickVec.x * 7.5,
+            1.2 + secureFloat() * 2.5,
+            signZ * (2.8 + secureFloat() * 4.2) + flickVec.z * 5.5
+          );
+          body.angularVelocity.set(
+            (secureFloat() < 0.5 ? -1 : 1) * (13 + secureFloat() * 14),
+            (secureFloat() < 0.5 ? -1 : 1) * (10 + secureFloat() * 12),
+            (secureFloat() < 0.5 ? -1 : 1) * (13 + secureFloat() * 14)
+          );
+          body.wakeUp();
+        }
       } else {
-        die.targetQuat = computeTargetQuaternion(die, previewFaceIdx);
+        const previewIdx = secureInt(data.faceValues.length);
+        const q = computePreviewQuaternion(data, previewIdx, (secureFloat() - 0.5) * 0.5);
         mesh.position.set(restX, restY, restZ);
-        mesh.quaternion.copy(die.targetQuat);
+        mesh.quaternion.copy(q);
+        if (body) {
+          body.position.set(restX, restY, restZ);
+          body.quaternion.set(q.x, q.y, q.z, q.w);
+          body.sleep();
+        }
       }
 
       scene.add(mesh);
-      activeDice.push(die);
+      if (world && body) world.addBody(body);
+
+      activeDice.push({
+        sides: sides,
+        data: data,
+        mesh: mesh,
+        body: body,
+        radius: data.radius,
+        color: getDieColor(sides).edge,
+      });
     });
 
     flickVec = { x: 0, z: 0 };
   }
 
-  function pickNaturalTopFace(die) {
-    const targetUp = die.sides === 4
-      ? new THREE.Vector3(0, 0.72, 0.69).normalize()
-      : new THREE.Vector3(0, 1, 0);
-    let bestIdx = 0;
-    let bestDot = -Infinity;
-    const bestWorldN = new THREE.Vector3(0, 1, 0);
-    const tmp = new THREE.Vector3();
+  function updateWallPositions() {
+    if (!wallBodies) return;
+    wallBodies.right.position.set(boundsX, 0, 0);
+    wallBodies.left.position.set(-boundsX, 0, 0);
+    wallBodies.back.position.set(0, 0, -boundsZ);
+    wallBodies.front.position.set(0, 0, boundsZ);
+  }
 
-    for (let f = 0; f < die.data.faceNormals.length; f++) {
-      tmp.copy(die.data.faceNormals[f]).applyQuaternion(die.mesh.quaternion).normalize();
-      const dot = tmp.dot(targetUp);
-      if (dot > bestDot) {
-        bestDot = dot;
-        bestIdx = f;
-        bestWorldN.copy(tmp);
-      }
+  function initPhysicsWorld() {
+    if (!window.CANNON) return;
+    CANNON = window.CANNON;
+    world = new CANNON.World();
+    world.gravity.set(0, -34, 0);
+    world.broadphase = new CANNON.NaiveBroadphase();
+    world.solver.iterations = 14;
+    world.allowSleep = true;
+
+    diceMat = new CANNON.Material('dice');
+    const feltMat = new CANNON.Material('felt');
+    const wallMat = new CANNON.Material('wall');
+
+    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, feltMat, { friction: 0.36, restitution: 0.44 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, wallMat, { friction: 0.15, restitution: 0.52 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, diceMat, { friction: 0.12, restitution: 0.55 }));
+
+    const floor = new CANNON.Body({ mass: 0, material: feltMat, shape: new CANNON.Plane() });
+    floor.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+    world.addBody(floor);
+
+    function makeWall(axis, angle) {
+      const w = new CANNON.Body({ mass: 0, material: wallMat, shape: new CANNON.Plane() });
+      if (angle !== 0) w.quaternion.setFromAxisAngle(axis, angle);
+      world.addBody(w);
+      return w;
     }
 
-    const qDelta = new THREE.Quaternion().setFromUnitVectors(bestWorldN, targetUp);
-    die.winFaceIdx = bestIdx;
-    die.value = die.data.faceValues[bestIdx];
-    die.targetQuat = qDelta.multiply(die.mesh.quaternion.clone()).normalize();
+    wallBodies = {
+      right: makeWall(new CANNON.Vec3(0, 1, 0), -Math.PI / 2),
+      left: makeWall(new CANNON.Vec3(0, 1, 0), Math.PI / 2),
+      back: makeWall(new CANNON.Vec3(0, 1, 0), 0),
+      front: makeWall(new CANNON.Vec3(0, 1, 0), Math.PI),
+    };
+    updateWallPositions();
   }
 
   function stepPhysics(dt) {
-    if (!activeDice.length || !rolling) return;
-
+    if (!rolling || !activeDice.length) return;
     rollElapsed += dt;
-    const gravity = -30;
-    const restitution = 0.56;
-    const frameScale = dt * 60;
-    let allSettledReady = true;
 
+    if (!world || !CANNON) {
+      rolling = false;
+      const fallbackRes = activeDice.map(function (d) {
+        return { sides: d.sides, value: secureInt(d.sides) + 1, color: d.color };
+      });
+      const cb = rollResolver;
+      rollResolver = null;
+      if (typeof cb === 'function') {
+        cb({ results: fallbackRes, total: fallbackRes.reduce(function (s, r) { return s + r.value; }, 0) });
+      }
+      return;
+    }
+
+    world.step(1 / 60, dt, 4);
+
+    let allStopped = true;
     for (let i = 0; i < activeDice.length; i++) {
       const d = activeDice[i];
-      if (d.settled) continue;
+      if (!d.body) continue;
 
-      const groundY = d.restHeight || d.radius;
+      // Safety clamp in case a very fast die ever tunnels past a wall plane
+      const pad = 0.25;
+      if (d.body.position.x > boundsX - pad) {
+        d.body.position.x = boundsX - pad;
+        d.body.velocity.x = -Math.abs(d.body.velocity.x) * 0.5;
+      } else if (d.body.position.x < -boundsX + pad) {
+        d.body.position.x = -boundsX + pad;
+        d.body.velocity.x = Math.abs(d.body.velocity.x) * 0.5;
+      }
+      if (d.body.position.z > boundsZ - pad) {
+        d.body.position.z = boundsZ - pad;
+        d.body.velocity.z = -Math.abs(d.body.velocity.z) * 0.5;
+      } else if (d.body.position.z < -boundsZ + pad) {
+        d.body.position.z = -boundsZ + pad;
+        d.body.velocity.z = Math.abs(d.body.velocity.z) * 0.5;
+      }
+      if (d.body.position.y < 0.05) {
+        d.body.position.y = d.data.restHeight || d.radius;
+        if (d.body.velocity.y < 0) d.body.velocity.y = 0;
+      }
 
-      if (!settleStarted) {
-        d.vel.y += gravity * dt;
-        d.mesh.position.addScaledVector(d.vel, dt);
+      d.mesh.position.copy(d.body.position);
+      d.mesh.quaternion.copy(d.body.quaternion);
 
-        // Integrate angular tumbling
-        const dq = new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(d.angVel.x * dt, d.angVel.y * dt, d.angVel.z * dt, 'XYZ')
-        );
-        d.mesh.quaternion.premultiply(dq).normalize();
-
-        // Floor bounce with subtle corner-kick impulse and rolling coupling
-        if (d.mesh.position.y < groundY) {
-          d.mesh.position.y = groundY;
-          const impactY = Math.abs(d.vel.y);
-          if (impactY > 0.9) {
-            if (onBounceCb) onBounceCb(Math.min(1, impactY / 11));
-            d.vel.y = impactY * restitution;
-            // Subtle organic kick off edges so dice tumble naturally across the felt
-            const kick = Math.min(2.6, impactY * 0.28);
-            d.vel.x = d.vel.x * 0.84 + (secureFloat() - 0.5) * kick;
-            d.vel.z = d.vel.z * 0.84 + (secureFloat() - 0.5) * kick;
-            d.angVel.x += (secureFloat() - 0.5) * impactY * 1.4;
-            d.angVel.y += (secureFloat() - 0.5) * impactY * 0.9;
-            d.angVel.z += (secureFloat() - 0.5) * impactY * 1.4;
-            d.angVel.multiplyScalar(0.86);
-          } else {
-            d.vel.y = 0;
-            // Couple horizontal motion to rolling spin on the felt
-            d.angVel.x += ((d.vel.z / d.radius) - d.angVel.x) * Math.min(1, dt * 8);
-            d.angVel.z += ((-d.vel.x / d.radius) - d.angVel.z) * Math.min(1, dt * 8);
-            d.vel.x *= Math.pow(0.96, frameScale);
-            d.vel.z *= Math.pow(0.96, frameScale);
-            d.angVel.multiplyScalar(Math.pow(0.945, frameScale));
-          }
-        } else {
-          // Very light air drag while airborne
-          d.vel.x *= Math.pow(0.996, frameScale);
-          d.vel.z *= Math.pow(0.996, frameScale);
-          d.angVel.multiplyScalar(Math.pow(0.992, frameScale));
-        }
-
-        // Cushioned tray wall bounces with spin
-        if (d.mesh.position.x > boundsX - d.radius) {
-          d.mesh.position.x = boundsX - d.radius;
-          d.vel.x = -Math.abs(d.vel.x) * 0.68;
-          d.angVel.z += Math.abs(d.vel.x) * 0.9;
-          if (onBounceCb) onBounceCb(Math.min(1, Math.abs(d.vel.x) / 9));
-        } else if (d.mesh.position.x < -boundsX + d.radius) {
-          d.mesh.position.x = -boundsX + d.radius;
-          d.vel.x = Math.abs(d.vel.x) * 0.68;
-          d.angVel.z -= Math.abs(d.vel.x) * 0.9;
-          if (onBounceCb) onBounceCb(Math.min(1, Math.abs(d.vel.x) / 9));
-        }
-        if (d.mesh.position.z > boundsZ - d.radius) {
-          d.mesh.position.z = boundsZ - d.radius;
-          d.vel.z = -Math.abs(d.vel.z) * 0.68;
-          d.angVel.x -= Math.abs(d.vel.z) * 0.9;
-          if (onBounceCb) onBounceCb(Math.min(1, Math.abs(d.vel.z) / 9));
-        } else if (d.mesh.position.z < -boundsZ + d.radius) {
-          d.mesh.position.z = -boundsZ + d.radius;
-          d.vel.z = Math.abs(d.vel.z) * 0.68;
-          d.angVel.x += Math.abs(d.vel.z) * 0.9;
-          if (onBounceCb) onBounceCb(Math.min(1, Math.abs(d.vel.z) / 9));
-        }
-
-        const linSpd = d.vel.length();
-        const angSpd = d.angVel.length();
-        if (linSpd > 0.24 || angSpd > 0.8 || d.mesh.position.y > groundY + 0.05) {
-          allSettledReady = false;
-        }
+      const sleeping = d.body.sleepState === CANNON.Body.SLEEPING;
+      const slowEnough = rollElapsed > 0.65 && d.body.velocity.length() < 0.08 && d.body.angularVelocity.length() < 0.14;
+      if (!sleeping && !slowEnough) {
+        allStopped = false;
       }
     }
 
-    // Die-to-die elastic separation
-    if (!settleStarted) {
-      for (let i = 0; i < activeDice.length; i++) {
-        for (let j = i + 1; j < activeDice.length; j++) {
-          const a = activeDice[i];
-          const b = activeDice[j];
-          const dx = b.mesh.position.x - a.mesh.position.x;
-          const dz = b.mesh.position.z - a.mesh.position.z;
-          const dist = Math.hypot(dx, dz) || 0.001;
-          const minDist = (a.radius + b.radius) * 1.06;
-          if (dist < minDist) {
-            const nx = dx / dist;
-            const nz = dz / dist;
-            const overlap = (minDist - dist) * 0.52;
-            a.mesh.position.x -= nx * overlap;
-            a.mesh.position.z -= nz * overlap;
-            b.mesh.position.x += nx * overlap;
-            b.mesh.position.z += nz * overlap;
-
-            const relVx = b.vel.x - a.vel.x;
-            const relVz = b.vel.z - a.vel.z;
-            const sepVel = relVx * nx + relVz * nz;
-            if (sepVel < 0) {
-              const imp = -sepVel * 0.72;
-              a.vel.x -= nx * imp;
-              a.vel.z -= nz * imp;
-              b.vel.x += nx * imp;
-              b.vel.z += nz * imp;
-              a.angVel.y += (secureFloat() - 0.5) * imp * 1.8;
-              b.angVel.y += (secureFloat() - 0.5) * imp * 1.8;
-              if (onBounceCb && imp > 0.8) onBounceCb(Math.min(1, imp / 7));
-            }
-          }
-        }
-      }
-    }
-
-    // Once naturally slowed, read the real top face and gently rock flat (ZERO snap/reversal)
-    if (!settleStarted && (allSettledReady || rollElapsed > 3.6)) {
-      settleStarted = true;
-      settleElapsed = 0;
-      for (let i = 0; i < activeDice.length; i++) {
-        pickNaturalTopFace(activeDice[i]);
-      }
-    }
-
-    if (settleStarted) {
-      settleElapsed += dt;
-      const t = Math.min(1, settleElapsed / 0.24);
-      const ease = 1 - Math.pow(1 - t, 3);
-      for (let i = 0; i < activeDice.length; i++) {
-        const d = activeDice[i];
-        const groundY = d.restHeight || d.radius;
-        d.mesh.position.y += (groundY - d.mesh.position.y) * Math.min(1, dt * 16);
-        d.mesh.quaternion.slerp(d.targetQuat, Math.min(1, ease * 0.45 + dt * 12));
-      }
-      if (t >= 1) {
-        for (let i = 0; i < activeDice.length; i++) {
-          const d = activeDice[i];
-          d.mesh.position.y = d.restHeight || d.radius;
-          d.mesh.quaternion.copy(d.targetQuat);
-          d.settled = true;
-        }
-        rolling = false;
-        settleStarted = false;
-        const results = activeDice.map(function (d) {
-          return { sides: d.sides, value: d.value, color: d.color };
-        });
-        const total = results.reduce(function (s, r) { return s + r.value; }, 0);
-        const cb = rollResolver;
-        rollResolver = null;
-        if (typeof cb === 'function') cb({ results: results, total: total });
-      }
+    // Wait for true physical stop (zero slerp, zero auto-leveling)
+    if (allStopped || rollElapsed > 6.0) {
+      rolling = false;
+      const results = activeDice.map(function (d) {
+        return { sides: d.sides, value: readPhysicalTopFace(d), color: d.color };
+      });
+      const total = results.reduce(function (s, r) { return s + r.value; }, 0);
+      const cb = rollResolver;
+      rollResolver = null;
+      if (typeof cb === 'function') cb({ results: results, total: total });
     }
   }
 
   function animate(now) {
     rafId = requestAnimationFrame(animate);
-    const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
     stepPhysics(dt);
     renderer.render(scene, camera);
@@ -757,6 +728,7 @@ window.DADO_ENGINE = (function () {
     const aspect = w / Math.max(1, h);
     boundsX = Math.max(3.0, Math.min(5.2, 2.75 * aspect));
     boundsZ = 2.65;
+    updateWallPositions();
   }
 
   function init(canvasEl, callbacks) {
@@ -764,6 +736,8 @@ window.DADO_ENGINE = (function () {
     THREE = window.THREE;
     canvas = canvasEl;
     onBounceCb = callbacks && typeof callbacks.onBounce === 'function' ? callbacks.onBounce : null;
+
+    initPhysicsWorld();
 
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -776,7 +750,6 @@ window.DADO_ENGINE = (function () {
     camera.position.set(0, 8.6, 6.2);
     camera.lookAt(0, 0.15, 0.15);
 
-    // Lighting
     scene.add(new THREE.HemisphereLight('#dbeafe', '#0f172a', 1.15));
     const keyLight = new THREE.DirectionalLight('#ffffff', 1.15);
     keyLight.position.set(4.5, 11, 5.5);
@@ -798,7 +771,6 @@ window.DADO_ENGINE = (function () {
     rimIndigo.position.set(5.5, 3.8, -2.5);
     scene.add(rimIndigo);
 
-    // Invisible shadow-receiving felt plane
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 18),
       new THREE.ShadowMaterial({ opacity: 0.42 })
@@ -807,7 +779,6 @@ window.DADO_ENGINE = (function () {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Subtle tabletop grid ring
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.15, 2.22, 64),
       new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.14, side: THREE.DoubleSide })
@@ -816,9 +787,8 @@ window.DADO_ENGINE = (function () {
     ring.position.y = 0.004;
     scene.add(ring);
 
-    // Pointer flick gesture support
     canvas.addEventListener('pointerdown', function (e) {
-      dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+      dragStart = { x: e.clientX, y: e.clientY };
     });
     canvas.addEventListener('pointerup', function (e) {
       if (!dragStart) return;
@@ -857,7 +827,6 @@ window.DADO_ENGINE = (function () {
 
   function roll(traySpecs) {
     if (!scene) {
-      // Offline fallback if Three.js failed to load
       const specs = (Array.isArray(traySpecs) && traySpecs.length) ? traySpecs : [6];
       const results = specs.map(function (s) {
         return { sides: s, value: secureInt(s) + 1, color: getDieColor(s).edge };
@@ -869,9 +838,7 @@ window.DADO_ENGINE = (function () {
     }
     if (rolling) return Promise.resolve(null);
     rolling = true;
-    settleStarted = false;
     rollElapsed = 0;
-    settleElapsed = 0;
     spawnDice(traySpecs, true);
     return new Promise(function (resolve) {
       rollResolver = resolve;
