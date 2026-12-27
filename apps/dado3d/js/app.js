@@ -18,6 +18,7 @@
   let activeTab = 'turns';
   let activeChallenge = null;
   let lastRollEntry = null;
+  let lastTurnRollContext = null;
   let isBusy = false;
 
   const el = {
@@ -40,6 +41,10 @@
     arenaChallengeBanner: document.getElementById('arena-challenge-banner'),
     arenaChallengeText: document.getElementById('arena-challenge-text'),
     dismissChallengeBtn: document.getElementById('dismiss-challenge-btn'),
+    turnRepeatBanner: document.getElementById('turn-repeat-banner'),
+    turnRepeatText: document.getElementById('turn-repeat-text'),
+    repeatRollBtn: document.getElementById('repeat-roll-btn'),
+    confirmNextTurnBtn: document.getElementById('confirm-next-turn-btn'),
 
     trayFormulaLabel: document.getElementById('tray-formula-label'),
     dicePickerGrid: document.getElementById('dice-picker-grid'),
@@ -69,6 +74,9 @@
     playersEmpty: document.getElementById('players-empty'),
 
     challengePackSelect: document.getElementById('challenge-pack-select'),
+    genChallengesCount: document.getElementById('gen-challenges-count'),
+    genChallengesBtn: document.getElementById('gen-challenges-btn'),
+    clearChallengesBtn: document.getElementById('clear-challenges-btn'),
     drawChallengeBtn: document.getElementById('draw-challenge-btn'),
     autoChallengeToggle: document.getElementById('auto-challenge-toggle'),
     addChallengeForm: document.getElementById('add-challenge-form'),
@@ -153,10 +161,10 @@
     const parts = Object.keys(counts)
       .map(Number)
       .sort(function (a, b) { return a - b; })
-      .map(function (s) { return counts[s] + 'D' + s; });
-    let txt = parts.join(' + ') || '1D6';
+      .map(function (s) { return counts[s] + '× ' + s + ' caras'; });
+    let txt = parts.join(' + ') || '1× 6 caras';
     if (state.tray.length === 1 && state.tray[0] === 20 && state.d20Mode !== 'normal') {
-      txt = state.d20Mode === 'adv' ? '2D20 (Ventaja)' : '2D20 (Desventaja)';
+      txt = state.d20Mode === 'adv' ? '2× 20 caras (Ventaja)' : '2× 20 caras (Desventaja)';
     }
     if (state.modifier > 0) txt += ' +' + state.modifier;
     else if (state.modifier < 0) txt += ' ' + state.modifier;
@@ -208,12 +216,21 @@
         : 'px-2 py-1 rounded-lg text-[10px] font-bold transition text-slate-400 hover:text-white';
     });
 
+    const counts = {};
+    state.tray.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
+    el.dicePickerGrid.querySelectorAll('[data-die-count]').forEach(function (badge) {
+      const s = Number(badge.getAttribute('data-die-count'));
+      const n = counts[s] || 0;
+      badge.classList.toggle('hidden', n === 0);
+      if (n > 0) badge.textContent = '×' + n;
+    });
+
     el.trayPillsWrap.innerHTML = state.tray.map(function (sides, idx) {
       const c = ENGINE.getDieColor(sides).edge;
       return (
         '<button type="button" class="die-pill" data-rm-die="' + idx + '" style="--die-accent:' + c + ';" title="Clic para quitar este dado">' +
           '<span class="w-2 h-2 rounded-full" style="background:' + c + ';"></span>' +
-          '<span>D' + sides + '</span>' +
+          '<span>' + sides + ' caras</span>' +
           '<span class="text-slate-400 text-[10px]">×</span>' +
         '</button>'
       );
@@ -261,10 +278,11 @@
   function renderChallenges() {
     el.challengePackSelect.value = state.challengePack;
     el.autoChallengeToggle.checked = Boolean(state.autoChallenge);
+    if (el.clearChallengesBtn) el.clearChallengesBtn.disabled = state.challenges.length === 0;
     const list = getFilteredChallenges();
 
     if (!list.length) {
-      el.challengesList.innerHTML = '<p class="py-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">No hay retos en este pack. Agrega uno arriba.</p>';
+      el.challengesList.innerHTML = '<p class="py-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Sin retos todavía. Usa <strong>Generar</strong> arriba o escribe uno personalizado.</p>';
       return;
     }
 
@@ -414,8 +432,10 @@
     const crit = hasD20Nat20 || allMax;
     const fumble = !crit && hasD20Nat1 && keptDice.length === 1;
 
+    const playerIdx = state.turnIdx;
     const player = getActivePlayer();
     const challengeTxt = state.autoChallenge ? drawRandomChallenge(true) : null;
+    const prevLastRoll = player ? player.lastRoll : null;
 
     if (player) {
       player.lastRoll = total;
@@ -436,6 +456,26 @@
     lastRollEntry = entry;
     state.history.unshift(entry);
     if (state.history.length > STORAGE.MAX_HISTORY) state.history.length = STORAGE.MAX_HISTORY;
+
+    // Avance automático de turno con pregunta rápida para repetir la tirada
+    if (player && state.players.length >= 2) {
+      state.turnIdx = (playerIdx + 1) % state.players.length;
+      const nextPlayer = state.players[state.turnIdx];
+      lastTurnRollContext = {
+        playerIdx: playerIdx,
+        playerId: player.id,
+        rollId: entry.id,
+        addedScore: total,
+        prevLastRoll: prevLastRoll,
+      };
+      if (el.turnRepeatText && el.turnRepeatBanner) {
+        el.turnRepeatText.textContent = 'Tirada de ' + player.name + ' (' + total + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '. ¿Deseas repetir?';
+        el.turnRepeatBanner.classList.remove('hidden');
+      }
+    } else {
+      lastTurnRollContext = null;
+      if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+    }
 
     if (crit) AUDIO.playCrit();
     else if (fumble) AUDIO.playFumble();
@@ -637,6 +677,34 @@
       activeChallenge = null;
       el.arenaChallengeBanner.classList.add('hidden');
     });
+    if (el.confirmNextTurnBtn) {
+      el.confirmNextTurnBtn.addEventListener('click', function () {
+        lastTurnRollContext = null;
+        if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+        AUDIO.playClick();
+      });
+    }
+    if (el.repeatRollBtn) {
+      el.repeatRollBtn.addEventListener('click', function () {
+        if (!lastTurnRollContext || isBusy) return;
+        const ctx = lastTurnRollContext;
+        lastTurnRollContext = null;
+        if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+
+        // Revertir turno, puntaje e historial de la tirada anterior antes de repetir
+        const pl = state.players.find(function (x) { return x.id === ctx.playerId; });
+        if (pl) {
+          pl.score = (pl.score || 0) - ctx.addedScore;
+          pl.lastRoll = ctx.prevLastRoll;
+        }
+        state.history = state.history.filter(function (h) { return h.id !== ctx.rollId; });
+        state.turnIdx = Math.max(0, Math.min(state.players.length - 1, ctx.playerIdx));
+        saveState();
+        renderPlayers();
+        renderHistory();
+        executeRoll();
+      });
+    }
 
     // Pestañas
     el.tabTurnsBtn.addEventListener('click', function () { setTab('turns'); AUDIO.playClick(); });
@@ -713,6 +781,55 @@
       saveState();
       renderChallenges();
     });
+    if (el.genChallengesBtn) {
+      el.genChallengesBtn.addEventListener('click', function () {
+        const count = Math.max(1, Math.min(20, parseInt(el.genChallengesCount ? el.genChallengesCount.value : '5', 10) || 5));
+        const bank = Array.isArray(STORAGE.CHALLENGE_BANK) ? STORAGE.CHALLENGE_BANK : [];
+        const pack = state.challengePack;
+        const existing = {};
+        state.challenges.forEach(function (c) { existing[String(c.text || '').trim().toLowerCase()] = true; });
+        const pool = bank.filter(function (item) {
+          const packOk = pack === 'all' || pack === 'custom' || item.pack === pack;
+          return packOk && !existing[item.text.trim().toLowerCase()];
+        });
+        if (!pool.length) {
+          showToast('Ya agregaste todos los retos disponibles de este pack.');
+          return;
+        }
+        // Barajar Fisher-Yates
+        const shuffled = pool.slice();
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = shuffled[i];
+          shuffled[i] = shuffled[j];
+          shuffled[j] = tmp;
+        }
+        const picked = shuffled.slice(0, count).map(function (item, idx) {
+          return {
+            id: 'ch_gen_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+            pack: item.pack,
+            text: item.text,
+          };
+        });
+        state.challenges = picked.concat(state.challenges);
+        saveState();
+        renderChallenges();
+        AUDIO.playAdd();
+        showToast(picked.length + (picked.length === 1 ? ' reto real generado.' : ' retos reales generados.'));
+      });
+    }
+    if (el.clearChallengesBtn) {
+      el.clearChallengesBtn.addEventListener('click', function () {
+        if (!state.challenges.length) return;
+        state.challenges = [];
+        activeChallenge = null;
+        if (el.arenaChallengeBanner) el.arenaChallengeBanner.classList.add('hidden');
+        saveState();
+        renderChallenges();
+        AUDIO.playRemove();
+        showToast('Lista de retos limpiada.');
+      });
+    }
     el.autoChallengeToggle.addEventListener('change', function (e) {
       state.autoChallenge = e.target.checked;
       saveState();

@@ -11,23 +11,65 @@ window.DADO_STORAGE = (function () {
   const STORAGE_KEY = 'rdev_dado3d_v1';
   const MAX_HISTORY = 60;
 
-  const DEFAULT_CHALLENGES = [
-    { id: 'c_f1', pack: 'fiesta', text: 'Cuenta una anécdota vergonzosa en menos de 20 segundos.' },
-    { id: 'c_f2', pack: 'fiesta', text: 'Imita a un personaje de película hasta que alguien lo adivine.' },
-    { id: 'c_f3', pack: 'fiesta', text: 'Canta el coro de tu canción favorita con voz dramática.' },
-    { id: 'c_f4', pack: 'fiesta', text: 'Habla sin decir las letras "A" ni "E" durante tu próximo turno.' },
-    { id: 'c_f5', pack: 'fiesta', text: 'Elige a alguien para hacer un duelo de piedra, papel o tijera al mejor de 3.' },
-    { id: 'c_v1', pack: 'verdad_reto', text: 'Verdad: ¿cuál ha sido el mensaje más raro que has enviado por error?' },
-    { id: 'c_v2', pack: 'verdad_reto', text: 'Verdad: ¿qué app abrirías primero si te quedara 5% de batería?' },
-    { id: 'c_v3', pack: 'verdad_reto', text: 'Reto: manda un sticker al azar a un grupo y no expliques nada por 2 minutos.' },
-    { id: 'c_v4', pack: 'verdad_reto', text: 'Reto: haz 10 sentadillas o cede tu siguiente turno.' },
-    { id: 'c_v5', pack: 'verdad_reto', text: 'Verdad: ¿qué talento inútil dominas mejor que los demás?' },
-    { id: 'c_r1', pack: 'rpg', text: 'Ataque sorpresa: tu próxima tirada suma +2 de bonificación.' },
-    { id: 'c_r2', pack: 'rpg', text: 'Terreno difícil: si sacas menos de la mitad del dado, retrocedes una casilla.' },
-    { id: 'c_r3', pack: 'rpg', text: 'Bendición arcana: puedes repetir un dado de tu elección en este turno.' },
-    { id: 'c_r4', pack: 'rpg', text: 'Emboscada: el jugador a tu derecha debe tirar un D20 de salvación.' },
-    { id: 'c_r5', pack: 'rpg', text: 'Botín legendario: ganas +1 punto extra si tu total es número par.' },
+  const CHALLENGE_BANK = [
+    // Pack: Fiesta (15 retos)
+    { pack: 'fiesta', text: 'Cuenta una anécdota vergonzosa en menos de 20 segundos.' },
+    { pack: 'fiesta', text: 'Imita a un personaje de película hasta que alguien lo adivine.' },
+    { pack: 'fiesta', text: 'Canta el coro de tu canción favorita con voz dramática.' },
+    { pack: 'fiesta', text: 'Habla sin decir las letras "A" ni "E" durante tu próximo turno.' },
+    { pack: 'fiesta', text: 'Elige a alguien para un duelo de piedra, papel o tijera al mejor de 3.' },
+    { pack: 'fiesta', text: 'Inventa un eslogan ridículo para el objeto más cercano que veas.' },
+    { pack: 'fiesta', text: 'Haz tu mejor imitación de comentarista deportivo narrando la siguiente tirada.' },
+    { pack: 'fiesta', text: 'Nombra 5 películas de terror en menos de 10 segundos.' },
+    { pack: 'fiesta', text: 'Cuenta un chiste malo; si nadie se ríe, haces una pose épica por 10 segundos.' },
+    { pack: 'fiesta', text: 'Di el abecedario al revés empezando desde la M sin equivocarte.' },
+    { pack: 'fiesta', text: 'Inventa una regla graciosa que todos deban seguir durante la siguiente ronda.' },
+    { pack: 'fiesta', text: 'Describe tu comida favorita sin usar sustantivos ni su nombre.' },
+    { pack: 'fiesta', text: 'Habla con acento de locutor de radio antiguo hasta que vuelva a ser tu turno.' },
+    { pack: 'fiesta', text: 'Baila durante 10 segundos sin música como si estuvieras en una fiesta.' },
+    { pack: 'fiesta', text: 'Haz una pregunta de trivia; el primero que falle cede su turno.' },
+    // Pack: Verdad o Reto (15 retos)
+    { pack: 'verdad_reto', text: 'Verdad: ¿cuál ha sido el mensaje más raro que has enviado por error?' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿qué app abrirías primero si te quedara 5% de batería?' },
+    { pack: 'verdad_reto', text: 'Reto: manda un sticker al azar a un grupo y no expliques nada por 2 minutos.' },
+    { pack: 'verdad_reto', text: 'Reto: haz 10 sentadillas o cede tu siguiente turno.' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿qué talento inútil dominas mejor que los demás?' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿cuál fue la última búsqueda extraña que hiciste en internet?' },
+    { pack: 'verdad_reto', text: 'Reto: lee en voz alta el último meme o mensaje guardado en tu galería.' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿a qué videojuego le has dedicado más horas en toda tu vida?' },
+    { pack: 'verdad_reto', text: 'Reto: mantén la cara completamente seria durante 30 segundos mientras te hacen reír.' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿qué comida popular te parece sobrevalorada?' },
+    { pack: 'verdad_reto', text: 'Reto: envía un audio de 5 segundos diciendo "la misión comenzó" a un amigo.' },
+    { pack: 'verdad_reto', text: 'Verdad: si pudieras teletransportarte ahora mismo, ¿a qué lugar irías?' },
+    { pack: 'verdad_reto', text: 'Reto: habla usando solo preguntas durante los próximos 2 turnos.' },
+    { pack: 'verdad_reto', text: 'Verdad: ¿cuál es el hábito más raro que tienes al trabajar o estudiar?' },
+    { pack: 'verdad_reto', text: 'Reto: intercambia tu asiento con la persona que tengas enfrente.' },
+    // Pack: RPG / Combate (15 retos)
+    { pack: 'rpg', text: 'Ataque sorpresa: tu próxima tirada suma +2 de bonificación.' },
+    { pack: 'rpg', text: 'Terreno difícil: si sacas menos de la mitad del dado, pierdes tu ventaja.' },
+    { pack: 'rpg', text: 'Bendición arcana: puedes repetir un dado de tu elección en este turno.' },
+    { pack: 'rpg', text: 'Emboscada: el jugador a tu derecha debe tirar 20 caras de salvación.' },
+    { pack: 'rpg', text: 'Botín legendario: ganas +1 punto extra si tu total es número par.' },
+    { pack: 'rpg', text: 'Golpe de escudo: reduces en -1 la siguiente tirada del líder actual.' },
+    { pack: 'rpg', text: 'Poción de vigor: recupera +3 puntos si estás en el último lugar.' },
+    { pack: 'rpg', text: 'Niebla espesa: todos los jugadores tiran con -1 durante esta ronda.' },
+    { pack: 'rpg', text: 'Furia guerrera: si sacas el máximo del dado, doblas los puntos de este turno.' },
+    { pack: 'rpg', text: 'Trampa oculta: resta 2 puntos a tu resultado o cede un turno.' },
+    { pack: 'rpg', text: 'Pacto del mercader: intercambia tu puntaje de esta tirada con el siguiente jugador.' },
+    { pack: 'rpg', text: 'Luz sagrada: anula cualquier penalización activa en tu próximo lanzamiento.' },
+    { pack: 'rpg', text: 'Desafío del campeón: reta a duelo al jugador con más puntos; el mayor suma +4.' },
+    { pack: 'rpg', text: 'Flecha envenenada: el jugador que elijas debe repetir su próxima tirada.' },
+    { pack: 'rpg', text: 'Reliquia antigua: el próximo jugador que saque un número impar gana +2 puntos.' },
   ];
+
+  const DEFAULT_CHALLENGES = [];
+
+  function isLegacyStarterChallenges(list) {
+    if (!Array.isArray(list) || !list.length) return false;
+    return list.every(function (c) {
+      return c && typeof c.id === 'string' && /^c_[fvr]\d+$/.test(c.id);
+    });
+  }
 
   const DEFAULT_PLAYERS = [];
 
@@ -83,7 +125,7 @@ window.DADO_STORAGE = (function () {
         soundEnabled: parsed.soundEnabled !== false,
         players: Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [],
         turnIdx: Number.isInteger(parsed.turnIdx) ? Math.max(0, parsed.turnIdx) : 0,
-        challenges: Array.isArray(parsed.challenges) && parsed.challenges.length ? parsed.challenges : base.challenges,
+        challenges: Array.isArray(parsed.challenges) && !isLegacyStarterChallenges(parsed.challenges) ? parsed.challenges : [],
         history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY) : [],
       };
     } catch (_) {
@@ -177,6 +219,7 @@ window.DADO_STORAGE = (function () {
   return {
     MAX_HISTORY,
     PACK_LABELS,
+    CHALLENGE_BANK,
     DEFAULT_CHALLENGES,
     getDefaultState,
     loadState,

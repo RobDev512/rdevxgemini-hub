@@ -163,6 +163,19 @@
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
+
+          <!-- Pregunta rápida de turno / repetir tirada -->
+          <div id="turn-repeat-banner" class="hidden px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2.5">
+            <p id="turn-repeat-text" class="text-xs font-bold text-amber-100 leading-snug flex-1 min-w-[180px]">—</p>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="repeat-roll-btn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-extrabold transition active:scale-95">
+                Repetir tirada
+              </button>
+              <button id="confirm-next-turn-btn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-extrabold transition active:scale-95">
+                Continuar
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Selector y Bandeja de Dados -->
@@ -173,29 +186,35 @@
           </div>
 
           <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="dice-picker-grid">
-            <button type="button" class="die-add-btn" data-add-die="4" style="--die-accent:#34d399;">
-              <span class="text-sm font-black text-emerald-300">D4</span>
-              <span class="text-[9px] text-slate-400">Tetraedro</span>
+            <button type="button" class="die-add-btn relative" data-add-die="4" style="--die-accent:#34d399;" title="Añadir dado de 4 caras (pirámide)">
+              <span data-die-count="4" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 3 21 19 3 19" fill="rgba(52,211,153,0.16)"/><line x1="12" y1="3" x2="12" y2="19" stroke-opacity="0.5"/></svg>
+              <span class="text-[11px] font-black text-emerald-200 leading-tight">4 caras</span>
             </button>
-            <button type="button" class="die-add-btn" data-add-die="6" style="--die-accent:#22d3ee;">
-              <span class="text-sm font-black text-cyan-300">D6</span>
-              <span class="text-[9px] text-slate-400">Cubo</span>
+            <button type="button" class="die-add-btn relative" data-add-die="6" style="--die-accent:#e2e8f0;" title="Añadir dado clásico de 6 caras (cubo)">
+              <span data-die-count="6" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-slate-100 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-slate-100" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6"/><circle cx="8.2" cy="8.2" r="1.5" fill="#0f172a"/><circle cx="15.8" cy="8.2" r="1.5" fill="#0f172a"/><circle cx="12" cy="12" r="1.5" fill="#dc2626"/><circle cx="8.2" cy="15.8" r="1.5" fill="#0f172a"/><circle cx="15.8" cy="15.8" r="1.5" fill="#0f172a"/></svg>
+              <span class="text-[11px] font-black text-slate-100 leading-tight">6 caras</span>
             </button>
-            <button type="button" class="die-add-btn" data-add-die="8" style="--die-accent:#60a5fa;">
-              <span class="text-sm font-black text-blue-300">D8</span>
-              <span class="text-[9px] text-slate-400">Octaedro</span>
+            <button type="button" class="die-add-btn relative" data-add-die="8" style="--die-accent:#60a5fa;" title="Añadir dado de 8 caras (octaedro)">
+              <span data-die-count="8" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-blue-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 21 12 12 22 3 12" fill="rgba(96,165,250,0.16)"/><line x1="3" y1="12" x2="21" y2="12" stroke-opacity="0.55"/><line x1="12" y1="2" x2="12" y2="22" stroke-opacity="0.45"/></svg>
+              <span class="text-[11px] font-black text-blue-200 leading-tight">8 caras</span>
             </button>
-            <button type="button" class="die-add-btn" data-add-die="10" style="--die-accent:#c084fc;">
-              <span class="text-sm font-black text-purple-300">D10</span>
-              <span class="text-[9px] text-slate-400">Decaedro</span>
+            <button type="button" class="die-add-btn relative" data-add-die="10" style="--die-accent:#c084fc;" title="Añadir dado de 10 caras (decaedro)">
+              <span data-die-count="10" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-purple-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-purple-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 21 9.5 18 16 12 22 6 16 3 9.5" fill="rgba(192,132,252,0.16)"/><polyline points="3 9.5 12 14.5 21 9.5" stroke-opacity="0.65"/><line x1="12" y1="2" x2="12" y2="22" stroke-opacity="0.45"/></svg>
+              <span class="text-[11px] font-black text-purple-200 leading-tight">10 caras</span>
             </button>
-            <button type="button" class="die-add-btn" data-add-die="12" style="--die-accent:#fbbf24;">
-              <span class="text-sm font-black text-amber-300">D12</span>
-              <span class="text-[9px] text-slate-400">Dodeca</span>
+            <button type="button" class="die-add-btn relative" data-add-die="12" style="--die-accent:#fbbf24;" title="Añadir dado de 12 caras (dodecaedro)">
+              <span data-die-count="12" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 20.5 7 20.5 17 12 22 3.5 17 3.5 7" fill="rgba(251,191,36,0.16)"/><polygon points="12 7 16.5 10.3 14.8 15.6 9.2 15.6 7.5 10.3" stroke-opacity="0.7"/></svg>
+              <span class="text-[11px] font-black text-amber-200 leading-tight">12 caras</span>
             </button>
-            <button type="button" class="die-add-btn" data-add-die="20" style="--die-accent:#fb7185;">
-              <span class="text-sm font-black text-rose-300">D20</span>
-              <span class="text-[9px] text-slate-400">Icosaedro</span>
+            <button type="button" class="die-add-btn relative" data-add-die="20" style="--die-accent:#fb7185;" title="Añadir dado de 20 caras (icosaedro)">
+              <span data-die-count="20" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 20.5 7 20.5 17 12 22 3.5 17 3.5 7" fill="rgba(251,113,133,0.18)"/><polygon points="12 4.5 17.5 15 6.5 15" stroke-opacity="0.8"/><line x1="12" y1="22" x2="6.5" y2="15" stroke-opacity="0.5"/><line x1="12" y1="22" x2="17.5" y2="15" stroke-opacity="0.5"/></svg>
+              <span class="text-[11px] font-black text-rose-200 leading-tight">20 caras</span>
             </button>
           </div>
 
@@ -301,19 +320,31 @@
 
         <!-- TAB 2: RETOS -->
         <div id="panel-challenges" class="hidden space-y-3.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <select id="challenge-pack-select" aria-label="Pack de retos" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-bold text-cyan-200 outline-none cursor-pointer">
-              <option value="all">Todos los packs</option>
-              <option value="fiesta">Fiesta</option>
-              <option value="verdad_reto">Verdad o Reto</option>
-              <option value="rpg">RPG / Combate</option>
-              <option value="custom">Propios</option>
-            </select>
-
-            <button id="draw-challenge-btn" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-xs font-black transition active:scale-95">
-              Sacar reto al azar
-            </button>
+          <div class="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-extrabold text-indigo-200">Generar retos aleatorios reales</p>
+              <button id="clear-challenges-btn" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 transition active:scale-95 shrink-0" title="Limpiar todos los retos" aria-label="Limpiar todos los retos">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="challenge-pack-select" aria-label="Pack de retos" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-bold text-cyan-200 outline-none cursor-pointer">
+                <option value="all">Todos los packs</option>
+                <option value="fiesta">Fiesta</option>
+                <option value="verdad_reto">Verdad o Reto</option>
+                <option value="rpg">RPG / Combate</option>
+                <option value="custom">Propios</option>
+              </select>
+              <input id="gen-challenges-count" type="number" min="1" max="20" value="5" aria-label="Cantidad de retos" class="w-14 px-2 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-black text-center text-white" />
+              <button id="gen-challenges-btn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black transition active:scale-95 shrink-0">
+                Generar
+              </button>
+            </div>
           </div>
+
+          <button id="draw-challenge-btn" type="button" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-xs font-black transition active:scale-95">
+            Sacar reto al azar
+          </button>
 
           <label class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer select-none">
             <span class="text-xs font-semibold text-slate-300">Sacar reto automáticamente al lanzar</span>
