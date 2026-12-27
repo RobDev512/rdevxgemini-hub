@@ -379,6 +379,7 @@
         const parsed = JSON.parse(raw);
         if (typeof parsed.hubTitle === 'string' && parsed.hubTitle.trim()) state.hubTitle = parsed.hubTitle.trim();
         state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : cloneDeep(DEFAULT_PROJECTS);
+        normalizeBuiltInProjects(state.projects);
         if (['kanban', 'roadmap', 'grid', 'tree'].includes(parsed.view)) state.view = parsed.view;
         if (['list', 'diagram'].includes(parsed.treeMode)) state.treeMode = parsed.treeMode;
         if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
@@ -390,6 +391,7 @@
 
     state.hubTitle = DEFAULT_HUB_TITLE;
     state.projects = cloneDeep(DEFAULT_PROJECTS);
+    normalizeBuiltInProjects(state.projects);
     UIAudio.setEnabled(state.soundEnabled);
   }
 
@@ -857,12 +859,55 @@
     }).join('');
   }
 
+  function isCosmosProject(proj) {
+    return Boolean(
+      proj &&
+      (proj.id === 'proj_cosmos_sandbox' ||
+        /sandbox\s+c[oó]smico/i.test(proj.title || '') ||
+        /\/cosmos\/?$/i.test(proj.url || ''))
+    );
+  }
+
+  function normalizeBuiltInProjects(projects) {
+    let changed = false;
+    if (!Array.isArray(projects)) return { projects, changed };
+
+    const cosmosIdx = projects.findIndex(isCosmosProject);
+    if (cosmosIdx !== -1) {
+      const cosmos = projects[cosmosIdx];
+      if (
+        (!Array.isArray(cosmos.versions) || cosmos.versions.length <= 1) &&
+        DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox
+      ) {
+        cosmos.versions = cloneDeep(DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox);
+        changed = true;
+      }
+
+      const gravityIdxBefore = projects.findIndex(
+        (p) => p && (p.id === 'proj_gravity' || /sandbox\s+de\s+gravedad/i.test(p.title || ''))
+      );
+      if (gravityIdxBefore !== -1 && cosmosIdx !== gravityIdxBefore + 1) {
+        const [item] = projects.splice(cosmosIdx, 1);
+        const gravityIdxAfter = projects.findIndex(
+          (p) => p && (p.id === 'proj_gravity' || /sandbox\s+de\s+gravedad/i.test(p.title || ''))
+        );
+        projects.splice(gravityIdxAfter + 1, 0, item);
+        changed = true;
+      }
+    }
+
+    return { projects, changed };
+  }
+
   function getProjectVersions(proj) {
     if (proj && Array.isArray(proj.versions) && proj.versions.length > 0) {
       return proj.versions;
     }
     if (proj && DEFAULT_VERSIONS_BY_ID[proj.id]) {
       return cloneDeep(DEFAULT_VERSIONS_BY_ID[proj.id]);
+    }
+    if (isCosmosProject(proj) && DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox) {
+      return cloneDeep(DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox);
     }
     if (!proj) return [];
     const fallbackStatus = proj.status === 'published'
@@ -2040,8 +2085,9 @@
             el.hubTitle.textContent = state.hubTitle;
             }
             state.projects = resp.projects;
-            saveState(false);
-            setUnsavedIndicator(false);
+            const norm = normalizeBuiltInProjects(state.projects);
+            saveState(norm.changed && isPmgAdmin());
+            if (!norm.changed) setUnsavedIndicator(false);
             renderAll();
         }
         } catch (err) {
