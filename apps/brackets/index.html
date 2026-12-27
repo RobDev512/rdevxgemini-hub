@@ -90,30 +90,31 @@
         <button
           id="clear-everything-btn"
           type="button"
-          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-xs font-bold transition active:scale-95 shrink-0"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 transition active:scale-95 shrink-0"
           title="Limpiar participantes, equipos y llaves por completo"
+          aria-label="Limpiar todo"
         >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-          <span class="hidden md:inline">Limpiar todo</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
         </button>
 
         <button
           id="open-presets-btn"
           type="button"
-          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition active:scale-95 shrink-0"
+          class="relative w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0"
           title="Guardar, cargar o exportar torneos en JSON"
+          aria-label="Torneos guardados"
         >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          <span class="hidden sm:inline">Guardados</span>
-          <span id="presets-count-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100">0</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span id="presets-count-badge" class="hidden absolute -top-1 -right-1 text-[9px] font-black leading-none min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white inline-flex items-center justify-center border border-slate-950">0</span>
         </button>
 
         <button
           id="sound-toggle-btn"
           type="button"
           aria-pressed="true"
-          class="px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 text-xs font-bold transition active:scale-95 shrink-0"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0"
           title="Activar o silenciar sonidos"
+          aria-label="Activar o silenciar sonidos"
         >
           <svg id="sound-icon-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           <svg id="sound-icon-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
@@ -123,10 +124,10 @@
           id="rdev-auth-btn"
           type="button"
           class="rdev-auth-pill"
-          title="Iniciar sesión de administrador (RDev Hub)"
+          title="Invitado · Iniciar sesión o crear cuenta"
+          aria-label="Invitado · Iniciar sesión o crear cuenta"
         >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.6 9.6"/><path d="m15.5 7.5 3 3"/></svg>
-          <span class="rdev-auth-label-sm">Acceder</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         </button>
       </div>
     </div>
@@ -386,23 +387,27 @@
               <span>Enviar equipos a Llaves</span>
             </button>
 
-            <button
-              id="copy-teams-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-              <span>WhatsApp</span>
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="copy-teams-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Copiar equipos para WhatsApp"
+                aria-label="Copiar equipos para WhatsApp"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
 
-            <button
-              id="export-teams-excel-btn"
-              type="button"
-              class="px-3 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 font-bold text-xs transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
-              <span>Excel</span>
-            </button>
+              <button
+                id="export-teams-excel-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Exportar equipos a Excel (.xlsx)"
+                aria-label="Exportar equipos a Excel (.xlsx)"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+              </button>
+            </div>
           </div>
 
           <div id="teams-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>

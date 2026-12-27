@@ -385,6 +385,23 @@ opacity: 0.55;
 cursor: not-allowed;
 }
 
+.btn-sync.btn-sync-icon {
+width: 34px;
+height: 34px;
+padding: 0;
+justify-content: center;
+flex-shrink: 0;
+}
+
+.btn-sync.btn-sync-icon.is-spinning svg {
+animation: iatlasSpin 0.85s linear infinite;
+}
+
+@keyframes iatlasSpin {
+from { transform: rotate(0deg); }
+to { transform: rotate(360deg); }
+}
+
 .btn-sync.btn-cloud {
 background: rgba(56, 189, 248, 0.14);
 border-color: rgba(56, 189, 248, 0.42);

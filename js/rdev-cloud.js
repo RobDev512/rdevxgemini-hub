@@ -19,6 +19,7 @@ window.RDEV_CLOUD = (function () {
   const PASS_STORAGE_KEY = 'rdev_admin_password';
   const LEGACY_PIN_KEY = 'proyectmapg_admin_pin';
   const DB_VERSION = 'rdev-db-v2';
+  const PERSON_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 
   let cachedMultiSheetSupport = null;
   const autoSaveTimers = {};
@@ -222,12 +223,14 @@ window.RDEV_CLOUD = (function () {
       '.rdev-auth-inline-row{display:flex;gap:8px;align-items:center;}',
       '.rdev-auth-btn-sm{padding:9px 13px;border-radius:12px;border:1px solid rgba(56,189,248,.42);background:rgba(14,165,233,.16);color:#bae6fd;font-size:.76rem;font-weight:800;cursor:pointer;white-space:nowrap;transition:all .15s ease;}',
       '.rdev-auth-btn-sm:hover{background:rgba(14,165,233,.28);color:#fff;}',
-      '.rdev-auth-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;background:rgba(15,23,42,.92);border:1px solid rgba(71,85,105,.82);color:#e2e8f0;font-family:Inter,system-ui,-apple-system,sans-serif;font-size:.78rem;font-weight:700;line-height:1.15;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:background .15s ease,border-color .15s ease,color .15s ease,transform .12s ease;}',
-      '.rdev-auth-pill:hover{background:rgba(30,41,59,.96);border-color:rgba(148,163,184,.65);color:#fff;}',
-      '.rdev-auth-pill:active{transform:scale(.95);}',
-      '.rdev-auth-pill.is-admin{background:rgba(16,185,129,.15);border-color:rgba(52,211,153,.48);color:#a7f3d0;}',
-      '.rdev-auth-pill.is-admin:hover{background:rgba(16,185,129,.25);border-color:rgba(52,211,153,.78);color:#ecfdf5;}',
-      '@media (max-width:639px){.rdev-auth-pill .rdev-auth-label-sm{display:none;}}',
+      '.rdev-auth-pill{width:38px;height:38px;padding:0;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:2px dashed rgba(148,163,184,.65);color:#94a3b8;font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1;cursor:pointer;flex-shrink:0;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease;}',
+      '.rdev-auth-pill:hover{background:rgba(30,41,59,.96);border-color:rgba(203,213,225,.9);color:#f8fafc;}',
+      '.rdev-auth-pill:active{transform:scale(.94);}',
+      '.rdev-auth-pill.is-admin{border:2px solid #34d399;color:#6ee7b7;background:rgba(16,185,129,.14);box-shadow:0 0 0 2px rgba(52,211,153,.16);}',
+      '.rdev-auth-pill.is-admin:hover{background:rgba(16,185,129,.24);border-color:#6ee7b7;color:#ecfdf5;}',
+      '.rdev-auth-pill.is-user{border:2px solid #f43f5e;color:#fda4af;background:rgba(244,63,94,.14);box-shadow:0 0 0 2px rgba(244,63,94,.16);}',
+      '.rdev-auth-pill.is-user:hover{background:rgba(244,63,94,.24);border-color:#fb7185;color:#ffe4e6;}',
+      '.rdev-auth-pill svg{width:18px;height:18px;display:block;}',
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -497,13 +500,14 @@ window.RDEV_CLOUD = (function () {
       buttonEl.setAttribute('data-admin-active', admin ? 'true' : 'false');
 
       if (variant === 'header') {
+        buttonEl.innerHTML = PERSON_SVG;
         if (admin) {
-          buttonEl.innerHTML = '<span>' + ico('user') + '</span><span>' + escapeHtml(user) + '</span>';
-          buttonEl.title = 'Sesión Admin activa · Auto-Sync Google Sheets (clic para ver o cerrar sesión)';
+          buttonEl.title = user + ' · Sesión Admin activa (Auto-Sync Google Sheets)';
+          buttonEl.setAttribute('aria-label', user + ' · Sesión Admin activa');
           buttonEl.className = 'rdev-auth-pill is-admin';
         } else {
-          buttonEl.innerHTML = '<span>' + ico('key') + '</span><span class="rdev-auth-label-sm">Acceder</span>';
-          buttonEl.title = 'Iniciar sesión de administrador (RDev Hub)';
+          buttonEl.title = 'Invitado · Iniciar sesión de administrador (RDev Hub)';
+          buttonEl.setAttribute('aria-label', 'Invitado · Iniciar sesión');
           buttonEl.className = 'rdev-auth-pill';
         }
       } else {
@@ -704,6 +708,9 @@ window.RDEV_CLOUD = (function () {
 
     return json;
   }
+
+  if (document.head) ensureAuthStyles();
+  else document.addEventListener('DOMContentLoaded', ensureAuthStyles);
 
   return {
     CLOUD_URL,

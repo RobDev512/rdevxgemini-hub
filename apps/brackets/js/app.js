@@ -384,8 +384,8 @@
     el.soundIconOn.classList.toggle('hidden', !state.soundEnabled);
     el.soundIconOff.classList.toggle('hidden', state.soundEnabled);
     el.soundToggleBtn.className = state.soundEnabled
-      ? 'px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 text-xs font-bold transition active:scale-95 shrink-0'
-      : 'px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-slate-500 text-xs font-bold transition active:scale-95 shrink-0';
+      ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0'
+      : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
   }
 
   function parseBulk(raw) {

@@ -121,33 +121,34 @@
             <button
               id="share-link-btn"
               type="button"
-              class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-xs font-bold transition active:scale-95 shrink-0"
+              class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0"
               title="Copiar enlace directo con tus ruletas actuales (#rdev=...)"
+              aria-label="Copiar enlace directo"
             >
-              <span>🔗</span>
-              <span id="share-link-label" class="hidden sm:inline">Link</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span id="share-link-label" class="sr-only">Link</span>
             </button>
 
             <button
               id="presentation-btn"
               type="button"
               aria-pressed="false"
-              class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-sky-200 text-xs font-bold transition active:scale-95 shrink-0"
-              title="Modo Presentación / Proyector (oculta el panel lateral · Tecla P)"
+              class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-sky-200 transition active:scale-95 shrink-0"
+              title="Modo Presentación / Proyector (Tecla P)"
+              aria-label="Modo Presentación"
             >
-              <span>⛶</span>
-              <span class="hidden lg:inline">Presentación</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
             </button>
 
             <button
               id="open-presets-btn"
               type="button"
-              class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition active:scale-95 shrink-0"
+              class="relative w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0"
               title="Guardar, cargar o exportar tus ruletas en JSON"
+              aria-label="Ruletas guardadas"
             >
-              <span>💾</span>
-              <span class="hidden sm:inline">Guardadas</span>
-              <span id="presets-count-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100">0</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span id="presets-count-badge" class="hidden absolute -top-1 -right-1 text-[9px] font-black leading-none min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white inline-flex items-center justify-center border border-slate-950">0</span>
             </button>
 
             <button
@@ -155,7 +156,7 @@
               type="button"
               aria-expanded="false"
               aria-controls="audio-controls-bar"
-              class="md:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0"
+              class="md:hidden flex items-center gap-1 px-2.5 h-9 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0"
               title="Mostrar u ocultar controles de sonido"
             >
               <span id="mobile-audio-icon">🔊</span>
@@ -168,10 +169,10 @@
               id="rdev-auth-btn"
               type="button"
               class="rdev-auth-pill"
-              title="Iniciar sesión de administrador (RDev Hub)"
+              title="Invitado · Iniciar sesión de administrador (RDev Hub)"
+              aria-label="Invitado · Iniciar sesión"
             >
-              <span>🔑</span>
-              <span class="rdev-auth-label-sm">Acceder</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             </button>
           </div>
         </div>
@@ -240,11 +241,11 @@
           <button
             id="test-sound-btn"
             type="button"
-            class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0"
+            class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 transition active:scale-95 shrink-0"
             title="Probar sonido ahora"
+            aria-label="Probar sonido ahora"
           >
-            <span>🔊</span>
-            <span>Probar</span>
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           </button>
         </div>
       </div>

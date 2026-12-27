@@ -948,13 +948,17 @@
     if (state.portfolioMode) {
       el.portfolioIcon.textContent = '✏️';
       el.portfolioLabel.textContent = 'Editar';
+      el.btnPortfolioMode.title = 'Salir del Modo Portafolio y editar';
+      el.btnPortfolioMode.setAttribute('aria-label', 'Editar proyectos');
       el.btnPortfolioMode.className = admin
-        ? 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 font-bold text-xs transition active:scale-95'
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 transition active:scale-95 shrink-0'
         : 'hidden';
     } else {
       el.portfolioIcon.textContent = '👁️';
       el.portfolioLabel.textContent = 'Modo Portafolio';
-      el.btnPortfolioMode.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 font-bold text-xs transition active:scale-95';
+      el.btnPortfolioMode.title = 'Modo Portafolio (solo lectura)';
+      el.btnPortfolioMode.setAttribute('aria-label', 'Modo Portafolio');
+      el.btnPortfolioMode.className = 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition active:scale-95 shrink-0';
     }
     renderAll();
     if (!silent) UIAudio.click();
@@ -965,8 +969,8 @@
     el.btnSoundToggle.setAttribute('aria-pressed', String(state.soundEnabled));
     el.btnSoundToggle.textContent = state.soundEnabled ? '🔊' : '🔇';
     el.btnSoundToggle.className = state.soundEnabled
-      ? 'px-2.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 font-bold text-xs transition active:scale-95'
-      : 'px-2.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-500 font-bold text-xs transition active:scale-95';
+      ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0'
+      : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
   }
 
   function bindEvents() {

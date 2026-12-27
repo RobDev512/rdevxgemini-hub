@@ -732,7 +732,9 @@
   function renderSyncBar() {
     if (!el.syncNowBtn) return;
     el.syncNowBtn.disabled = state.isSyncing;
-    el.syncNowBtn.textContent = state.isSyncing ? '⏳ Sincronizando...' : '🔄 Sincronizar';
+    el.syncNowBtn.classList.toggle('is-spinning', state.isSyncing);
+    el.syncNowBtn.title = state.isSyncing ? 'Sincronizando modelos en vivo...' : 'Sincronizar modelos en vivo';
+    el.syncNowBtn.setAttribute('aria-label', state.isSyncing ? 'Sincronizando modelos en vivo' : 'Sincronizar modelos en vivo');
 
     const cache = state.liveCache;
     const radarCount = cache && Array.isArray(cache.radarItems) ? cache.radarItems.length : 0;

@@ -636,32 +636,29 @@ window.BRACKETS_ROOMS = (function () {
     modal.classList.remove('is-hidden');
   }
 
+  const PERSON_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+
   function bindUnifiedAuthButton(btnEl, onChange, options) {
     if (!btnEl) return;
     function refreshBtn() {
+      btnEl.innerHTML = PERSON_SVG;
       if (isMasterAdmin()) {
         const name = (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getDisplayUser === 'function')
           ? window.RDEV_CLOUD.getDisplayUser()
           : 'RobDev - Admin';
-        btnEl.classList.add('is-admin');
-        btnEl.title = 'Sesión Admin activa · ' + name;
-        btnEl.innerHTML =
-          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>' +
-          '<span class="rdev-auth-label-sm">' + escapeHtml(name) + '</span>';
+        btnEl.className = 'rdev-auth-pill is-admin';
+        btnEl.title = name + ' · Sesión Admin activa';
+        btnEl.setAttribute('aria-label', name + ' · Sesión Admin activa');
       } else if (isOrgLoggedIn()) {
         const org = getOrgUser();
         const label = (org && (org.displayName || ('@' + org.username))) || 'Organizador';
-        btnEl.classList.add('is-admin');
-        btnEl.title = 'Cuenta de Organizador · @' + (org ? org.username : '');
-        btnEl.innerHTML =
-          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' +
-          '<span class="rdev-auth-label-sm">' + escapeHtml(label) + '</span>';
+        btnEl.className = 'rdev-auth-pill is-user';
+        btnEl.title = label + ' (@' + (org ? org.username : '') + ') · Organizador';
+        btnEl.setAttribute('aria-label', label + ' · Organizador');
       } else {
-        btnEl.classList.remove('is-admin');
-        btnEl.title = 'Iniciar sesión o crear cuenta de organizador';
-        btnEl.innerHTML =
-          '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.6 9.6"/><path d="m15.5 7.5 3 3"/></svg>' +
-          '<span class="rdev-auth-label-sm">Acceder</span>';
+        btnEl.className = 'rdev-auth-pill';
+        btnEl.title = 'Invitado · Iniciar sesión o crear cuenta';
+        btnEl.setAttribute('aria-label', 'Invitado · Iniciar sesión o crear cuenta');
       }
     }
     refreshBtn();
