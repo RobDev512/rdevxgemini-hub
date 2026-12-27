@@ -1,9 +1,10 @@
 /**
  * =========================================================================
- * SANDBOX DE GRAVEDAD · AUDIO Y MÚSICA ESPACIAL (window.GRAVITY_AUDIO)
- * - Web Audio API procedural sin archivos externos
- * - Pad cósmico luminoso (acordes Maj9 / Add9) + reverb estéreo procedural
- * - Destellos cristalinos suaves y control de volumen independiente
+ * SANDBOX DE GRAVEDAD · AUDIO Y MÚSICA ESPACIAL CINEMÁTICA (window.GRAVITY_AUDIO)
+ * - 4 capas generativas en Web Audio API sin archivos externos:
+ *   1. Sub-bajo cálido  2. Pad de cuerdas brillante (sawtooth+triangle detuned)
+ *   3. Arpegio cósmico con delay estéreo  4. Destellos melódicos etéreos
+ * - Reverb espacial estéreo (3.6 s) + filtro sweeping luminoso
  * =========================================================================
  */
 window.GRAVITY_AUDIO = (function () {
@@ -18,17 +19,18 @@ window.GRAVITY_AUDIO = (function () {
   let ambientFilter = null;
   let ambientOscs = [];
   let chordTimer = null;
-  let shimmerTimer = null;
+  let arpTimer = null;
+  let swellTimer = null;
   let chordIdx = 0;
+  let arpStep = 0;
 
-  // Lush, uplifting cosmic Major9 / Add9 progression (warm, dreamy, zero scary low drones)
+  // Uplifting cinematic space progression: Cmaj9 -> Am9 -> Fmaj9 -> G6/D
   const CHORDS = [
-    [130.81, 196.0, 246.94, 293.66, 392.0], // Cmaj9
-    [110.0,  164.81, 196.0, 246.94, 329.63], // Am9
-    [174.61, 220.0, 261.63, 329.63, 392.0], // Fmaj9
-    [146.83, 196.0, 246.94, 293.66, 392.0], // G/D airy
+    { bass: 65.41, pad: [130.81, 196.0, 246.94, 293.66], arp: [261.63, 329.63, 392.0, 493.88, 587.33, 392.0], swell: 659.25 },
+    { bass: 55.00, pad: [110.00, 164.81, 196.0, 246.94], arp: [220.00, 261.63, 329.63, 392.0, 493.88, 329.63], swell: 587.33 },
+    { bass: 43.65, pad: [174.61, 220.00, 261.63, 329.63], arp: [261.63, 329.63, 392.0, 440.0, 523.25, 392.0], swell: 659.25 },
+    { bass: 49.00, pad: [146.83, 196.00, 246.94, 293.66], arp: [293.66, 329.63, 392.0, 493.88, 587.33, 493.88], swell: 783.99 },
   ];
-  const SHIMMER_NOTES = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
 
   function ensureCtx() {
     if (!ctx) {
@@ -42,14 +44,15 @@ window.GRAVITY_AUDIO = (function () {
   }
 
   function createSpaceReverb(ac, duration) {
-    const dur = duration || 3.0;
+    const dur = duration || 3.6;
     const rate = ac.sampleRate;
     const len = Math.floor(rate * dur);
     const impulse = ac.createBuffer(2, len, rate);
     for (let ch = 0; ch < 2; ch += 1) {
       const data = impulse.getChannelData(ch);
       for (let i = 0; i < len; i += 1) {
-        const env = Math.pow(1 - i / len, 2.35);
+        const t = i / len;
+        const env = Math.pow(1 - t, 2.1) * Math.min(1, t * 28);
         data[i] = (Math.random() * 2 - 1) * env;
       }
     }
@@ -59,7 +62,7 @@ window.GRAVITY_AUDIO = (function () {
   }
 
   function targetGain() {
-    return Math.max(0.0001, Math.min(0.45, ambientVolume * 0.42));
+    return Math.max(0.0001, Math.min(0.5, ambientVolume * 0.44));
   }
 
   function startAmbient() {
@@ -67,20 +70,41 @@ window.GRAVITY_AUDIO = (function () {
     const ac = ensureCtx();
     if (!ac || ambientMaster) return;
 
-    ambientMaster = ac.createGain();
-    ambientMaster.gain.setValueAtTime(0.0001, ac.currentTime);
-    ambientMaster.gain.linearRampToValueAtTime(targetGain(), ac.currentTime + 1.8);
+    const now = ac.currentTime;
 
+    ambientMaster = ac.createGain();
+    ambientMaster.gain.setValueAtTime(0.0001, now);
+    ambientMaster.gain.linearRampToValueAtTime(targetGain(), now + 1.6);
+
+    // Bright sweeping low-pass filter (1400–2900 Hz) so strings shimmer warmly
     ambientFilter = ac.createBiquadFilter();
     ambientFilter.type = 'lowpass';
-    ambientFilter.frequency.setValueAtTime(1250, ac.currentTime);
-    ambientFilter.Q.setValueAtTime(0.65, ac.currentTime);
+    ambientFilter.frequency.setValueAtTime(2150, now);
+    ambientFilter.Q.setValueAtTime(0.7, now);
 
-    const reverb = createSpaceReverb(ac, 3.0);
+    const reverb = createSpaceReverb(ac, 3.6);
     const wetGain = ac.createGain();
-    wetGain.gain.setValueAtTime(0.55, ac.currentTime);
+    wetGain.gain.setValueAtTime(0.58, now);
     const dryGain = ac.createGain();
-    dryGain.gain.setValueAtTime(0.55, ac.currentTime);
+    dryGain.gain.setValueAtTime(0.52, now);
+
+    // 360ms cosmic feedback delay bus for arpeggio & swells
+    const delay = ac.createDelay(1.0);
+    delay.delayTime.setValueAtTime(0.36, now);
+    const delayFb = ac.createGain();
+    delayFb.gain.setValueAtTime(0.38, now);
+    const delayFilter = ac.createBiquadFilter();
+    delayFilter.type = 'lowpass';
+    delayFilter.frequency.setValueAtTime(2400, now);
+    const delayWet = ac.createGain();
+    delayWet.gain.setValueAtTime(0.46, now);
+
+    delay.connect(delayFilter);
+    delayFilter.connect(delayFb);
+    delayFb.connect(delay);
+    delayFilter.connect(delayWet);
+    delayWet.connect(reverb);
+    delayWet.connect(ambientMaster);
 
     ambientFilter.connect(dryGain);
     dryGain.connect(ambientMaster);
@@ -89,71 +113,125 @@ window.GRAVITY_AUDIO = (function () {
     wetGain.connect(ambientMaster);
     ambientMaster.connect(ac.destination);
 
-    // Slow airy filter breathing
+    // Slow filter breathing LFO (1400 Hz <-> 2900 Hz)
     const lfo = ac.createOscillator();
     const lfoGain = ac.createGain();
     lfo.type = 'sine';
-    lfo.frequency.setValueAtTime(0.06, ac.currentTime);
-    lfoGain.gain.setValueAtTime(320, ac.currentTime);
+    lfo.frequency.setValueAtTime(0.08, now);
+    lfoGain.gain.setValueAtTime(750, now);
     lfo.connect(lfoGain);
     lfoGain.connect(ambientFilter.frequency);
     lfo.start();
     ambientOscs.push({ osc: lfo, gain: lfoGain });
 
-    // 5 warm silky pad voices
-    const baseChord = CHORDS[chordIdx % CHORDS.length];
-    baseChord.forEach((freq, i) => {
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = i === 0 ? 'sine' : (i % 2 === 0 ? 'triangle' : 'sine');
-      osc.frequency.setValueAtTime(freq, ac.currentTime);
-      osc.detune.setValueAtTime((i % 2 === 0 ? -4 : 4), ac.currentTime);
-      g.gain.setValueAtTime(i === 0 ? 0.24 : 0.12, ac.currentTime);
-      osc.connect(g);
-      g.connect(ambientFilter);
-      osc.start();
-      ambientOscs.push({ osc, gain: g, voiceIdx: i });
+    const chord = CHORDS[chordIdx % CHORDS.length];
+
+    // Layer 1: Warm sub-bass sine
+    const subOsc = ac.createOscillator();
+    const subGain = ac.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(chord.bass, now);
+    subGain.gain.setValueAtTime(0.3, now);
+    subOsc.connect(subGain);
+    subGain.connect(ambientMaster);
+    subOsc.start();
+    ambientOscs.push({ osc: subOsc, gain: subGain, role: 'bass' });
+
+    // Layer 2: Lush chorused string pad (paired detuned sawtooth + triangle ±9 cents)
+    chord.pad.forEach((freq, i) => {
+      const oscSaw = ac.createOscillator();
+      const oscTri = ac.createOscillator();
+      const gSaw = ac.createGain();
+      const gTri = ac.createGain();
+      oscSaw.type = 'sawtooth';
+      oscTri.type = 'triangle';
+      oscSaw.frequency.setValueAtTime(freq, now);
+      oscTri.frequency.setValueAtTime(freq, now);
+      oscSaw.detune.setValueAtTime(-9 + (i % 2) * 2, now);
+      oscTri.detune.setValueAtTime(9 - (i % 2) * 2, now);
+      gSaw.gain.setValueAtTime(0.052, now);
+      gTri.gain.setValueAtTime(0.085, now);
+      oscSaw.connect(gSaw);
+      oscTri.connect(gTri);
+      gSaw.connect(ambientFilter);
+      gTri.connect(ambientFilter);
+      oscSaw.start();
+      oscTri.start();
+      ambientOscs.push({ osc: oscSaw, gain: gSaw, padIdx: i });
+      ambientOscs.push({ osc: oscTri, gain: gTri, padIdx: i });
     });
 
-    // Gentle chord progression every 10s
+    // Smooth chord morph every 9.6s
     chordTimer = setInterval(() => {
       if (!ctx || !ambientMaster) return;
       chordIdx = (chordIdx + 1) % CHORDS.length;
-      const chord = CHORDS[chordIdx];
-      const now = ctx.currentTime;
+      const next = CHORDS[chordIdx];
+      const t = ctx.currentTime;
       ambientOscs.forEach((v) => {
-        if (typeof v.voiceIdx === 'number' && chord[v.voiceIdx]) {
-          v.osc.frequency.exponentialRampToValueAtTime(chord[v.voiceIdx], now + 4.5);
+        if (v.role === 'bass') {
+          v.osc.frequency.exponentialRampToValueAtTime(next.bass, t + 3.2);
+        } else if (typeof v.padIdx === 'number' && next.pad[v.padIdx]) {
+          v.osc.frequency.exponentialRampToValueAtTime(next.pad[v.padIdx], t + 3.6);
         }
       });
-    }, 10000);
+    }, 9600);
 
-    // Soft shimmering celestial swells
-    const triggerShimmer = () => {
-      if (!ctx || !ambientMaster || !ambientFilter || !enabled || !ambientEnabled) return;
-      const freq = SHIMMER_NOTES[Math.floor(Math.random() * SHIMMER_NOTES.length)];
-      const now = ctx.currentTime;
+    // Layer 3: Hypnotic cosmic arpeggio pulse (~420ms) into stereo delay + reverb
+    const playArpNote = () => {
+      if (!ctx || !ambientMaster || !enabled || !ambientEnabled) return;
+      const cur = CHORDS[chordIdx % CHORDS.length];
+      const freq = cur.arp[arpStep % cur.arp.length];
+      arpStep = (arpStep + 1) % cur.arp.length;
+      const t = ctx.currentTime;
+
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.095, now + 0.55);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 4.0);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.078, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
       osc.connect(g);
+      g.connect(delay);
       g.connect(ambientFilter);
-      osc.start(now);
-      osc.stop(now + 4.2);
+      osc.start(t);
+      osc.stop(t + 1.05);
     };
-    setTimeout(triggerShimmer, 450);
-    shimmerTimer = setInterval(() => {
-      if (Math.random() > 0.22) triggerShimmer();
-    }, 3600);
+    playArpNote();
+    arpTimer = setInterval(playArpNote, 420);
+
+    // Layer 4: Soaring ethereal melodic swells every ~5.5s
+    const playSwell = () => {
+      if (!ctx || !ambientMaster || !enabled || !ambientEnabled) return;
+      const cur = CHORDS[chordIdx % CHORDS.length];
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const oscOct = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      oscOct.type = 'triangle';
+      osc.frequency.setValueAtTime(cur.swell, t);
+      oscOct.frequency.setValueAtTime(cur.swell * 0.5, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.072, t + 1.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 4.4);
+      osc.connect(g);
+      oscOct.connect(g);
+      g.connect(delay);
+      g.connect(reverb);
+      osc.start(t);
+      oscOct.start(t);
+      osc.stop(t + 4.6);
+      oscOct.stop(t + 4.6);
+    };
+    setTimeout(playSwell, 900);
+    swellTimer = setInterval(playSwell, 5500);
   }
 
   function stopAmbient() {
     if (chordTimer) { clearInterval(chordTimer); chordTimer = null; }
-    if (shimmerTimer) { clearInterval(shimmerTimer); shimmerTimer = null; }
+    if (arpTimer) { clearInterval(arpTimer); arpTimer = null; }
+    if (swellTimer) { clearInterval(swellTimer); swellTimer = null; }
     const master = ambientMaster;
     const oscs = ambientOscs;
     ambientMaster = null;
