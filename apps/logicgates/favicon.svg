@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="lgBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1224"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+    <linearGradient id="lgBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lgBg)" stroke="url(#lgBorder)" stroke-width="2.5"/>
+  <!-- Input wires -->
+  <line x1="10" y1="22" x2="21" y2="22" stroke="#34d399" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="10" y1="42" x2="21" y2="42" stroke="#64748b" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Output wire -->
+  <line x1="45" y1="32" x2="54" y2="32" stroke="#22d3ee" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- AND gate body -->
+  <path d="M21 15h11a17 17 0 0 1 0 34H21Z" fill="rgba(34,211,238,0.14)" stroke="#22d3ee" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Pin dots -->
+  <circle cx="10" cy="22" r="3" fill="#34d399"/>
+  <circle cx="10" cy="42" r="3" fill="#64748b"/>
+  <circle cx="54" cy="32" r="3.4" fill="#34d399"/>
+</svg>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Laboratorio de Compuertas Lógicas v1.0 · RDev × Gemini • Hub</title>
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white">
+
+  <div id="toast-container" class="fixed bottom-16 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <!-- =========================================================================
+       BARRA SUPERIOR UNIFICADA
+       ========================================================================= -->
+  <header class="w-full border-b border-slate-800/80 bg-[#060a14]/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center">
+          <img src="./favicon.svg" alt="Compuertas Lógicas" class="w-full h-full drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]" />
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Compuertas Lógicas</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-extrabold tracking-wide shrink-0">
+              <span>v1.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Laboratorio</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">
+            Conecta compuertas digitales, interruptores, LEDs y displays de 7 segmentos en vivo
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="btn-truth-table"
+          type="button"
+          class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 shrink-0"
+          title="Generar tabla de verdad automática del circuito"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          <span class="hidden sm:inline">Tabla de Verdad</span>
+        </button>
+
+        <button
+          id="btn-fit"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0"
+          title="Centrar vista del circuito"
+          aria-label="Centrar vista"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/></svg>
+        </button>
+
+        <button
+          id="btn-export-png"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0"
+          title="Descargar captura PNG HD"
+          aria-label="Descargar PNG"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+
+        <button
+          id="btn-clear-all"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 transition active:scale-95 shrink-0"
+          title="Limpiar todo el circuito"
+          aria-label="Limpiar circuito"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>
+        </button>
+
+        <button
+          id="btn-sound"
+          type="button"
+          aria-pressed="true"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0"
+          title="Activar o silenciar sonido"
+          aria-label="Sonido"
+        >
+          <svg id="sound-on-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="sound-off-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button id="rdev-auth-btn" type="button" class="rdev-auth-pill"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       CONTROLES, PRESETS Y PALETA DE COMPONENTES
+       ========================================================================= -->
+  <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4 space-y-3">
+    <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+      <!-- Fila 1: Presets + Reloj + Zoom -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold text-slate-400">Circuito ejemplo:</span>
+          <select id="preset-select" aria-label="Circuito de ejemplo" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-semibold text-slate-200 cursor-pointer">
+            <option value="half_adder">Medio Sumador (Half Adder)</option>
+            <option value="full_adder">Sumador Completo (Full Adder)</option>
+            <option value="bcd_display">Display 7 Segmentos (BCD / Hex)</option>
+            <option value="xor_from_nand">XOR construido solo con NAND</option>
+            <option value="sr_latch">Memoria SR Latch (NOR cruzadas)</option>
+          </select>
+          <button id="btn-load-preset" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">
+            Cargar
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-clock-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-200 inline-flex items-center gap-1.5 transition" title="Iniciar o pausar señal de reloj 1 Hz">
+            <span id="clock-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="clock-label">Reloj 1 Hz</span>
+          </button>
+
+          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button id="btn-zoom-out" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar" aria-label="Alejar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <span id="zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">100%</span>
+            <button id="btn-zoom-in" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar" aria-label="Acercar">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fila 2: Paleta de componentes -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800/80">
+        <span class="text-[11px] font-bold text-slate-400 mr-1">Añadir:</span>
+        <button type="button" data-add-node="INPUT" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold text-emerald-200">+ 0/1</button>
+        <button type="button" data-add-node="CLOCK" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold text-amber-200">+ Reloj</button>
+        <span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>
+        <button type="button" data-add-node="AND" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">AND</button>
+        <button type="button" data-add-node="OR" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">OR</button>
+        <button type="button" data-add-node="NOT" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">NOT</button>
+        <button type="button" data-add-node="NAND" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">NAND</button>
+        <button type="button" data-add-node="NOR" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">NOR</button>
+        <button type="button" data-add-node="XOR" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">XOR</button>
+        <button type="button" data-add-node="XNOR" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold">XNOR</button>
+        <span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>
+        <button type="button" data-add-node="LED" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold text-cyan-200">+ LED</button>
+        <button type="button" data-add-node="SEVEN_SEG" class="palette-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold text-indigo-200">+ 7-Seg</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       LIENZO DE CIRCUITO INTERACTIVO
+       ========================================================================= -->
+  <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4">
+    <div id="logic-stage" class="logic-stage">
+      <div class="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
+        Toca salida → entrada para cablear · Clic en cable para cortarlo
+      </div>
+      <div id="wiring-banner" class="hidden absolute top-3 left-3 z-10 px-3 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-400/55 text-[11px] font-bold text-cyan-100">
+        Cableando… toca una entrada o presiona Esc para cancelar
+      </div>
+
+      <div id="logic-world" class="logic-world">
+        <svg id="logic-wires-svg" class="logic-wires-svg" viewBox="0 0 2400 1600"></svg>
+        <div id="logic-nodes-layer"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       MODAL: TABLA DE VERDAD AUTOMÁTICA (sin cierre al clic en fondo)
+       ========================================================================= -->
+  <div id="truth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="truth-heading">
+    <div class="glass-card animate-pop-in w-full max-w-2xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-cyan-500/40 max-h-[88dvh] flex flex-col gap-3">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="truth-heading" class="text-base sm:text-lg font-black text-white">Tabla de Verdad Automática</h2>
+        <button id="truth-close-x" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Cerrar">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <p id="truth-subtitle" class="text-xs text-slate-400"></p>
+      <div id="truth-body" class="flex-1 overflow-auto custom-scroll rounded-2xl border border-slate-800/90 bg-slate-950/70"></div>
+
+      <div class="flex justify-end pt-1">
+        <button id="truth-close-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
+    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.0</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
+  </footer>
+
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+
+  <script src="./js/audio.js"></script>
+  <script src="./js/circuits.js"></script>
+  <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

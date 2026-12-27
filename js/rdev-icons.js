@@ -96,6 +96,30 @@ window.RDEV_ICONS = (function () {
     'dna': '<path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m17 6-2.5-2.5"/><path d="m14 8-1-1"/><path d="m7 18 2.5 2.5"/>',
     'bird': '<path d="M16 7h.01"/><path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20"/><path d="m20 7 2 .5-2 .5"/>',
     'drum': '<ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v6c0 1.93 3.58 3.5 8 3.5s8-1.57 8-3.5V9"/><line x1="12" y1="3" x2="12" y2="5.5"/>',
+    'saturn': '<circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10.5" ry="3.6" transform="rotate(-24 12 12)"/><circle cx="19" cy="6" r="0.8" fill="currentColor" stroke="none"/>',
+    'galaxy': '<circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M12 12c2.2-1 4.2.5 3.6 3-.7 2.8-4.1 4.2-7.2 2.8-3.5-1.6-4.7-5.9-2.8-9.5C7.7 4.4 12.6 3 16.8 5.2"/><path d="M12 12c-2.2 1-4.2-.5-3.6-3 .7-2.8 4.1-4.2 7.2-2.8 3.5 1.6 4.7 5.9 2.8 9.5-2.1 3.9-7 5.3-11.2 3.1"/><circle cx="19" cy="5" r="0.9" fill="currentColor" stroke="none"/><circle cx="5" cy="19" r="0.9" fill="currentColor" stroke="none"/>',
+    'multiverse': '<circle cx="7.5" cy="8.5" r="4"/><circle cx="16.5" cy="8.5" r="3.5"/><circle cx="12" cy="16.5" r="4"/><line x1="11" y1="9" x2="13" y2="9"/><line x1="9.2" y1="12" x2="10.4" y2="13.2"/><line x1="14.8" y1="11.6" x2="13.6" y2="13.2"/>',
+    'black-hole': '<circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-18 12 12)"/><path d="M6.8 11.2a5.5 5.5 0 0 1 10.4-.6" stroke-opacity="0.75"/>',
+    'comet': '<circle cx="17" cy="7" r="3.2"/><path d="M14.2 9.2 4 19"/><path d="M13 6.5 6 12"/><path d="M17.5 11 12 17.5"/>',
+    'telescope': '<path d="m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44"/><path d="m13.56 11.747 4.332-.924"/><path d="m16 21-3.105-6.21"/><path d="M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455Z"/><path d="m6.158 8.633 1.114 4.456"/><path d="m8 21 3.105-6.21"/><circle cx="12" cy="13" r="2"/>',
+    'prism': '<polygon points="12 3 3 19 21 19"/><line x1="2" y1="12" x2="7.5" y2="12"/><line x1="16.5" y1="11" x2="22" y2="9"/><line x1="17.2" y1="13" x2="22" y2="13"/><line x1="18" y1="15" x2="22" y2="17"/>',
+    'magnet': '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/>',
+    'pendulum': '<line x1="4" y1="5" x2="20" y2="5"/><line x1="8" y1="5" x2="8" y2="16"/><line x1="12" y1="5" x2="12" y2="16"/><line x1="16" y1="5" x2="19" y2="14.5"/><circle cx="8" cy="17.8" r="1.8"/><circle cx="12" cy="17.8" r="1.8"/><circle cx="19.6" cy="16.1" r="1.8"/>',
+    'fractal': '<polygon points="12 2 19 16 5 16"/><polygon points="12 22 5 8 19 8"/><circle cx="12" cy="12" r="2"/>',
+    'constellation': '<circle cx="5" cy="16" r="1.5" fill="currentColor" stroke="none"/><circle cx="10" cy="8" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="5" r="1.8" fill="currentColor" stroke="none"/><circle cx="19" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M5 16 10 8l5 5 4-8"/><path d="m15 13 4 6"/>',
+    'logic-gate': '<path d="M2 8h5"/><path d="M2 16h5"/><path d="M7 5h5a7 7 0 0 1 0 14H7Z"/><line x1="19" y1="12" x2="22" y2="12"/>',
+    'circuit': '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 12h3l2-4 2 8 2-4h2"/><circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
+    'transistor': '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="9" y2="12"/><line x1="9" y1="7" x2="9" y2="17"/><path d="M9 10 15 6v-3"/><path d="M9 14 15 18v3"/><path d="m13 18 2 0 0-2"/>',
+    'seven-seg': '<rect x="5" y="2" width="14" height="20" rx="2"/><line x1="9" y1="6" x2="15" y2="6"/><line x1="15" y1="7.5" x2="15" y2="11"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="13" x2="9" y2="16.5"/><line x1="9" y1="18" x2="15" y2="18"/>',
+    'maze': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h7M14 9h7M9 9v6M15 3v4M15 13v8M9 15h3"/>',
+    'path-astar': '<circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M7 17c3 0 2-6 5-6s2-5 5-5"/><path d="m14.5 4.2 2.5 1.8-2.5 1.8"/>',
+    'cipher': '<rect x="3" y="10" width="18" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/><text x="12" y="17.5" text-anchor="middle" font-size="6.5" font-weight="800" fill="currentColor" stroke="none">01</text>',
+    'waveform': '<path d="M2 12h3l2-6 3 12 3-14 3 16 2-8h4"/>',
+    'synth-pad': '<rect x="3" y="3" width="18" height="18" rx="2.5"/><rect x="6" y="6" width="4.5" height="4.5" rx="1"/><rect x="13.5" y="6" width="4.5" height="4.5" rx="1"/><rect x="6" y="13.5" width="4.5" height="4.5" rx="1"/><rect x="13.5" y="13.5" width="4.5" height="4.5" rx="1"/>',
+    'qr-neon': '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="5.5" y="5.5" width="2" height="2" fill="currentColor" stroke="none"/><rect x="16.5" y="5.5" width="2" height="2" fill="currentColor" stroke="none"/><rect x="5.5" y="16.5" width="2" height="2" fill="currentColor" stroke="none"/><path d="M14 14h3v3h-3zM19 14h2v2M14 19h2v2M19 19h2v2"/>',
+    'stopwatch': '<circle cx="12" cy="13" r="8"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="13" x2="15" y2="15"/><line x1="9" y1="2" x2="15" y2="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="18" y1="6" x2="20" y2="4"/>',
+    'ranking-bars': '<rect x="3" y="11" width="5" height="10" rx="1"/><rect x="9.5" y="5" width="5" height="16" rx="1"/><rect x="16" y="14" width="5" height="7" rx="1"/>',
+    'galton': '<circle cx="12" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="9.5" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="17" cy="13" r="1" fill="currentColor" stroke="none"/><path d="M4 20c2.5 0 3.5-3.5 8-3.5s5.5 3.5 8 3.5"/>',
     'dot-green': '<circle cx="12" cy="12" r="5" fill="#34d399" stroke="none"/>',
     'dot-amber': '<circle cx="12" cy="12" r="5" fill="#fbbf24" stroke="none"/>',
     'dot-rose': '<circle cx="12" cy="12" r="5" fill="#fb7185" stroke="none"/>',
@@ -403,6 +427,11 @@ window.RDEV_ICONS = (function () {
     'lightbulb': 1, 'star': 1, 'heart': 1, 'film': 1, 'camera': 1,
     'smartphone': 1, 'monitor': 1, 'laptop': 1, 'plug': 1, 'folder': 1,
     'book-open': 1, 'network': 1, 'sliders-horizontal': 1,
+    'saturn': 1, 'galaxy': 1, 'multiverse': 1, 'black-hole': 1, 'comet': 1,
+    'telescope': 1, 'prism': 1, 'magnet': 1, 'pendulum': 1, 'fractal': 1,
+    'constellation': 1, 'logic-gate': 1, 'circuit': 1, 'transistor': 1,
+    'seven-seg': 1, 'maze': 1, 'path-astar': 1, 'cipher': 1, 'waveform': 1,
+    'synth-pad': 1, 'qr-neon': 1, 'stopwatch': 1, 'ranking-bars': 1, 'galton': 1,
   };
 
   const SPANISH_ALIASES = {
@@ -418,6 +447,30 @@ window.RDEV_ICONS = (function () {
     'brain': 'cerebro mente ia inteligencia aprendizaje',
     'code': 'codigo programacion desarrollo html js',
     'terminal': 'consola comandos shell cli',
+    'saturn': 'saturno planeta anillos gravedad sistema solar sandbox n-cuerpos',
+    'galaxy': 'galaxia universo cosmos multiverso espiral sandbox espacio',
+    'multiverse': 'multiverso universos burbujas cosmos realidades paralelo sandbox',
+    'black-hole': 'agujero negro singularidad gravedad cosmos espacio',
+    'comet': 'cometa asteroide meteoro espacio orbita',
+    'telescope': 'telescopio astronomia estrellas espacio observar',
+    'prism': 'prisma luz optica fisica espectro triangulo',
+    'magnet': 'iman magnetismo fisica atraccion campos',
+    'pendulum': 'pendulo newton fisica conservacion movimiento',
+    'fractal': 'fractal geometria recursivo caos estrella',
+    'constellation': 'constelacion estrellas cosmos cielo grafo',
+    'logic-gate': 'compuerta logica and or xor nand electronica digital circuito',
+    'circuit': 'circuito pcb electronica pulso señal digital',
+    'transistor': 'transistor electronica semiconductor compuerta hardware',
+    'seven-seg': 'display 7 segmentos siete led digital contador numero',
+    'maze': 'laberinto camino algoritmo pathfinding cuadricula',
+    'path-astar': 'ruta camino a* dijkstra bfs pathfinding algoritmo',
+    'cipher': 'cifrado binario clave contraseña entropia seguridad criptografia',
+    'waveform': 'onda audio sonido osciloscopio frecuencia sintetizador',
+    'synth-pad': 'pad bateria ritmo consola sonido soundboard lofi',
+    'qr-neon': 'qr codigo escanear enlace neon generador',
+    'stopwatch': 'cronometro tiempo marcador partido temporizador pomodoro',
+    'ranking-bars': 'ranking tier list barras podio clasificacion',
+    'galton': 'galton plinko gauss probabilidad campana estadistica',
     'database': 'base datos bd sheets sql almacenamiento',
     'cloud': 'nube sync sheets respaldo servidor',
     'server': 'servidor backend hosting api',
@@ -614,19 +667,19 @@ window.RDEV_ICONS = (function () {
   }
 
   function classifyIcon(kebab) {
-    if (/(code|terminal|cpu|chip|bot|brain|database|server|cloud|wifi|bluetooth|bug|git|binary|braces|brackets|laptop|monitor|smartphone|tablet|hard-drive|usb|plug|circuit|qr|webhook|network|router|cable|battery|power|keyboard|mouse)/.test(kebab)) {
+    if (/(code|terminal|cpu|chip|bot|brain|database|server|cloud|wifi|bluetooth|bug|git|binary|braces|brackets|laptop|monitor|smartphone|tablet|hard-drive|usb|plug|circuit|qr|webhook|network|router|cable|battery|power|keyboard|mouse|logic-gate|transistor|seven-seg|maze|path-astar|cipher)/.test(kebab)) {
       return 'Código y Tech';
     }
     if (/(palette|brush|pen|pencil|eraser|camera|video|film|clapper|image|frame|aperture|layers|layout|grid|crop|ruler|scissors|eye|wand|paint|pipette|type|font|figma|sparkles)/.test(kebab)) {
       return 'Diseño y Media';
     }
-    if (/(game|dice|music|audio|headphone|mic|volume|speaker|radio|disc|guitar|drum|piano|trophy|medal|award|crown|target|sword|shield|swords|flag|ticket|puzzle|joystick|club|spade|diamond|heart)/.test(kebab)) {
+    if (/(game|dice|music|audio|headphone|mic|volume|speaker|radio|disc|guitar|drum|piano|trophy|medal|award|crown|target|sword|shield|swords|flag|ticket|puzzle|joystick|club|spade|diamond|heart|waveform|synth-pad)/.test(kebab)) {
       return 'Juegos y Audio';
     }
-    if (/(atom|flask|test-tube|microscope|dna|orbit|planet|rocket|compass|telescope|magnet|wave|flame|droplet|snowflake|sun|moon|wind|zap|bolt|tree|leaf|sprout|flower|bird|fish|bug|box|cube|hexagon|octagon|triangle|pentagon|prism)/.test(kebab)) {
+    if (/(atom|flask|test-tube|microscope|dna|orbit|planet|saturn|galaxy|multiverse|black-hole|comet|prism|pendulum|fractal|constellation|galton|rocket|compass|telescope|magnet|wave|flame|droplet|snowflake|sun|moon|wind|zap|bolt|tree|leaf|sprout|flower|bird|fish|bug|box|cube|hexagon|octagon|triangle|pentagon)/.test(kebab)) {
       return 'Ciencia y 3D';
     }
-    if (/(chart|bar|line|pie|trending|activity|gauge|calendar|clock|timer|alarm|hourglass|check|circle|square|arrow|chevron|search|filter|sliders|settings|wrench|hammer|lock|unlock|key|user|users|mail|message|bell|folder|file|book|bookmark|clipboard|list|table|tag|hash|link|share|download|upload|save|trash)/.test(kebab)) {
+    if (/(chart|bar|line|pie|trending|activity|gauge|calendar|clock|timer|stopwatch|ranking-bars|alarm|hourglass|check|circle|square|arrow|chevron|search|filter|sliders|settings|wrench|hammer|lock|unlock|key|user|users|mail|message|bell|folder|file|book|bookmark|clipboard|list|table|tag|hash|link|share|download|upload|save|trash)/.test(kebab)) {
       return 'Interfaz y Datos';
     }
     return 'General';

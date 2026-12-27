@@ -1,0 +1,305 @@
+/* =========================================================================
+   LABORATORIO DE COMPUERTAS LÓGICAS · ESTILOS (RDev × Gemini • Hub)
+   ========================================================================= */
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #070b14;
+  color: #f8fafc;
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+button,
+input,
+select {
+  touch-action: manipulation;
+}
+
+.ambient-bg {
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(99, 102, 241, 0.16), transparent 40%),
+    radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.14), transparent 42%),
+    radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.10), transparent 44%);
+}
+
+.glass-card {
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.animate-pop-in {
+  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.logic-stage {
+  position: relative;
+  width: 100%;
+  height: 66vh;
+  min-height: 490px;
+  max-height: 820px;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background-color: #060a14;
+  background-image:
+    linear-gradient(to right, rgba(30, 41, 59, 0.32) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.32) 1px, transparent 1px);
+  background-size: 24px 24px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: inset 0 0 48px rgba(2, 6, 23, 0.72);
+}
+
+.logic-stage.is-panning {
+  cursor: grabbing;
+}
+
+.logic-stage.is-wiring {
+  cursor: crosshair;
+}
+
+.logic-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2400px;
+  height: 1600px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.logic-wires-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2400px;
+  height: 1600px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.wire-path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke 0.14s ease, filter 0.14s ease;
+  pointer-events: none;
+}
+
+.wire-off {
+  stroke: #475569;
+}
+
+.wire-on {
+  stroke: #34d399;
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.75));
+}
+
+.wire-group:hover .wire-path {
+  stroke: #fb7185;
+  filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.8));
+}
+
+.wire-preview {
+  fill: none;
+  stroke: #22d3ee;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+.gate-node {
+  position: absolute;
+  border-radius: 1rem;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(100, 116, 139, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  cursor: move;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gate-node:hover {
+  border-color: rgba(34, 211, 238, 0.6);
+}
+
+.gate-node-on {
+  border-color: rgba(52, 211, 153, 0.55);
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.16), 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.node-del-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #0f172a;
+  border: 1px solid rgba(244, 63, 94, 0.6);
+  color: #fda4af;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.gate-node:hover .node-del-btn,
+.gate-node:focus-within .node-del-btn {
+  opacity: 1;
+}
+
+.node-del-btn:hover {
+  transform: scale(1.1);
+  background: rgba(244, 63, 94, 0.25);
+}
+
+@media (hover: none) {
+  .node-del-btn {
+    opacity: 0.9;
+  }
+}
+
+.pin-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  background: #0f172a;
+  border: 2px solid #64748b;
+  cursor: crosshair;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  z-index: 3;
+}
+
+.pin-dot:hover {
+  transform: translate(-50%, -50%) scale(1.28);
+  border-color: #22d3ee;
+}
+
+.pin-on {
+  background: #34d399;
+  border-color: #a7f3d0;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+}
+
+.pin-pending {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.9) !important;
+  transform: translate(-50%, -50%) scale(1.28);
+}
+
+.pin-label {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 800;
+  color: #94a3b8;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.led-bulb {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 35%, #334155, #0f172a);
+  border: 2px solid #475569;
+  transition: all 0.16s ease;
+}
+
+.led-bulb-on {
+  background: radial-gradient(circle at 35% 30%, #d1fae5, #34d399 45%, #059669 100%);
+  border-color: #a7f3d0;
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.9), 0 0 42px rgba(16, 185, 129, 0.45);
+}
+
+.palette-btn {
+  border: 1px solid rgba(71, 85, 105, 0.75);
+  background: rgba(15, 23, 42, 0.88);
+  color: #e2e8f0;
+  transition: all 0.14s ease;
+}
+.palette-btn:hover {
+  border-color: rgba(34, 211, 238, 0.65);
+  background: rgba(30, 41, 59, 0.95);
+  transform: translateY(-1px);
+}
+
+.rdev-hub-back {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.86);
+  color: #a5f3fc;
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.rdev-hub-back:hover {
+  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.85);
+}
+
+@media (max-width: 639px) {
+  .logic-stage {
+    height: 60vh;
+    min-height: 430px;
+  }
+  .rdev-hub-back {
+    bottom: 10px;
+    left: 10px;
+    font-size: 11px;
+    padding: 6px 10px;
+  }
+}
