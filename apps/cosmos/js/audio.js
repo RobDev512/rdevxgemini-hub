@@ -14,6 +14,8 @@ window.COSMOS_AUDIO = (function () {
   'use strict';
 
   let ctx = null;
+  let masterBus = null;
+  let mediaDest = null;
   let enabled = true;
   let ambientEnabled = true;
   let ambientVolume = 0.65;
@@ -62,7 +64,33 @@ window.COSMOS_AUDIO = (function () {
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
+    if (ctx) ensureMasterBus(ctx);
     return ctx;
+  }
+
+  function ensureMasterBus(ac) {
+    if (!ac) return null;
+    if (!masterBus) {
+      masterBus = ac.createGain();
+      masterBus.gain.setValueAtTime(1.0, ac.currentTime);
+      masterBus.connect(ac.destination);
+    }
+    return masterBus;
+  }
+
+  function getAudioStream() {
+    const ac = ensureCtx();
+    const bus = ensureMasterBus(ac);
+    if (!ac || !bus || typeof ac.createMediaStreamDestination !== 'function') return null;
+    try {
+      if (!mediaDest) {
+        mediaDest = ac.createMediaStreamDestination();
+        bus.connect(mediaDest);
+      }
+      return mediaDest.stream || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function createShimmerReverb(ac, duration) {
@@ -137,7 +165,7 @@ window.COSMOS_AUDIO = (function () {
     ambientFilter.connect(reverb);
     reverb.connect(wetGain);
     wetGain.connect(ambientMaster);
-    ambientMaster.connect(ac.destination);
+    ambientMaster.connect(ensureMasterBus(ac) || ac.destination);
 
     // LFO muy lento (0.04 Hz = 25s por ciclo)
     const lfo = ac.createOscillator();
@@ -347,7 +375,7 @@ window.COSMOS_AUDIO = (function () {
     gain.gain.linearRampToValueAtTime(vol || 0.06, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(ensureMasterBus(ac) || ac.destination);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -390,7 +418,7 @@ window.COSMOS_AUDIO = (function () {
 
     src.connect(filter);
     filter.connect(g);
-    g.connect(ac.destination);
+    g.connect(ensureMasterBus(ac) || ac.destination);
     src.start(now);
     src.stop(now + dur + 0.02);
 
@@ -399,6 +427,7 @@ window.COSMOS_AUDIO = (function () {
 
   return {
     unlock,
+    getAudioStream,
     setEnabled,
     setAmbient,
     isAmbient,

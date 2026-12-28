@@ -46,6 +46,9 @@
   let tourPhase = 'hold';
   let tourStopIdx = 0;
   let tourElapsed = 0;
+  let activeTourStops = null;
+  let recordingActive = false;
+  let recIncludeOverlay = true;
   let dragging = false;
   let dragButton = 0;
   let lastX = 0;
@@ -66,6 +69,7 @@
     btnCompare: document.getElementById('btn-compare'),
     btnDockCompare: document.getElementById('btn-dock-compare'),
     btnFit: document.getElementById('btn-fit'),
+    btnRecordTour: document.getElementById('btn-record-tour'),
     btnExportPng: document.getElementById('btn-export-png'),
     btnMusic: document.getElementById('btn-music'),
     musicWrap: document.getElementById('music-popover-wrap'),
@@ -78,9 +82,29 @@
     soundOffIcon: document.getElementById('sound-off-icon'),
     btnAuth: document.getElementById('rdev-auth-btn'),
 
-    scalePills: document.getElementById('scale-pills'),
+    scaleDropdown: document.getElementById('scale-dropdown'),
+    scaleSelectBtn: document.getElementById('scale-select-btn'),
+    scaleSelectDot: document.getElementById('scale-select-dot'),
+    scaleSelectNum: document.getElementById('scale-select-num'),
+    scaleSelectName: document.getElementById('scale-select-name'),
+    scaleSelectMenu: document.getElementById('scale-select-menu'),
     scaleSlider: document.getElementById('scale-slider'),
     scaleSliderVal: document.getElementById('scale-slider-val'),
+
+    recBanner: document.getElementById('rec-banner'),
+    recBannerText: document.getElementById('rec-banner-text'),
+    btnRecStop: document.getElementById('btn-rec-stop'),
+
+    recordModal: document.getElementById('record-modal'),
+    btnRecordX: document.getElementById('btn-record-x'),
+    btnRecordCancel: document.getElementById('btn-record-cancel'),
+    btnRecordStart: document.getElementById('btn-record-start'),
+    recPace: document.getElementById('rec-pace'),
+    recRes: document.getElementById('rec-res'),
+    recAudio: document.getElementById('rec-audio'),
+    recHud: document.getElementById('rec-hud'),
+    recFromStart: document.getElementById('rec-from-start'),
+    recFormatNote: document.getElementById('rec-format-note'),
 
     stage: document.getElementById('cosmos-stage'),
     canvas3d: document.getElementById('cosmos-canvas-3d'),
@@ -215,23 +239,52 @@
     if (typeof data.cmpB === 'string') state.cmpB = data.cmpB;
   }
 
-  function renderScalePills() {
-    if (!el.scalePills || !S) return;
-    el.scalePills.innerHTML = '';
+  function renderScaleDropdown() {
+    if (!el.scaleSelectMenu || !S) return;
+    el.scaleSelectMenu.innerHTML = '';
     S.SCALES.forEach((sc) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'scale-pill';
+      btn.className = 'scale-select-option';
       btn.dataset.scaleIndex = String(sc.index);
-      btn.setAttribute('role', 'tab');
-      btn.textContent = sc.shortName;
+      btn.setAttribute('role', 'option');
+
+      const dot = document.createElement('span');
+      dot.className = 'w-2 h-2 rounded-full shrink-0';
+      dot.style.backgroundColor = sc.color;
+
+      const num = document.createElement('span');
+      num.className = 'text-[10px] font-extrabold text-slate-400 tabular-nums w-3 shrink-0';
+      num.textContent = String(sc.index + 1);
+
+      const label = document.createElement('span');
+      label.className = 'truncate flex-1';
+      label.textContent = sc.name;
+
+      const diam = document.createElement('span');
+      diam.className = 'text-[10px] font-semibold text-cyan-300/80 tabular-nums shrink-0';
+      diam.textContent = sc.diameterLabel;
+
+      btn.appendChild(dot);
+      btn.appendChild(num);
+      btn.appendChild(label);
+      btn.appendChild(diam);
+
       btn.addEventListener('click', () => {
         unlockAudioOnce();
         stopTour();
         jumpToScale(sc.index, true);
+        closeScaleMenu();
       });
-      el.scalePills.appendChild(btn);
+      el.scaleSelectMenu.appendChild(btn);
     });
+  }
+
+  function closeScaleMenu() {
+    if (!el.scaleSelectMenu || !el.scaleSelectBtn) return;
+    el.scaleSelectMenu.classList.add('hidden');
+    el.scaleSelectBtn.classList.remove('is-open');
+    el.scaleSelectBtn.setAttribute('aria-expanded', 'false');
   }
 
   function jumpToScale(target, playSfx) {
@@ -341,12 +394,18 @@
       lastScaleIdx = tel.nearestIdx;
     }
 
-    el.scalePills.querySelectorAll('.scale-pill').forEach((b) => {
-      const idx = Number(b.dataset.scaleIndex);
-      const active = idx === tel.nearestIdx;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', String(active));
-    });
+    if (el.scaleSelectDot) el.scaleSelectDot.style.backgroundColor = tel.nearest.color;
+    if (el.scaleSelectNum) el.scaleSelectNum.textContent = `${tel.nearestIdx + 1}/${S.SCALES.length}`;
+    if (el.scaleSelectName) el.scaleSelectName.textContent = tel.nearest.name;
+
+    if (el.scaleSelectMenu) {
+      el.scaleSelectMenu.querySelectorAll('.scale-select-option').forEach((b) => {
+        const idx = Number(b.dataset.scaleIndex);
+        const active = idx === tel.nearestIdx;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+    }
   }
 
   function renderFloatingLabels() {
@@ -407,13 +466,34 @@
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
-  function startTour() {
+  function buildTourStopsForPace(pace) {
+    const base = (S && S.TOUR_STOPS) || [];
+    const cfg = pace === 'fast'
+      ? { holdSec: 2.2, travelSec: 1.8, yawDrift: 0.2 }
+      : pace === 'normal'
+        ? { holdSec: 5.0, travelSec: 3.8, yawDrift: 0.14 }
+        : pace === 'cinema'
+          ? { holdSec: 7.5, travelSec: 5.0, yawDrift: 0.11 }
+          : null;
+    if (!cfg) return base;
+    return base.map((st) => ({ ...st, holdSec: cfg.holdSec, travelSec: cfg.travelSec, yawDrift: cfg.yawDrift }));
+  }
+
+  function startTour(opts) {
+    const cfg = opts || {};
     if (state.cameraMode === 'free') {
       state.cameraMode = 'guided';
       Scene.setCameraMode('guided');
     }
-    const stops = (S && S.TOUR_STOPS) || [];
-    tourStopIdx = state.targetLogScale >= MAX_SCALE - 0.5 ? 0 : Math.max(0, Math.min(stops.length - 1, Math.round(state.targetLogScale)));
+    const stops = buildTourStopsForPace(cfg.pace || null);
+    activeTourStops = stops;
+    if (cfg.fromStart) {
+      tourStopIdx = 0;
+      state.logScale = 0;
+      state.targetLogScale = 0;
+    } else {
+      tourStopIdx = state.targetLogScale >= MAX_SCALE - 0.5 ? 0 : Math.max(0, Math.min(stops.length - 1, Math.round(state.targetLogScale)));
+    }
     tourPhase = 'hold';
     tourElapsed = 0;
     state.targetLogScale = tourStopIdx;
@@ -427,9 +507,108 @@
   }
 
   function stopTour() {
-    if (!state.tourActive) return;
+    const wasActive = state.tourActive;
     state.tourActive = false;
-    syncControlsUI();
+    activeTourStops = null;
+    if (recordingActive) {
+      stopTourRecording();
+    }
+    if (wasActive) syncControlsUI();
+  }
+
+  function formatRecTime(sec) {
+    const total = Math.max(0, Math.floor(sec));
+    const m = String(Math.floor(total / 60)).padStart(2, '0');
+    const s = String(total % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateRecordFormatNote() {
+    if (!el.recFormatNote) return;
+    const R = window.COSMOS_RECORDER;
+    if (!R || !R.isSupported()) {
+      el.recFormatNote.textContent = 'Este navegador no soporta MediaRecorder / captureStream. Prueba Chrome, Edge o Safari moderno.';
+      if (el.btnRecordStart) el.btnRecordStart.disabled = true;
+      return;
+    }
+    if (el.btnRecordStart) el.btnRecordStart.disabled = false;
+    const wantAudio = Boolean(el.recAudio && el.recAudio.checked);
+    const fmt = R.detectBestFormat(wantAudio);
+    el.recFormatNote.textContent = `Formato detectado: ${fmt.label}. El video se descargará automáticamente al finalizar el Tour o al pulsar Detener y guardar.`;
+  }
+
+  function openRecordModal() {
+    if (!el.recordModal) return;
+    closeScaleMenu();
+    el.paramsPopover.classList.add('hidden');
+    el.btnParams.setAttribute('aria-expanded', 'false');
+    el.musicPopover.classList.add('hidden');
+    el.btnMusic.setAttribute('aria-expanded', 'false');
+    updateRecordFormatNote();
+    el.recordModal.classList.remove('hidden');
+  }
+
+  function closeRecordModal() {
+    if (!el.recordModal) return;
+    el.recordModal.classList.add('hidden');
+  }
+
+  function startTourRecording() {
+    const R = window.COSMOS_RECORDER;
+    if (!R || !R.isSupported()) {
+      showToast('Grabación de video no soportada en este navegador', 'warn');
+      return;
+    }
+    unlockAudioOnce();
+    const pace = (el.recPace && el.recPace.value) || 'normal';
+    const is1080 = Boolean(el.recRes && el.recRes.value === '1080p');
+    const wantAudio = Boolean(el.recAudio && el.recAudio.checked);
+    recIncludeOverlay = Boolean(!el.recHud || el.recHud.checked);
+    const fromStart = Boolean(!el.recFromStart || el.recFromStart.checked);
+
+    if (wantAudio && state.soundOn && !state.musicOn) {
+      state.musicOn = true;
+      syncControlsUI();
+    }
+
+    const res = R.start({
+      width: is1080 ? 1920 : 1280,
+      height: is1080 ? 1080 : 720,
+      fps: 30,
+      bitrate: is1080 ? 8500000 : 5500000,
+      includeAudio: wantAudio && state.soundOn,
+      getAudioStream: () => (A && typeof A.getAudioStream === 'function' ? A.getAudioStream() : null),
+      onComplete: (info) => {
+        recordingActive = false;
+        if (el.recBanner) el.recBanner.classList.add('hidden');
+        if (el.btnRecordTour) el.btnRecordTour.classList.remove('btn-rec-active');
+        const mb = (info.sizeBytes / (1024 * 1024)).toFixed(1);
+        const tag = info.isMp4 ? 'MP4' : 'WebM';
+        showToast(`Video ${tag} guardado (${mb} MB · ${formatRecTime(info.durationSec)})`);
+      },
+    });
+
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo iniciar la grabación', 'warn');
+      return;
+    }
+
+    recordingActive = true;
+    closeRecordModal();
+    if (el.recBanner) el.recBanner.classList.remove('hidden');
+    if (el.btnRecordTour) el.btnRecordTour.classList.add('btn-rec-active');
+    startTour({ fromStart, pace, isRecording: true });
+    showToast(`Grabando Tour en ${res.isMp4 ? 'MP4' : 'WebM'}...`);
+  }
+
+  function stopTourRecording() {
+    if (!recordingActive) return;
+    recordingActive = false;
+    if (el.recBanner) el.recBanner.classList.add('hidden');
+    if (el.btnRecordTour) el.btnRecordTour.classList.remove('btn-rec-active');
+    if (window.COSMOS_RECORDER && window.COSMOS_RECORDER.isRecording()) {
+      window.COSMOS_RECORDER.stop();
+    }
   }
 
   // Comparador de escalas
@@ -643,6 +822,39 @@
       Scene.resetCamera();
       showToast('Cámara centrada');
     });
+    if (el.btnRecordTour) {
+      el.btnRecordTour.addEventListener('click', () => {
+        unlockAudioOnce();
+        if (A) A.click();
+        if (recordingActive) stopTour();
+        else openRecordModal();
+      });
+    }
+    if (el.btnRecStop) {
+      el.btnRecStop.addEventListener('click', () => {
+        unlockAudioOnce();
+        if (A) A.click();
+        stopTour();
+      });
+    }
+    if (el.btnRecordX) el.btnRecordX.addEventListener('click', closeRecordModal);
+    if (el.btnRecordCancel) el.btnRecordCancel.addEventListener('click', closeRecordModal);
+    if (el.btnRecordStart) el.btnRecordStart.addEventListener('click', startTourRecording);
+    if (el.recAudio) el.recAudio.addEventListener('change', updateRecordFormatNote);
+    if (el.scaleSelectBtn) {
+      el.scaleSelectBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        unlockAudioOnce();
+        const willOpen = el.scaleSelectMenu.classList.contains('hidden');
+        el.scaleSelectMenu.classList.toggle('hidden', !willOpen);
+        el.scaleSelectBtn.classList.toggle('is-open', willOpen);
+        el.scaleSelectBtn.setAttribute('aria-expanded', String(willOpen));
+        el.paramsPopover.classList.add('hidden');
+        el.btnParams.setAttribute('aria-expanded', 'false');
+        el.musicPopover.classList.add('hidden');
+        el.btnMusic.setAttribute('aria-expanded', 'false');
+      });
+    }
     el.btnExportPng.addEventListener('click', () => { unlockAudioOnce(); if (A) A.click(); exportPngHD(); });
 
     if (el.btnCamGuided) {
@@ -772,8 +984,11 @@
       syncControlsUI();
     });
 
-    // Cerrar popovers al clic fuera (el modal NO se cierra al clic en el fondo)
+    // Cerrar popovers al clic fuera (los modales NO se cierran al clic en el fondo)
     document.addEventListener('click', (ev) => {
+      if (el.scaleDropdown && !el.scaleDropdown.contains(ev.target)) {
+        closeScaleMenu();
+      }
       if (!el.musicWrap.contains(ev.target)) {
         el.musicPopover.classList.add('hidden');
         el.btnMusic.setAttribute('aria-expanded', 'false');
@@ -801,7 +1016,9 @@
       }
 
       if (ev.key === 'Escape') {
-        if (!el.compareModal.classList.contains('hidden')) closeCompareModal();
+        if (el.recordModal && !el.recordModal.classList.contains('hidden')) closeRecordModal();
+        else if (!el.compareModal.classList.contains('hidden')) closeCompareModal();
+        else if (el.scaleSelectMenu && !el.scaleSelectMenu.classList.contains('hidden')) closeScaleMenu();
         else if (!el.paramsPopover.classList.contains('hidden')) { el.paramsPopover.classList.add('hidden'); el.btnParams.setAttribute('aria-expanded', 'false'); }
         else if (!el.musicPopover.classList.contains('hidden')) { el.musicPopover.classList.add('hidden'); el.btnMusic.setAttribute('aria-expanded', 'false'); }
         else if (!el.lmCard.classList.contains('hidden')) el.lmCard.classList.add('hidden');
@@ -819,6 +1036,10 @@
         showToast(state.cameraMode === 'free' ? 'Cámara Libre activada' : 'Cámara Guiada activada');
       } else if (low === 't') {
         if (state.tourActive) stopTour(); else startTour();
+      } else if (low === 'r') {
+        if (recordingActive) stopTour();
+        else if (el.recordModal && !el.recordModal.classList.contains('hidden')) closeRecordModal();
+        else openRecordModal();
       } else if (low === 'f') {
         Scene.resetCamera();
       } else if (low === 'c') {
@@ -839,7 +1060,7 @@
     lastFrameTime = now;
 
     if (state.tourActive) {
-      const stops = (S && S.TOUR_STOPS) || [];
+      const stops = activeTourStops || (S && S.TOUR_STOPS) || [];
       const cur = stops[tourStopIdx];
       if (!cur) {
         stopTour();
@@ -891,6 +1112,24 @@
     state.logScale += (state.targetLogScale - state.logScale) * 0.1;
 
     Scene.render(dt, state);
+    if (recordingActive && window.COSMOS_RECORDER && window.COSMOS_RECORDER.isRecording()) {
+      const tel = S.formatScaleTelemetry(state.logScale);
+      const glCanvas = (typeof Scene.getCanvas === 'function' ? Scene.getCanvas() : null) || el.canvas3d;
+      const overlay = recIncludeOverlay ? {
+        color: tel.nearest.color,
+        indexLabel: `${tel.nearestIdx + 1}/${S.SCALES.length}`,
+        name: tel.nearest.name,
+        subtitle: tel.nearest.subtitle,
+        diameter: tel.humanLabel,
+        lightTime: tel.lightTimeLabel,
+        progress: Math.max(0, Math.min(1, state.logScale / MAX_SCALE)),
+      } : null;
+      window.COSMOS_RECORDER.captureFrame(glCanvas, overlay);
+      if (el.recBannerText) {
+        const elSec = window.COSMOS_RECORDER.getElapsedSec();
+        el.recBannerText.textContent = `REC ${formatRecTime(elSec)} · Escala ${tel.nearestIdx + 1}/${S.SCALES.length} · ${tel.nearest.shortName}`;
+      }
+    }
     updateHudTelemetry(false);
     renderFloatingLabels();
 
@@ -931,7 +1170,7 @@
       return;
     }
 
-    renderScalePills();
+    renderScaleDropdown();
     populateComparator();
     syncControlsUI();
     bindEvents();

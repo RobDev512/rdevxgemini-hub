@@ -53,7 +53,7 @@
       </div>
 
       <div class="flex items-center gap-1.5">
-        <button id="btn-tour" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 hover:brightness-110 text-slate-950 font-black text-xs transition active:scale-95 shadow-lg shadow-violet-500/25 shrink-0" title="Recorrido automático por las 7 escalas (T)">
+        <button id="btn-tour" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 hover:brightness-110 text-slate-950 font-black text-xs transition active:scale-95 shadow-lg shadow-violet-500/25 shrink-0" title="Recorrido automático por las 9 escalas (T)">
           <svg id="tour-play-icon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           <svg id="tour-stop-icon" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           <span id="tour-label" class="hidden sm:inline">Tour Cósmico</span>
@@ -65,6 +65,10 @@
 
         <button id="btn-fit" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0" title="Restablecer cámara (F)" aria-label="Restablecer cámara">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/></svg>
+        </button>
+
+        <button id="btn-record-tour" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/38 text-rose-200 transition active:scale-95 shrink-0" title="Grabar Tour Cósmico en video MP4 (R)" aria-label="Grabar Tour MP4">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2.5"/><polygon points="16 10 22 7 22 17 16 14 16 10"/></svg>
         </button>
 
         <button id="btn-export-png" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 shrink-0" title="Exportar captura PNG HD" aria-label="Exportar PNG">
@@ -99,15 +103,29 @@
   </header>
 
   <!-- =========================================================================
-       BARRA DE NAVEGACIÓN DE 7 ESCALAS (1 SOLA FILA)
+       BARRA DE NAVEGACIÓN DE 9 ESCALAS (SELECTOR + BARRA RESPONSIVA)
        ========================================================================= -->
   <section class="w-full max-w-[1640px] mx-auto px-3 sm:px-5 pt-2 shrink-0 relative z-20">
-    <div class="glass-card rounded-2xl px-3 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-      <div id="scale-pills" class="scale-pills" role="tablist" aria-label="Escalas cósmicas"></div>
-      <label class="flex items-center gap-2 text-[11px] font-bold text-slate-300 shrink-0 lg:min-w-[270px]" title="Desliza para viajar por las 7 escalas logarítmicas">
-        <span class="text-cyan-300 whitespace-nowrap">Escala</span>
-        <input id="scale-slider" type="range" min="0" max="8" step="0.01" value="1" class="flex-1 accent-sky-400" />
-        <span id="scale-slider-val" class="tabular-nums min-w-[66px] text-right text-slate-100">10^13.0 m</span>
+    <div class="glass-card rounded-2xl px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2.5">
+      <div id="scale-dropdown" class="relative shrink-0 sm:w-[250px] md:w-[275px]">
+        <button id="scale-select-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scale-select-menu" class="scale-select-btn w-full">
+          <span id="scale-select-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <span id="scale-select-num" class="text-[10px] font-extrabold text-cyan-300 tabular-nums shrink-0">2/9</span>
+          <span id="scale-select-name" class="text-xs font-extrabold text-white truncate flex-1 text-left">Sistema Solar</span>
+          <svg class="scale-select-chevron w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div id="scale-select-menu" class="scale-select-menu custom-scroll hidden" role="listbox" aria-label="Escalas cósmicas"></div>
+      </div>
+
+      <label class="flex-1 min-w-0 flex items-center gap-2.5 text-[11px] font-bold text-slate-300" title="Desliza para viajar por las 9 escalas logarítmicas">
+        <span class="text-cyan-300 whitespace-nowrap shrink-0">Escala</span>
+        <div class="scale-slider-wrap flex-1 min-w-0">
+          <input id="scale-slider" type="range" min="0" max="8" step="0.01" value="1" class="cosmos-scale-slider w-full" />
+          <div class="scale-slider-ticks" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+        <span id="scale-slider-val" class="tabular-nums min-w-[70px] text-right text-slate-100 shrink-0">10^13.0 m</span>
       </label>
     </div>
   </section>
@@ -119,6 +137,13 @@
     <div id="cosmos-stage" class="cosmos-stage flex-1 min-h-[420px]">
       <canvas id="cosmos-canvas-3d" class="cosmos-canvas"></canvas>
       <div id="cosmos-overlay" class="cosmos-overlay"></div>
+
+      <!-- Banner de grabación activa del Tour Cósmico -->
+      <div id="rec-banner" class="rec-banner hidden" role="status" aria-live="polite">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span id="rec-banner-text" class="text-[11px] font-extrabold text-white tabular-nums whitespace-nowrap">REC 00:00 · Escala 1/9</span>
+        <button id="btn-rec-stop" type="button" class="px-2.5 py-0.5 rounded-full bg-rose-500/30 hover:bg-rose-500/45 border border-rose-400/60 text-[10.5px] font-extrabold text-rose-100 transition whitespace-nowrap">Detener y guardar</button>
+      </div>
 
       <!-- HUD superior izquierdo de telemetría -->
       <div class="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
@@ -325,11 +350,74 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL SEGURO: GRABAR TOUR CÓSMICO EN VIDEO MP4 (no cierra al clic de fondo)
+       ========================================================================= -->
+  <div id="record-modal" class="cosmos-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+    <div class="cosmos-modal custom-scroll p-5 sm:p-6">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h2 id="record-modal-title" class="text-base sm:text-lg font-black text-white">Grabar Tour Cósmico (MP4)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Captura el recorrido por las 9 escalas en video listo para descargar y compartir.</p>
+        </div>
+        <button id="btn-record-x" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition" aria-label="Cerrar grabador">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+        <label class="block">
+          <span class="text-[11px] font-bold text-rose-300 uppercase tracking-wide">Ritmo del Tour</span>
+          <select id="rec-pace" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white outline-none focus:border-rose-400">
+            <option value="fast">Rápido (~35 s)</option>
+            <option value="normal" selected>Normal (~78 s · Recomendado)</option>
+            <option value="cinema">Cinematográfico (~108 s)</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-[11px] font-bold text-cyan-300 uppercase tracking-wide">Resolución (16:9)</span>
+          <select id="rec-res" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-white outline-none focus:border-cyan-400">
+            <option value="720p" selected>HD 720p · 1280×720</option>
+            <option value="1080p">Full HD 1080p · 1920×1080</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="mt-4 space-y-2.5 text-xs font-semibold text-slate-200">
+        <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+          <input id="rec-audio" type="checkbox" checked class="w-4 h-4 accent-rose-400 rounded shrink-0" />
+          <span>Incluir música espacial y efectos de transición</span>
+        </label>
+        <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+          <input id="rec-hud" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded shrink-0" />
+          <span>Incluir título, telemetría y barra de progreso en cada escala</span>
+        </label>
+        <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+          <input id="rec-from-start" type="checkbox" checked class="w-4 h-4 accent-violet-400 rounded shrink-0" />
+          <span>Iniciar desde Tierra-Luna (Escala 1 → 9)</span>
+        </label>
+      </div>
+
+      <div id="rec-format-note" class="mt-4 px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-sky-500/28 text-[11px] font-semibold text-sky-100 leading-relaxed">
+        Detectando formato de video compatible en este navegador...
+      </div>
+
+      <div class="flex items-center justify-end gap-2 mt-5">
+        <button id="btn-record-cancel" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-white transition">Cancelar</button>
+        <button id="btn-record-start" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-500 hover:brightness-110 text-white text-xs font-black transition active:scale-95 shadow-lg shadow-rose-500/25">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+          <span>Iniciar grabación MP4</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
 
   <script src="./js/audio.js"></script>
   <script src="./js/scales.js"></script>
   <script src="./js/scene3d.js"></script>
+  <script src="./js/recorder.js"></script>
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/app.js"></script>
 </body>
