@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * IATLAS v1.3 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
+ * IATLAS v1.4 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
  * - Conserva las 25 IAs originales (Muse y Meta AI estrictamente separados)
+ * - Incluye referencias de precios API ($/1M tokens) y presets para la calculadora
  * - Usa plantillas dinámicas ({{model}}, {{lineup}}, {{context}}, {{releaseDate}})
  *   para que textos, tarjetas, podio y recomendador se actualicen solos con OpenRouter.
  * =========================================================================
@@ -9,8 +10,8 @@
 (function () {
 'use strict';
 
-const APP_VERSION = 'v1.3';
-const APP_RELEASE_NAME = 'Atlas Personal';
+const APP_VERSION = 'v1.4';
+const APP_RELEASE_NAME = 'Costos API';
 const DATA_SNAPSHOT_LABEL = '24 Dic 2026';
 
 const DEFAULT_PLATFORMS = [
@@ -52,6 +53,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / Pro $20 / Max $100+',
+apiPricing: {
+  inputPerM: 5.00,
+  outputPerM: 25.00,
+  cachedInputPerM: 0.50,
+  subMonthlyUsd: 20,
+  subLabel: 'Claude Pro ($20/mes)',
+  tiers: [
+    { id: 'claude-flagship', label: 'Claude Opus 5.6', tier: 'Flagship', inputPerM: 5.00, outputPerM: 25.00, cachedInputPerM: 0.50 },
+    { id: 'claude-balanced', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.30 }
+  ]
+},
 summary: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por Claude Opus 5.6 con 1M de contexto y conectores MCP nativos.',
 summaryTemplate: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por {{model}} ({{context}}), con familia activa {{lineup}} y servidores MCP nativos.',
 pros: [
@@ -100,6 +112,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / Plus $20 / Pro $200',
+apiPricing: {
+  inputPerM: 2.50,
+  outputPerM: 10.00,
+  cachedInputPerM: 0.625,
+  subMonthlyUsd: 20,
+  subLabel: 'ChatGPT Plus ($20/mes)',
+  tiers: [
+    { id: 'chatgpt-flagship', label: 'GPT-6.3 Astra', tier: 'Flagship', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 0.625 },
+    { id: 'chatgpt-fast', label: 'GPT-6.2 Sol', tier: 'Rápido', inputPerM: 0.40, outputPerM: 1.60, cachedInputPerM: 0.10 }
+  ]
+},
 summary: 'Asistente multimodal todo-en-uno encabezado por GPT-6.3 Astra con voz en tiempo real, investigación profunda y generación de imágenes integrada.',
 summaryTemplate: 'Asistente multimodal todo-en-uno encabezado por {{model}} ({{context}}). Su línea actual ({{lineup}}) combina razonamiento profundo, voz en vivo y edición visual.',
 pros: [
@@ -148,6 +171,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / AI Pro $19.99 / Ultra',
+apiPricing: {
+  inputPerM: 1.25,
+  outputPerM: 10.00,
+  cachedInputPerM: 0.31,
+  subMonthlyUsd: 19.99,
+  subLabel: 'Google AI Pro ($19.99/mes)',
+  tiers: [
+    { id: 'gemini-flagship', label: 'Gemini 4 Neon', tier: 'Flagship', inputPerM: 1.25, outputPerM: 10.00, cachedInputPerM: 0.31 },
+    { id: 'gemini-fast', label: 'Gemini Helium', tier: 'Ultra rápido', inputPerM: 0.15, outputPerM: 0.60, cachedInputPerM: 0.04 }
+  ]
+},
 summary: 'Multimodalidad nativa líder con Gemini 4 Neon y Gemini Helium, ventana de 1M–2M de contexto e integración total con Google Workspace, Android y Antigravity.',
 summaryTemplate: 'Multimodalidad nativa líder con {{model}} ({{context}}) y la línea {{lineup}}. Analiza video, audio, PDFs extensos y código conectado con Google Workspace y Antigravity.',
 pros: [
@@ -197,6 +231,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 app / Muse Code Pro desde $50',
+apiPricing: {
+  inputPerM: 2.00,
+  outputPerM: 8.00,
+  cachedInputPerM: 0.50,
+  subMonthlyUsd: 50,
+  subLabel: 'Muse Code Pro ($50/mes)',
+  tiers: [
+    { id: 'muse-flagship', label: 'Muse Wonder Full', tier: 'Flagship', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: 0.50 },
+    { id: 'muse-fast', label: 'Muse Ember 1.1', tier: 'Rápido', inputPerM: 0.35, outputPerM: 1.40, cachedInputPerM: 0.09 }
+  ]
+},
 summary: 'App agente autónoma de Meta (separada de Meta AI): Muse Wonder Full lidera en tareas agénticas junto a Muse Ember 1.1 y Glimmer 1.5.',
 summaryTemplate: 'App agente autónoma de Meta (independiente de Meta AI) impulsada por {{model}} ({{context}}) junto a {{lineup}}, pensada para proyectos largos y código autónomo.',
 pros: [
@@ -245,6 +290,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / planes mensuales',
+apiPricing: {
+  inputPerM: 0.60,
+  outputPerM: 2.50,
+  cachedInputPerM: 0.15,
+  subMonthlyUsd: 19,
+  subLabel: 'Kimi Pro ($19/mes)',
+  tiers: [
+    { id: 'kimi-flagship', label: 'Kimi K3.2 Flash', tier: 'Flagship', inputPerM: 0.60, outputPerM: 2.50, cachedInputPerM: 0.15 },
+    { id: 'kimi-pro', label: 'Kimi K3.1 Pro', tier: 'Pro', inputPerM: 1.50, outputPerM: 6.00, cachedInputPerM: 0.38 }
+  ]
+},
 summary: 'Referente en razonamiento largo, matemáticas, terminal y lectura de documentos masivos encabezado por Kimi K3.2 Flash.',
 summaryTemplate: 'Referente en razonamiento largo, STEM y terminal encabezado por {{model}} ({{context}}) junto a {{lineup}}. Ideal para analizar repositorios y PDFs técnicos enormes.',
 pros: [
@@ -293,6 +349,17 @@ category: 'Asistentes',
 pricingType: 'Open Source',
 priceTags: ['Open Source', 'Freemium'],
 priceText: 'App gratis / API accesible · Familia Open-Weight',
+apiPricing: {
+  inputPerM: 0.80,
+  outputPerM: 3.20,
+  cachedInputPerM: 0.20,
+  subMonthlyUsd: 0,
+  subLabel: 'App gratuita / Open-Weight',
+  tiers: [
+    { id: 'qwen-flagship', label: 'Qwen4-Max', tier: 'Flagship', inputPerM: 0.80, outputPerM: 3.20, cachedInputPerM: 0.20 },
+    { id: 'qwen-coder', label: 'Qwen3 Coder', tier: 'Código', inputPerM: 0.25, outputPerM: 1.00, cachedInputPerM: 0.06 }
+  ]
+},
 summary: 'Arquitectura MoE de gran escala con Qwen4-Max, visión nativa en texto/imagen/video y uno de los mejores ecosistemas open-weight para correr en local.',
 summaryTemplate: 'Potente ecosistema abierto liderado por {{model}} ({{context}}) junto a {{lineup}}, con visión nativa y versiones open-weight ideales para correr local en tu GPU.',
 pros: [
@@ -341,6 +408,17 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: 'Gratis limitado / SuperGrok $30',
+apiPricing: {
+  inputPerM: 3.00,
+  outputPerM: 15.00,
+  cachedInputPerM: 0.75,
+  subMonthlyUsd: 30,
+  subLabel: 'SuperGrok ($30/mes)',
+  tiers: [
+    { id: 'grok-flagship', label: 'Grok 4.7 Xhigh', tier: 'Flagship', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.75 },
+    { id: 'grok-fast', label: 'Grok 4.6', tier: 'Rápido', inputPerM: 0.50, outputPerM: 2.00, cachedInputPerM: 0.125 }
+  ]
+},
 summary: 'Conectado en tiempo real al pulso de noticias y tendencias en X con Grok 4.7 Xhigh, estilo directo y generación visual propia.',
 summaryTemplate: 'Conectado en tiempo real al pulso de X con {{model}} ({{context}}). Su línea {{lineup}} ofrece tono directo, búsqueda viva y generación visual integrada.',
 pros: [
@@ -389,6 +467,17 @@ category: 'Asistentes',
 pricingType: 'Open Source',
 priceTags: ['Open Source', 'Gratis'],
 priceText: 'App gratis · Pesos abiertos y API económica',
+apiPricing: {
+  inputPerM: 0.14,
+  outputPerM: 0.55,
+  cachedInputPerM: 0.035,
+  subMonthlyUsd: 0,
+  subLabel: 'App gratuita / Open Source',
+  tiers: [
+    { id: 'deepseek-flagship', label: 'DeepSeek V4.1 Flash 1214', tier: 'Flagship', inputPerM: 0.14, outputPerM: 0.55, cachedInputPerM: 0.035 },
+    { id: 'deepseek-pro', label: 'DeepSeek V4 Pro', tier: 'Razonamiento', inputPerM: 0.45, outputPerM: 1.80, cachedInputPerM: 0.11 }
+  ]
+},
 summary: 'Referente open-source por su extraordinaria relación rendimiento/costo con DeepSeek V4.1 Flash 1214 en lógica, matemáticas y código.',
 summaryTemplate: 'Referente open-source en rendimiento/costo con {{model}} ({{context}}) y la serie {{lineup}}. Ideal para programación y razonamiento a costo mínimo o en local.',
 pros: [
@@ -438,6 +527,17 @@ category: 'Asistentes',
 pricingType: 'Open Source',
 priceTags: ['Open Source', 'Freemium'],
 priceText: '$0 / Pro $14.99 · Pesos abiertos',
+apiPricing: {
+  inputPerM: 0.30,
+  outputPerM: 1.20,
+  cachedInputPerM: 0.08,
+  subMonthlyUsd: 14.99,
+  subLabel: 'Mistral Pro ($14.99/mes)',
+  tiers: [
+    { id: 'mistral-flagship', label: 'Mistral 5 Flash', tier: 'Flagship', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 },
+    { id: 'mistral-large', label: 'Mistral Large 4', tier: 'Large', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50 }
+  ]
+},
 summary: 'Asistente europeo ultrarrápido encabezado por Mistral 5 Flash con pesos abiertos, fuerte enfoque en privacidad, CLI y ciberseguridad.',
 summaryTemplate: 'Asistente europeo ultrarrápido encabezado por {{model}} ({{context}}) junto a {{lineup}}. Destaca por baja latencia, privacidad y despliegue abierto.',
 pros: [
@@ -487,6 +587,16 @@ category: 'Asistentes',
 pricingType: 'Gratis',
 priceTags: ['Gratis'],
 priceText: '100% Gratis (WhatsApp, IG y Web)',
+apiPricing: {
+  inputPerM: 0.18,
+  outputPerM: 0.59,
+  cachedInputPerM: 0.05,
+  subMonthlyUsd: 0,
+  subLabel: '100% Gratis (Open-Weight API)',
+  tiers: [
+    { id: 'meta-llama-api', label: 'Llama Open-Weight (API)', tier: 'Open-Weight', inputPerM: 0.18, outputPerM: 0.59, cachedInputPerM: 0.05 }
+  ]
+},
 summary: 'Asistente rápido y totalmente gratuito integrado en WhatsApp, Instagram y Web para consultas cotidianas; independiente del agente avanzado Muse.',
 summaryTemplate: 'Asistente rápido y 100% gratuito en WhatsApp, Instagram y Web impulsado por {{model}}; totalmente independiente del agente de frontera Muse.',
 pros: [
@@ -536,6 +646,16 @@ category: 'Asistentes',
 pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / Pro $20 / Microsoft 365',
+apiPricing: {
+  inputPerM: 0.50,
+  outputPerM: 1.80,
+  cachedInputPerM: 0.12,
+  subMonthlyUsd: 20,
+  subLabel: 'Copilot Pro ($20/mes)',
+  tiers: [
+    { id: 'ms-mai', label: 'Familia MAI (Azure ref.)', tier: 'Multi-modelo', inputPerM: 0.50, outputPerM: 1.80, cachedInputPerM: 0.12 }
+  ]
+},
 summary: 'Orquesta los modelos propios de la familia MAI junto con GPT y Claude, integrado de forma nativa en Windows 11, Edge, Word, Excel y Teams.',
 summaryTemplate: 'Orquesta los modelos propios ({{model}}) junto con GPT y Claude, integrado de forma nativa en Windows 11, Edge, Word, Excel y Teams.',
 pros: [
@@ -589,6 +709,17 @@ url: 'https://copilot.microsoft.com'
   pricingType: 'Freemium',
   priceTags: ['Freemium'],
   priceText: '$0 / Pro $20 / Max $200',
+  apiPricing: {
+    inputPerM: 1.00,
+    outputPerM: 1.00,
+    cachedInputPerM: null,
+    subMonthlyUsd: 20,
+    subLabel: 'Perplexity Pro ($20/mes)',
+    tiers: [
+      { id: 'perplexity-sonar', label: 'Sonar Search API', tier: 'Búsqueda', inputPerM: 1.00, outputPerM: 1.00, cachedInputPerM: null },
+      { id: 'perplexity-deep', label: 'Sonar Deep Research', tier: 'Deep Research', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: null }
+    ]
+  },
   summary: 'Buscador e investigador con IA que cita cada fuente en vivo; incorpora Perplexity Computer, Sonar y orquestación multi-modelo.',
   summaryTemplate: 'Buscador e investigador con citas verificables en tiempo real impulsado por {{model}} ({{lineup}}) y selector multi-modelo.',
   pros: [
@@ -1258,6 +1389,14 @@ const OPENROUTER_LABS = [
 { prefixes: ['microsoft/'], label: 'Microsoft (MAI / Phi)', toolIds: ['ms-copilot'] }
 ];
 
+const PRICING_PRESETS = [
+  { id: 'chat-personal', label: 'Chat diario', desc: 'Consultas personales y redacción', inputTokens: 1500, outputTokens: 700, requestsPerDay: 40, daysPerMonth: 30, cachePct: 0 },
+  { id: 'dev-coding', label: 'Programación / Agente', desc: 'Edición de código con contexto de repositorio', inputTokens: 12000, outputTokens: 1800, requestsPerDay: 60, daysPerMonth: 22, cachePct: 50 },
+  { id: 'rag-docs', label: 'PDFs / RAG', desc: 'Lectura de documentos largos con caché de sistema', inputTokens: 45000, outputTokens: 1200, requestsPerDay: 25, daysPerMonth: 30, cachePct: 60 },
+  { id: 'saas-prod', label: 'App SaaS', desc: 'Producto en producción con tráfico continuo', inputTokens: 2500, outputTokens: 800, requestsPerDay: 2000, daysPerMonth: 30, cachePct: 30 },
+  { id: 'batch-heavy', label: 'Lotes masivos', desc: 'Extracción, resumen o clasificación automatizada', inputTokens: 8000, outputTokens: 2000, requestsPerDay: 500, daysPerMonth: 30, cachePct: 40 }
+];
+
 window.IATLAS_DATA = {
 APP_VERSION: APP_VERSION,
 APP_RELEASE_NAME: APP_RELEASE_NAME,
@@ -1268,6 +1407,7 @@ CATEGORIES: CATEGORIES,
 PRICE_FILTERS: PRICE_FILTERS,
 CAT_CLASS_MAP: CAT_CLASS_MAP,
 ACCESS_CLASS_MAP: ACCESS_CLASS_MAP,
-OPENROUTER_LABS: OPENROUTER_LABS
+OPENROUTER_LABS: OPENROUTER_LABS,
+PRICING_PRESETS: PRICING_PRESETS
 };
 })();

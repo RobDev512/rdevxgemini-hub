@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IAtlas v1.3 · Atlas Personal — Mapa Vivo de Inteligencias Artificiales</title>
+  <title>IAtlas v1.4 · Costos API — Mapa Vivo de Inteligencias Artificiales</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -83,14 +83,18 @@
             <h1 class="brand-title"><span class="brand-ia">IA</span><span class="brand-tlas">tlas</span></h1>
             <span id="app-version-pill" class="badge-version">
               <span class="badge-version-dot"></span>
-              <span id="app-version-text">v1.3 · Atlas Personal</span>
+              <span id="app-version-text">v1.4 · Costos API</span>
             </span>
           </div>
-          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Favoritos, Notas y Etiquetas · Auto-Sync</p>
+          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Costos API $/1M · Favoritos y Auto-Sync</p>
         </div>
       </div>
 
       <div class="header-right-actions">
+        <a href="#pricing-section" id="header-pricing-pill" class="header-pricing-pill" title="Comparador de precios $/1M y calculadora de costos">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+          <span>Costos API</span>
+        </a>
         <a href="#tools-section" class="header-jump-pill">🧰 Herramientas</a>
         <button type="button" id="header-fav-pill" class="fav-pill" aria-pressed="false" title="Ver tus plataformas favoritas">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -306,6 +310,7 @@
             <option value="elo-desc">Preferencia Humana (LMArena Elo)</option>
             <option value="owned-first">Tus IAs primero</option>
             <option value="fav-first">Favoritas primero</option>
+            <option value="price-asc">Menor precio API ($/1M)</option>
             <option value="name-asc">Nombre (A-Z)</option>
           </select>
         </div>
@@ -349,6 +354,167 @@
       <button type="button" id="empty-reset-btn" class="btn-primary">Mostrar las 25 plataformas</button>
     </section>
 
+    <!-- COMPARADOR DE PRECIOS $/1M TOKENS Y CALCULADORA DE COSTOS -->
+    <section id="pricing-section" class="pricing-section" aria-labelledby="pricing-section-title">
+      <div class="pricing-head">
+        <div>
+          <span class="pricing-kicker">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            <span>Estudio de Costos · Precios por 1M de tokens</span>
+          </span>
+          <h2 id="pricing-section-title" class="pricing-title">Comparador de Precios por Millón de Tokens y Calculadora</h2>
+          <p class="pricing-subtitle">
+            Estima tu gasto mensual real según entrada, salida, peticiones y caché de prompt. Sincroniza tarifas en vivo desde OpenRouter con respaldo de referencia Dic 2026.
+          </p>
+        </div>
+
+        <div class="pricing-controls-bar">
+          <div class="currency-group" role="group" aria-label="Moneda de cálculo">
+            <label for="calc-currency-select" class="sr-label">Moneda</label>
+            <select id="calc-currency-select" class="pricing-select" aria-label="Seleccionar moneda">
+              <option value="USD">USD ($)</option>
+              <option value="MXN">MXN (MX$)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+            <span id="calc-fx-wrap" class="fx-wrap hidden">
+              <span class="fx-label">TC:</span>
+              <input id="calc-fx-input" type="number" step="0.01" min="0.01" class="fx-input" aria-label="Tipo de cambio" />
+            </span>
+          </div>
+
+          <div class="pricing-scope-switch" role="group" aria-label="Alcance de modelos">
+            <button type="button" id="pricing-scope-flagships" class="pricing-scope-btn active" data-pricing-scope="flagships">Flagships</button>
+            <button type="button" id="pricing-scope-all" class="pricing-scope-btn" data-pricing-scope="all">Todos los niveles</button>
+          </div>
+
+          <button type="button" id="pricing-filter-fav" class="chip pricing-mini-toggle" aria-pressed="false">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Favoritas</span>
+          </button>
+          <button type="button" id="pricing-filter-owned" class="chip pricing-mini-toggle" aria-pressed="false">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>En mi lista</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="calc-studio-grid">
+        <!-- COLUMNA IZQUIERDA: PRESETS + SLIDERS + ESTIMADOR DE TEXTO -->
+        <div class="calc-card">
+          <div class="calc-card-head">
+            <h3>Escenario de uso mensual</h3>
+            <span class="calc-card-meta">Ajusta los deslizadores o elige un perfil</span>
+          </div>
+
+          <div id="calc-presets-row" class="chip-row"></div>
+
+          <div class="calc-sliders-stack">
+            <div class="calc-slider-group">
+              <div class="calc-slider-head">
+                <label for="calc-in-num">Tokens entrada / petición <span id="calc-in-hint" class="calc-hint">~9,000 palabras</span></label>
+                <input id="calc-in-num" type="number" min="100" max="1000000" step="100" class="calc-num-input" />
+              </div>
+              <input id="calc-in-range" type="range" min="100" max="200000" step="100" class="calc-range" />
+            </div>
+
+            <div class="calc-slider-group">
+              <div class="calc-slider-head">
+                <label for="calc-out-num">Tokens salida / petición <span id="calc-out-hint" class="calc-hint">~1,350 palabras</span></label>
+                <input id="calc-out-num" type="number" min="50" max="200000" step="50" class="calc-num-input" />
+              </div>
+              <input id="calc-out-range" type="range" min="50" max="32000" step="50" class="calc-range" />
+            </div>
+
+            <div class="calc-dual-sliders">
+              <div class="calc-slider-group">
+                <div class="calc-slider-head">
+                  <label for="calc-req-num">Peticiones / día</label>
+                  <input id="calc-req-num" type="number" min="1" max="100000" step="1" class="calc-num-input" />
+                </div>
+                <input id="calc-req-range" type="range" min="1" max="5000" step="1" class="calc-range" />
+              </div>
+
+              <div class="calc-slider-group">
+                <div class="calc-slider-head">
+                  <label for="calc-days-num">Días activos / mes</label>
+                  <input id="calc-days-num" type="number" min="1" max="31" step="1" class="calc-num-input" />
+                </div>
+                <input id="calc-days-range" type="range" min="1" max="31" step="1" class="calc-range" />
+              </div>
+            </div>
+
+            <div class="calc-slider-group">
+              <div class="calc-slider-head">
+                <label for="calc-cache-num">% Prompt Cache en entrada <span id="calc-cache-hint" class="calc-hint">Ahorro en contexto repetido</span></label>
+                <input id="calc-cache-num" type="number" min="0" max="95" step="5" class="calc-num-input" />
+              </div>
+              <input id="calc-cache-range" type="range" min="0" max="95" step="5" class="calc-range" />
+            </div>
+          </div>
+
+          <div class="calc-estimator-box">
+            <button type="button" id="calc-estimator-toggle" class="calc-estimator-trigger" aria-expanded="false">
+              <span class="calc-est-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Estimar tokens desde un texto</span>
+              </span>
+              <span id="calc-estimator-caret" class="accordion-btn-tag">Abrir</span>
+            </button>
+            <div id="calc-estimator-body" class="calc-estimator-body hidden">
+              <textarea id="calc-estimator-text" rows="3" class="note-textarea" placeholder="Pega un prompt, fragmento de código o respuesta de ejemplo para estimar su tamaño en tokens (~4 caracteres/token)..."></textarea>
+              <div class="calc-est-footer">
+                <span id="calc-estimator-stats" class="calc-hint">0 caracteres · 0 palabras · ~0 tokens</span>
+                <div class="calc-est-actions">
+                  <button type="button" id="calc-apply-in-btn" class="btn-secondary calc-est-btn">Usar como entrada</button>
+                  <button type="button" id="calc-apply-out-btn" class="btn-secondary calc-est-btn">Usar como salida</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: VOLUMEN MENSUAL + DEEP-DIVE DEL MODELO -->
+        <div class="calc-card calc-results-card">
+          <div id="calc-workload-strip" class="calc-workload-strip"></div>
+
+          <div class="calc-model-select-row">
+            <label for="calc-model-select" class="filter-label" style="margin:0;">Modelo analizado:</label>
+            <select id="calc-model-select" class="pricing-select calc-model-select"></select>
+          </div>
+
+          <div id="calc-deepdive" class="calc-deepdive"></div>
+        </div>
+      </div>
+
+      <!-- TABLA COMPARATIVA ORDENABLE -->
+      <div class="pricing-table-panel">
+        <div class="pricing-table-bar">
+          <div id="pricing-meta-summary" class="pricing-meta-summary"></div>
+          <div class="pricing-search-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="pricing-search-input" type="search" class="pricing-search-input" placeholder="Filtrar modelo o proveedor..." autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="pricing-table-wrap">
+          <table id="pricing-table" class="pricing-table">
+            <thead>
+              <tr>
+                <th><button type="button" class="pricing-sort-btn" data-price-sort="name">Plataforma / Modelo</button></th>
+                <th class="num-col"><button type="button" class="pricing-sort-btn" data-price-sort="input">Entrada / 1M</button></th>
+                <th class="num-col"><button type="button" class="pricing-sort-btn" data-price-sort="output">Salida / 1M</button></th>
+                <th class="num-col"><button type="button" class="pricing-sort-btn" data-price-sort="cache">Caché / 1M</button></th>
+                <th class="num-col"><button type="button" class="pricing-sort-btn" data-price-sort="blended">Mix 3:1</button></th>
+                <th class="num-col"><button type="button" class="pricing-sort-btn" data-price-sort="aa">AA / $</button></th>
+                <th class="num-col bar-col"><button type="button" class="pricing-sort-btn" data-price-sort="monthly">Costo mensual</button></th>
+              </tr>
+            </thead>
+            <tbody id="pricing-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- SUBSECCIÓN INDEPENDIENTE: HERRAMIENTAS POTENCIADAS POR IA -->
     <section id="tools-section" class="tools-subsection" aria-labelledby="tools-section-title">
       <div class="tools-sub-head">
@@ -375,7 +541,7 @@
 
     <!-- PIE DE PÁGINA -->
     <footer id="app-footer" class="app-footer">
-      <strong>IAtlas v1.3 · Atlas Personal</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
+      <strong>IAtlas v1.4 · Costos API</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
     </footer>
   </main>
 
@@ -494,6 +660,7 @@
   <script src="./js/data.js"></script>
   <script src="./js/tools.js"></script>
   <script src="./js/app.js"></script>
+  <script src="./js/pricing.js"></script>
   <script src="./js/map.js"></script>
 </body>
 </html>

@@ -124,7 +124,7 @@
       if (p.id === 'proj_proyectmapg' && (!p.version || p.version === 'v1.2')) {
         return { ...p, version: def.version, description: def.description, tasks: def.tasks };
       }
-      if (p.id === 'proj_iatlas' && (!p.version || p.version === 'v1.1' || p.version === 'v1.2')) {
+      if (p.id === 'proj_iatlas' && (!p.version || p.version === 'v1.1' || p.version === 'v1.2' || p.version === 'v1.3')) {
         return { ...p, version: def.version, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_ruleta' && (!p.version || p.version === 'v3.1')) {

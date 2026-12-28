@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.3 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
+ * IATLAS v1.4 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
  * - Conserva las 25 IAs independientes (Muse y Meta AI estrictamente separados)
  *   sincronizadas con los IDs reales de data.js (github-copilot, ms-copilot, meta-ai)
  * - Rotación libre 360° X/Y/Z (Shift o clic derecho para eje Z), auto-giro y zoom
@@ -757,13 +757,29 @@
           const modelLabel = livePlat && livePlat.model ? livePlat.model : 'Modelo activo';
           const liveDot = livePlat && livePlat.liveSynced ? '🟢 ' : '';
           const dateExtra = livePlat && livePlat.releaseDate ? ' · ' + escapeHtml(livePlat.releaseDate) : '';
+          const effPricing = window.IATLAS_API && typeof window.IATLAS_API.getEffectivePricing === 'function'
+            ? window.IATLAS_API.getEffectivePricing(node.id)
+            : null;
+          const fmtUsd = window.IATLAS_API && typeof window.IATLAS_API.formatUsdPerM === 'function'
+            ? window.IATLAS_API.formatUsdPerM
+            : function (v) { return '$' + Number(v).toFixed(2); };
+          const priceLineHtml = effPricing
+            ? '<div class="im-insp-price-line">API: ' + escapeHtml(fmtUsd(effPricing.inputPerM) + ' in / ' + fmtUsd(effPricing.outputPerM) + ' out por 1M') + '</div>'
+            : '';
           modelBoxHtml =
             '<div class="im-insp-model">' +
               '<strong>Modelo vigente:</strong> ' + liveDot + '<span style="color:#ffffff;font-weight:700;">' + escapeHtml(modelLabel) + '</span>' + dateExtra +
+              priceLineHtml +
             '</div>';
           actionBtnHtml =
             '<div class="im-insp-actions">' +
               '<button type="button" class="im-action-btn" data-action-detail="' + escapeHtml(node.id) + '">📄 Abrir ficha detallada</button>' +
+              (effPricing
+                ? '<button type="button" class="im-action-btn is-calc" data-action-calc="' + escapeHtml(node.id) + '">' +
+                    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>' +
+                    '<span>Calcular costo</span>' +
+                  '</button>'
+                : '') +
             '</div>';
         }
 
@@ -832,6 +848,15 @@
         toolBtn.addEventListener('click', function () {
           if (window.IATLAS_API && typeof window.IATLAS_API.jumpToTool === 'function') {
             window.IATLAS_API.jumpToTool(toolBtn.dataset.actionTool);
+          }
+        });
+      }
+
+      const calcBtn = inspector.querySelector('[data-action-calc]');
+      if (calcBtn) {
+        calcBtn.addEventListener('click', function () {
+          if (window.IATLAS_PRICING && typeof window.IATLAS_PRICING.focusPlatform === 'function') {
+            window.IATLAS_PRICING.focusPlatform(calcBtn.dataset.actionCalc);
           }
         });
       }

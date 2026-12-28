@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * IATLAS v1.3 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
+ * IATLAS v1.4 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
  * - Lee las 25 plataformas desde window.IATLAS_DATA y herramientas desde window.IATLAS_TOOLS
+ * - Comparador de precios $/1M tokens y calculadora de costos integrada con OpenRouter
  * - Favoritos, notas personales y etiquetas propias por plataforma (localStorage + Sheets)
  * - Auto-hidrata nombres de modelos, alineaciones, fechas, ventanas de contexto,
  *   textos, podio, recomendador y flujos directo desde OpenRouter (sin editar código)
@@ -49,8 +50,10 @@
   const SVG_NOTE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   const SVG_TAG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>';
   const SVG_CLOSE_SM = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  const SVG_CALC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>';
+  const SVG_DOLLAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>';
 
-  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v3';
+  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v4';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
@@ -122,6 +125,119 @@
     if (pIn === 0 && pOut === 0) return 'Gratis (API)';
     const fmt = function (v) { return v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : String(Math.round(v)); };
     return '$' + fmt(pIn * 1000000) + ' / $' + fmt(pOut * 1000000) + ' por 1M tok';
+  }
+
+  function parseApiPricingNumbers(pricing) {
+    if (!pricing || typeof pricing !== 'object') return null;
+    const pIn = parseFloat(pricing.prompt);
+    const pOut = parseFloat(pricing.completion);
+    if (!Number.isFinite(pIn) || !Number.isFinite(pOut) || pIn < 0 || pOut < 0) return null;
+    if (pIn >= 0.05 || pOut >= 0.05) return null;
+    if (pIn === 0 && pOut === 0) return null;
+    const rawCache = pricing.input_cache_read !== undefined && pricing.input_cache_read !== null
+      ? parseFloat(pricing.input_cache_read)
+      : NaN;
+    const cachedPerM = Number.isFinite(rawCache) && rawCache >= 0 && rawCache < 0.05
+      ? Number((rawCache * 1000000).toFixed(4))
+      : null;
+    return {
+      inputPerM: Number((pIn * 1000000).toFixed(4)),
+      outputPerM: Number((pOut * 1000000).toFixed(4)),
+      cachedInputPerM: cachedPerM
+    };
+  }
+
+  function formatUsdPerM(val) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return 'N/D';
+    if (val === 0) return '$0.00';
+    if (val < 0.1) return '$' + val.toFixed(3);
+    if (val < 10) return '$' + val.toFixed(2);
+    return '$' + val.toFixed(val % 1 === 0 ? 0 : 2);
+  }
+
+  function getEffectivePricing(toolOrId) {
+    const tool = typeof toolOrId === 'string'
+      ? platforms.find(function (t) { return t.id === toolOrId; })
+      : toolOrId;
+    if (!tool) return null;
+
+    const base = tool.apiPricing && typeof tool.apiPricing === 'object' ? tool.apiPricing : null;
+    const live = tool.livePricingNums && typeof tool.livePricingNums === 'object' ? tool.livePricingNums : null;
+    if (!base && !live) return null;
+
+    const inputPerM = live && typeof live.inputPerM === 'number' ? live.inputPerM : base.inputPerM;
+    const outputPerM = live && typeof live.outputPerM === 'number' ? live.outputPerM : base.outputPerM;
+    if (typeof inputPerM !== 'number' || typeof outputPerM !== 'number') return null;
+
+    const cachedInputPerM = live && typeof live.cachedInputPerM === 'number'
+      ? live.cachedInputPerM
+      : (base && typeof base.cachedInputPerM === 'number' ? base.cachedInputPerM : null);
+
+    const isLive = Boolean(live && typeof live.inputPerM === 'number' && typeof live.outputPerM === 'number');
+    const blendedPerM = Number((inputPerM * 0.75 + outputPerM * 0.25).toFixed(4));
+
+    const tiers = [];
+    const seenKeys = new Set();
+    const primaryLabel = tool.model || (base && base.tiers && base.tiers[0] && base.tiers[0].label) || tool.name;
+    tiers.push({
+      id: tool.id + '-flagship',
+      label: primaryLabel,
+      tier: 'Flagship',
+      inputPerM: inputPerM,
+      outputPerM: outputPerM,
+      cachedInputPerM: cachedInputPerM,
+      isLive: isLive
+    });
+    seenKeys.add(primaryLabel.toLowerCase());
+
+    if (live && Array.isArray(live.tiers)) {
+      live.tiers.forEach(function (lt, idx) {
+        if (!lt || !lt.label || typeof lt.inputPerM !== 'number' || typeof lt.outputPerM !== 'number') return;
+        const low = lt.label.toLowerCase();
+        if (seenKeys.has(low)) return;
+        seenKeys.add(low);
+        tiers.push({
+          id: lt.id || (tool.id + '-live-' + idx),
+          label: lt.label,
+          tier: lt.tier || 'Variante',
+          inputPerM: lt.inputPerM,
+          outputPerM: lt.outputPerM,
+          cachedInputPerM: typeof lt.cachedInputPerM === 'number' ? lt.cachedInputPerM : null,
+          isLive: true
+        });
+      });
+    }
+
+    if (base && Array.isArray(base.tiers)) {
+      base.tiers.forEach(function (bt, idx) {
+        if (!bt || !bt.label || typeof bt.inputPerM !== 'number' || typeof bt.outputPerM !== 'number') return;
+        const low = bt.label.toLowerCase();
+        if (seenKeys.has(low)) return;
+        if (tiers.length === 1 && idx === 0 && !isLive) return;
+        seenKeys.add(low);
+        tiers.push({
+          id: bt.id || (tool.id + '-tier-' + idx),
+          label: bt.label,
+          tier: bt.tier || 'Nivel',
+          inputPerM: bt.inputPerM,
+          outputPerM: bt.outputPerM,
+          cachedInputPerM: typeof bt.cachedInputPerM === 'number' ? bt.cachedInputPerM : null,
+          isLive: false
+        });
+      });
+    }
+
+    return {
+      inputPerM: inputPerM,
+      outputPerM: outputPerM,
+      cachedInputPerM: cachedInputPerM,
+      blendedPerM: blendedPerM,
+      isLive: isLive,
+      sourceLabel: isLive ? 'En vivo · OpenRouter' : 'Ref. Dic 2026',
+      subMonthlyUsd: base && typeof base.subMonthlyUsd === 'number' ? base.subMonthlyUsd : 0,
+      subLabel: base && base.subLabel ? base.subLabel : (tool.priceText || ''),
+      tiers: tiers
+    };
   }
 
   function formatEpochDate(sec) {
@@ -711,13 +827,38 @@
         if (uniqueLineup.length >= 3) break;
       }
 
+      const newestNums = parseApiPricingNumbers(newest.pricing);
+      const liveTiers = [];
+      const seenTierPrices = new Set();
+      for (let j = 0; j < chosenPool.length && liveTiers.length < 3; j++) {
+        const cand = chosenPool[j];
+        const nums = parseApiPricingNumbers(cand.pricing);
+        if (!nums) continue;
+        const tLabel = cleanModelName(cand.name, cand.id);
+        const priceKey = tLabel.toLowerCase() + '|' + nums.inputPerM + '|' + nums.outputPerM;
+        if (seenTierPrices.has(priceKey)) continue;
+        seenTierPrices.add(priceKey);
+        liveTiers.push({
+          id: cand.id,
+          label: tLabel,
+          tier: j === 0 ? 'Flagship' : 'Variante',
+          inputPerM: nums.inputPerM,
+          outputPerM: nums.outputPerM,
+          cachedInputPerM: nums.cachedInputPerM
+        });
+      }
+
       hydrationById[tool.id] = {
         model: cleanModelName(newest.name, newest.id),
         lineup: uniqueLineup,
         contextText: newest.context_length ? formatContextLength(newest.context_length) : null,
         releaseDate: newest.created ? formatEpochDate(newest.created) : null,
         liveModelId: newest.id,
-        livePricing: formatApiPricing(newest.pricing)
+        livePricing: formatApiPricing(newest.pricing),
+        liveInputPerM: newestNums ? newestNums.inputPerM : null,
+        liveOutputPerM: newestNums ? newestNums.outputPerM : null,
+        liveCachedInputPerM: newestNums ? newestNums.cachedInputPerM : null,
+        liveTiers: liveTiers
       };
     });
 
@@ -746,6 +887,14 @@
       tool.liveSynced = true;
       tool.liveModelId = h.liveModelId || '';
       if (h.livePricing) tool.livePricing = h.livePricing;
+      if (typeof h.liveInputPerM === 'number' && typeof h.liveOutputPerM === 'number') {
+        tool.livePricingNums = {
+          inputPerM: h.liveInputPerM,
+          outputPerM: h.liveOutputPerM,
+          cachedInputPerM: typeof h.liveCachedInputPerM === 'number' ? h.liveCachedInputPerM : null,
+          tiers: Array.isArray(h.liveTiers) ? h.liveTiers : []
+        };
+      }
       resolvePlatformTemplates(tool);
       count++;
     });
@@ -1356,6 +1505,17 @@
         if (bVal !== aVal) return bVal - aVal;
         return a.name.localeCompare(b.name);
       }
+      if (state.sort === 'price-asc') {
+        const aP = getEffectivePricing(a);
+        const bP = getEffectivePricing(b);
+        if (aP && !bP) return -1;
+        if (!aP && bP) return 1;
+        if (aP && bP && aP.blendedPerM !== bP.blendedPerM) return aP.blendedPerM - bP.blendedPerM;
+        const aVal = typeof a.aaExact === 'number' ? a.aaExact : -1;
+        const bVal = typeof b.aaExact === 'number' ? b.aaExact : -1;
+        if (bVal !== aVal) return bVal - aVal;
+        return a.name.localeCompare(b.name);
+      }
       if (state.sort === 'owned-first') {
         const aOwned = state.ownedIds.includes(a.id) ? 1 : 0;
         const bOwned = state.ownedIds.includes(b.id) ? 1 : 0;
@@ -1442,6 +1602,13 @@
         ? '<div class="card-user-note" title="' + escapeHtml(meta.note) + '">' + SVG_NOTE + '<span>' + escapeHtml(meta.note) + '</span></div>'
         : '';
 
+      const effPricing = getEffectivePricing(tool);
+      const apiPriceBadgeHtml = effPricing
+        ? '<span class="badge badge-api-price" title="Costo API por 1M de tokens (entrada / salida)">' +
+            escapeHtml(formatUsdPerM(effPricing.inputPerM) + ' / ' + formatUsdPerM(effPricing.outputPerM) + ' · 1M') +
+          '</span>'
+        : '';
+
       return (
         '<article class="ai-card ' + catStyles.card + (isOwned ? ' is-owned' : '') + (isFav ? ' is-favorite' : '') + (state.activeRecId ? ' is-highlighted' : '') + '" data-card-id="' + escapeHtml(tool.id) + '">' +
           '<div>' +
@@ -1462,6 +1629,7 @@
             '<div class="card-badges-row">' +
               '<span class="badge ' + catStyles.badge + '">' + escapeHtml(tool.category) + '</span>' +
               '<span class="badge ' + accessCls + '">' + escapeHtml(tool.pricingType) + '</span>' +
+              apiPriceBadgeHtml +
               (tool.desktopApp ? '<span class="badge badge-desktop">💻 App Escritorio</span>' : '') +
               (tool.extraBadge ? '<span class="badge badge-special">' + escapeHtml(tool.extraBadge) + '</span>' : '') +
               ((tool.liveSynced || liveInfo) ? '<span class="badge badge-live-tag">🟢 Auto-Sync</span>' : '') +
@@ -1743,6 +1911,29 @@
 
         '<div class="note-box"><strong>Precio / Acceso:</strong> ' + escapeHtml(tool.pricingType) + ' — ' + escapeHtml(tool.priceText) + '</div>' +
 
+        (function () {
+          const ep = getEffectivePricing(tool);
+          if (!ep) return '';
+          return (
+            '<div class="api-price-detail-box">' +
+              '<div class="api-price-detail-head">' +
+                '<h4>' + SVG_DOLLAR + '<span>Costos API por 1M de tokens</span></h4>' +
+                '<span class="badge ' + (ep.isLive ? 'badge-live-tag' : 'badge-rank') + '">' + escapeHtml(ep.sourceLabel) + '</span>' +
+              '</div>' +
+              '<div class="api-price-grid">' +
+                '<div class="metric-cell"><div class="metric-label">Entrada / 1M</div><div class="metric-val emerald">' + escapeHtml(formatUsdPerM(ep.inputPerM)) + '</div></div>' +
+                '<div class="metric-cell"><div class="metric-label">Salida / 1M</div><div class="metric-val cyan">' + escapeHtml(formatUsdPerM(ep.outputPerM)) + '</div></div>' +
+                '<div class="metric-cell"><div class="metric-label">Caché / 1M</div><div class="metric-val">' + escapeHtml(ep.cachedInputPerM !== null ? formatUsdPerM(ep.cachedInputPerM) : 'N/D') + '</div></div>' +
+                '<div class="metric-cell"><div class="metric-label">Mix 3:1</div><div class="metric-val amber">' + escapeHtml(formatUsdPerM(ep.blendedPerM)) + '</div></div>' +
+              '</div>' +
+              '<div class="api-price-detail-foot">' +
+                '<span style="font-size:0.74rem;color:var(--text-muted);">Estima tu gasto mensual con caché y tipo de cambio.</span>' +
+                '<button type="button" class="btn-secondary" data-calc-platform="' + escapeHtml(tool.id) + '">' + SVG_CALC + '<span>Calcular costo</span></button>' +
+              '</div>' +
+            '</div>'
+          );
+        })() +
+
         (compatTools.length
           ? '<div class="note-box"><h4>🧰 Herramientas compatibles con ' + escapeHtml(tool.name) + '</h4>' +
               '<div class="tool-ai-links" style="margin-top:6px;">' +
@@ -1939,6 +2130,11 @@
       return '<tr><th>' + escapeHtml(label) + '</th>' + tools.map(function (t) { return '<td>' + fn(t) + '</td>'; }).join('') + '</tr>';
     }
 
+    const blendedVals = tools
+      .map(function (t) { const ep = getEffectivePricing(t); return ep ? ep.blendedPerM : null; })
+      .filter(function (v) { return typeof v === 'number'; });
+    const minBlended = blendedVals.length ? Math.min.apply(null, blendedVals) : null;
+
     el.compareModalBody.innerHTML =
       '<div class="compare-table-wrap">' +
         '<table class="compare-table">' +
@@ -1954,6 +2150,20 @@
             row('Contexto / Elo', function (t) { return escapeHtml(t.contextText || (t.lmArena ? String(t.lmArena) : 'N/A')); }) +
             row('App Escritorio', function (t) { return t.desktopApp ? '💻 Sí · ' + escapeHtml(t.desktopNote || '') : '🌐 Solo Web'; }) +
             row('Acceso / Precio', function (t) { return escapeHtml(t.pricingType + ' · ' + t.priceText); }) +
+            row('API ($/1M tok)', function (t) {
+              const ep = getEffectivePricing(t);
+              if (!ep) return '<span style="color:#94a3b8;">Suscripción / créditos</span>';
+              return '<strong>' + escapeHtml(formatUsdPerM(ep.inputPerM) + ' / ' + formatUsdPerM(ep.outputPerM)) + '</strong>' +
+                '<div style="font-size:0.7rem;color:#94a3b8;margin-top:2px;">' + escapeHtml(ep.isLive ? 'En vivo' : 'Ref.') + '</div>';
+            }) +
+            row('Mix 3:1 ($/1M)', function (t) {
+              const ep = getEffectivePricing(t);
+              if (!ep) return '—';
+              const isMin = minBlended !== null && ep.blendedPerM === minBlended;
+              return isMin
+                ? '<strong style="color:#6ee7b7;">' + escapeHtml(formatUsdPerM(ep.blendedPerM)) + '</strong> <span class="pricing-cheapest-pill">Menor</span>'
+                : escapeHtml(formatUsdPerM(ep.blendedPerM));
+            }) +
             row('Fecha / Formatos', function (t) { return escapeHtml(t.formats3d || t.releaseDate); }) +
             row('En tu lista', function (t) { return state.ownedIds.includes(t.id) ? '<span style="color:#6ee7b7;font-weight:700;">✓ Sí</span>' : 'No'; }) +
             row('Favorita', function (t) { return state.favoriteIds.includes(t.id) ? '<span style="color:#facc15;font-weight:700;display:inline-flex;align-items:center;gap:4px;">' + SVG_STAR_XS + ' Sí</span>' : 'No'; }) +
@@ -2033,6 +2243,10 @@
     openDetail: openDetailModal,
     jumpToTool: jumpToToolCard,
     getPlatforms: function () { return platforms; },
+    getEffectivePricing: getEffectivePricing,
+    formatUsdPerM: formatUsdPerM,
+    getPricingPresets: function () { return Array.isArray(DATA.PRICING_PRESETS) ? DATA.PRICING_PRESETS : []; },
+    showToast: showToast,
     isFavorite: function (id) { return state.favoriteIds.includes(id); },
     getUserMeta: getUserMeta,
     toggleFavorite: toggleFavorite,
@@ -2303,6 +2517,17 @@
       const jumpTool = e.target.closest('[data-jump-tool]');
       if (jumpTool) {
         jumpToToolCard(jumpTool.dataset.jumpTool);
+        return;
+      }
+
+      const calcTrigger = e.target.closest('[data-calc-platform]');
+      if (calcTrigger) {
+        e.stopPropagation();
+        const cid = calcTrigger.dataset.calcPlatform;
+        if (el.detailModal) el.detailModal.classList.add('hidden');
+        if (window.IATLAS_PRICING && typeof window.IATLAS_PRICING.focusPlatform === 'function') {
+          window.IATLAS_PRICING.focusPlatform(cid);
+        }
         return;
       }
 
