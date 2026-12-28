@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>ProyectMapG v1.5 · Hub Central robdev × G</title>
+  <title>ProyectMapG v2.0 · Hub Central robdev × G</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -57,7 +57,7 @@
                 ProyectMapG
               </h1>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-                <span>v1.5</span>
+                <span>v2.0</span>
                 <span class="hidden sm:inline text-slate-300 font-semibold">· RDev × Gemini</span>
               </span>
             </div>
@@ -183,25 +183,49 @@
        BARRA DE VISTAS Y FILTROS
        ========================================================================= -->
   <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4 sm:pt-5">
-    <div class="glass-card rounded-2xl p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-      <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 self-start w-full sm:w-auto" role="tablist" aria-label="Modo de visualización">
-        <button id="view-kanban-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md">
-          <span>📋</span><span>Kanban</span>
-        </button>
-        <button id="view-roadmap-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
-          <span>🗺️</span><span>Roadmap</span>
-        </button>
-        <button id="view-grid-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
-          <span>🗂️</span><span>Tarjetas</span>
-        </button>
-        <button id="view-tree-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
-          <span>Árbol</span></button><button id="view-stats-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white"><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Estadísticas</span>
-        </button>
+    <div class="glass-card rounded-2xl p-2.5 sm:p-3 flex flex-col gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 self-start w-full sm:w-auto overflow-x-auto" role="tablist" aria-label="Modo de visualización">
+          <button id="view-kanban-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md">
+            <span>📋</span><span>Kanban</span>
+          </button>
+          <button id="view-roadmap-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+            <span>🗺️</span><span>Roadmap</span>
+          </button>
+          <button id="view-grid-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+            <span>🗂️</span><span>Tarjetas</span>
+          </button>
+          <button id="view-tree-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+            <span>Árbol</span>
+          </button>
+          <button id="view-stats-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+            <span>Estadísticas</span>
+          </button>
+        </div>
+
+        <div id="workspace-bar" class="flex flex-wrap items-center gap-2 ml-auto">
+          <select id="workspace-select" aria-label="Espacio de trabajo activo" class="pmg-ws-select">
+            <option value="ws_main">Principal</option>
+          </select>
+          <button id="btn-manage-workspaces" type="button" class="edit-only inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition shrink-0" title="Administrar espacios y perfil público">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span class="hidden sm:inline">Espacios</span>
+          </button>
+          <button id="btn-open-profile" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition shrink-0" title="Ver perfil público compartible">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>Perfil</span>
+          </button>
+          <button id="btn-live-check" type="button" class="pmg-live-pill" title="Verificar disponibilidad en vivo de proyectos publicados">
+            <span id="live-status-dot" class="pmg-live-dot"></span>
+            <span id="live-status-label">Estado en vivo</span>
+          </button>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
-        <div class="relative flex-1 sm:flex-none sm:w-56 md:w-64 min-w-[160px]">
+      <div class="pt-2.5 border-t border-slate-800/75 flex flex-col sm:flex-row sm:items-center gap-2">
+        <div class="relative flex-1 min-w-0">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -209,22 +233,24 @@
           <input id="search-input" name="pmg-filter-query" type="search" placeholder="Buscar proyecto o tecnología..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="search" class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500 transition" />
         </div>
 
-        <select id="filter-category" aria-label="Filtrar por categoría" class="px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 focus:border-cyan-400 outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
-          <option value="all">Todas las categorías</option>
-          <option value="Herramienta">Herramienta</option>
-          <option value="Ingeniería">Ingeniería</option>
-          <option value="Física / 3D">Física / 3D</option>
-          <option value="Audio">Audio</option>
-          <option value="Juego">Juego</option>
-          <option value="Hub / IA">Hub / IA</option>
-        </select>
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+          <select id="filter-category" aria-label="Filtrar por categoría" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 focus:border-cyan-400 outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
+            <option value="all">Todas las categorías</option>
+            <option value="Herramienta">Herramienta</option>
+            <option value="Ingeniería">Ingeniería</option>
+            <option value="Física / 3D">Física / 3D</option>
+            <option value="Audio">Audio</option>
+            <option value="Juego">Juego</option>
+            <option value="Hub / IA">Hub / IA</option>
+          </select>
 
-        <select id="filter-priority" aria-label="Filtrar por prioridad" class="px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 focus:border-cyan-400 outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
-          <option value="all">Cualquier prioridad</option>
-          <option value="alta">Prioridad Alta</option>
-          <option value="media">Prioridad Media</option>
-          <option value="baja">Prioridad Baja</option>
-        </select>
+          <select id="filter-priority" aria-label="Filtrar por prioridad" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 focus:border-cyan-400 outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
+            <option value="all">Cualquier prioridad</option>
+            <option value="alta">Prioridad Alta</option>
+            <option value="media">Prioridad Media</option>
+            <option value="baja">Prioridad Baja</option>
+          </select>
+        </div>
       </div>
     </div>
     <div id="saved-filters-bar" class="mt-2 glass-card rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -258,6 +284,16 @@
        CONTENIDO PRINCIPAL (KANBAN / ROADMAP / TARJETAS)
        ========================================================================= -->
   <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <div id="shared-profile-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl bg-indigo-500/12 border border-indigo-400/40 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 text-xs sm:text-sm text-indigo-200 font-semibold">
+        <svg class="w-4 h-4 shrink-0 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span id="shared-profile-banner-text">Estás viendo un perfil público compartido (solo lectura).</span>
+      </div>
+      <button id="btn-exit-shared-profile" type="button" class="px-3 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-100 text-xs font-bold transition">
+        Volver a mis espacios
+      </button>
+    </div>
+
     <div id="portfolio-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/35 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2 text-xs sm:text-sm text-cyan-200 font-semibold">
         <span>✨</span>
@@ -671,8 +707,118 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL 6: ADMINISTRAR ESPACIOS DE TRABAJO (MULTI-ESPACIO)
+       ========================================================================= -->
+  <div id="workspace-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="ws-modal-heading">
+    <div class="glass-card animate-pop-in w-full max-w-2xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-cyan-500/40 max-h-[92dvh] flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+
+      <button id="ws-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar espacios">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+
+      <div class="pr-8">
+        <h2 id="ws-modal-heading" class="text-lg sm:text-xl font-black text-white">Espacios de trabajo y perfil</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Organiza proyectos por áreas independientes y configura el perfil público de cada espacio.</p>
+      </div>
+
+      <div class="overflow-y-auto custom-scroll space-y-4 pr-1 flex-1">
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300">Tus espacios</h3>
+          <div id="ws-list" class="space-y-2"></div>
+        </div>
+
+        <form id="ws-edit-form" class="p-3.5 rounded-2xl bg-slate-900/75 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Espacio activo y perfil público</h3>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer">
+              <input id="ws-edit-public" type="checkbox" class="accent-cyan-400 cursor-pointer" />
+              <span>Perfil público</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label for="ws-edit-name" class="block text-[11px] font-bold text-slate-400 mb-1">Nombre del espacio</label>
+              <input id="ws-edit-name" type="text" maxlength="48" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white" />
+            </div>
+            <div>
+              <label for="ws-edit-accent" class="block text-[11px] font-bold text-slate-400 mb-1">Color acento</label>
+              <input id="ws-edit-accent" type="color" value="#22d3ee" class="w-full h-[36px] p-1 rounded-xl bg-slate-950/90 border border-slate-700 cursor-pointer" />
+            </div>
+          </div>
+          <div>
+            <label for="ws-edit-desc" class="block text-[11px] font-bold text-slate-400 mb-1">Descripción del espacio</label>
+            <input id="ws-edit-desc" type="text" maxlength="160" placeholder="¿Qué proyectos agrupa este espacio?" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="ws-edit-handle" class="block text-[11px] font-bold text-slate-400 mb-1">Handle / Autor</label>
+              <input id="ws-edit-handle" type="text" maxlength="40" placeholder="@RobDev512" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white" />
+            </div>
+            <div>
+              <label for="ws-edit-role" class="block text-[11px] font-bold text-slate-400 mb-1">Rol o especialidad</label>
+              <input id="ws-edit-role" type="text" maxlength="60" placeholder="Creador web e IA" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white" />
+            </div>
+          </div>
+          <div>
+            <label for="ws-edit-bio" class="block text-[11px] font-bold text-slate-400 mb-1">Bio pública</label>
+            <textarea id="ws-edit-bio" rows="2" maxlength="220" placeholder="Presentación breve para tu tarjeta y enlace compartido..." class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white resize-y"></textarea>
+          </div>
+          <div>
+            <label for="ws-edit-website" class="block text-[11px] font-bold text-slate-400 mb-1">Sitio web o GitHub</label>
+            <input id="ws-edit-website" type="url" maxlength="160" placeholder="https://github.com/RobDev512" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white" />
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 font-bold text-xs transition">Guardar espacio</button>
+          </div>
+        </form>
+
+        <form id="ws-create-form" class="p-3.5 rounded-2xl bg-slate-900/75 border border-dashed border-slate-700 space-y-2.5">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Crear nuevo espacio</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input id="ws-new-name" type="text" maxlength="48" placeholder="Ej. Proyectos Cliente, Universidad..." class="sm:col-span-5 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none text-xs text-white" />
+            <select id="ws-new-template" aria-label="Plantilla inicial" class="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none text-xs text-slate-200 cursor-pointer">
+              <option value="blank">En blanco</option>
+              <option value="webapp">Plantilla Web App</option>
+              <option value="study">Plantilla Estudio / Tesis</option>
+              <option value="clone">Duplicar espacio actual</option>
+            </select>
+            <button type="submit" class="sm:col-span-3 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 font-bold text-xs transition">+ Crear espacio</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 7: PERFIL PÚBLICO COMPARTIBLE Y ESTADO EN VIVO
+       ========================================================================= -->
+  <div id="profile-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="profile-modal-heading">
+    <div class="glass-card animate-pop-in w-full max-w-2xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-indigo-500/45 max-h-[92dvh] flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+
+      <button id="profile-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar perfil">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+
+      <h2 id="profile-modal-heading" class="text-lg font-black text-white pr-8">Perfil público del espacio</h2>
+
+      <div id="profile-modal-body" class="overflow-y-auto custom-scroll space-y-4 pr-1 flex-1"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-profile-copy-link" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/45 text-indigo-100 text-xs font-bold transition">Copiar enlace público</button>
+          <button id="btn-profile-export-png" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-bold transition">Descargar PNG HD</button>
+          <button id="btn-profile-live-check" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition">Verificar estado</button>
+        </div>
+        <button id="btn-profile-edit" type="button" class="edit-only px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-bold transition">Editar perfil</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v1.5</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
+    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v2.0</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

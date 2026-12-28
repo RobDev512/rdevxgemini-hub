@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * PROYECTMAPG v1.5 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
+ * PROYECTMAPG v2.0 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
  * =========================================================================
  */
 (function () {
@@ -50,6 +50,12 @@
     historyGroup: 'all',
     historySearch: '',
     confirmClearHistoryArmed: false,
+    workspaces: [],
+    activeWorkspaceId: 'ws_main',
+    sharedProfileView: null,
+    liveStatusById: {},
+    isCheckingLive: false,
+    confirmDeleteWsId: null,
     treeCollapsed: {},
     treeSelectedNode: null,
     search: '',
@@ -107,6 +113,37 @@
     viewGrid: document.getElementById('view-grid'),
     viewTree: document.getElementById('view-tree'),
     viewStats: document.getElementById('view-stats'),
+    workspaceSelect: document.getElementById('workspace-select'),
+    btnManageWorkspaces: document.getElementById('btn-manage-workspaces'),
+    btnOpenProfile: document.getElementById('btn-open-profile'),
+    btnLiveCheck: document.getElementById('btn-live-check'),
+    liveStatusDot: document.getElementById('live-status-dot'),
+    liveStatusLabel: document.getElementById('live-status-label'),
+    sharedProfileBanner: document.getElementById('shared-profile-banner'),
+    sharedProfileBannerText: document.getElementById('shared-profile-banner-text'),
+    btnExitSharedProfile: document.getElementById('btn-exit-shared-profile'),
+    workspaceModal: document.getElementById('workspace-modal'),
+    wsCloseX: document.getElementById('ws-close-x'),
+    wsList: document.getElementById('ws-list'),
+    wsEditForm: document.getElementById('ws-edit-form'),
+    wsEditPublic: document.getElementById('ws-edit-public'),
+    wsEditName: document.getElementById('ws-edit-name'),
+    wsEditAccent: document.getElementById('ws-edit-accent'),
+    wsEditDesc: document.getElementById('ws-edit-desc'),
+    wsEditHandle: document.getElementById('ws-edit-handle'),
+    wsEditRole: document.getElementById('ws-edit-role'),
+    wsEditBio: document.getElementById('ws-edit-bio'),
+    wsEditWebsite: document.getElementById('ws-edit-website'),
+    wsCreateForm: document.getElementById('ws-create-form'),
+    wsNewName: document.getElementById('ws-new-name'),
+    wsNewTemplate: document.getElementById('ws-new-template'),
+    profileModal: document.getElementById('profile-modal'),
+    profileCloseX: document.getElementById('profile-close-x'),
+    profileModalBody: document.getElementById('profile-modal-body'),
+    btnProfileCopyLink: document.getElementById('btn-profile-copy-link'),
+    btnProfileExportPng: document.getElementById('btn-profile-export-png'),
+    btnProfileLiveCheck: document.getElementById('btn-profile-live-check'),
+    btnProfileEdit: document.getElementById('btn-profile-edit'),
     emptyFilterState: document.getElementById('empty-filter-state'),
     btnClearFilters: document.getElementById('btn-clear-filters'),
 
@@ -414,6 +451,7 @@
         if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
         if (typeof parsed.treeShowDeps === 'boolean') state.treeShowDeps = parsed.treeShowDeps;
         if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+        ensureWorkspacesLoaded(parsed);
         UIAudio.setEnabled(state.soundEnabled);
         return;
       } catch (_) {}
@@ -423,6 +461,7 @@
     state.projects = cloneDeep(DEFAULT_PROJECTS);
     normalizeBuiltInProjects(state.projects);
     seedInitialActivityIfEmpty();
+    ensureWorkspacesLoaded(null);
     UIAudio.setEnabled(state.soundEnabled);
   }
 
@@ -472,22 +511,34 @@
     showToast('Cambio rehecho.');
   }
 
+  function buildRootCloudPayload() {
+    syncActiveWorkspaceSnapshot();
+    const mainWs = state.workspaces.find((w) => w.id === 'ws_main') || state.workspaces[0];
+    return {
+      hubTitle: (mainWs && mainWs.hubTitle) || state.hubTitle,
+      projects: (mainWs && Array.isArray(mainWs.projects)) ? mainWs.projects : state.projects,
+      savedFilters: (mainWs && Array.isArray(mainWs.savedFilters)) ? mainWs.savedFilters : state.savedFilters,
+      activityLog: (mainWs && Array.isArray(mainWs.activityLog)) ? mainWs.activityLog : state.activityLog,
+      workspaces: state.workspaces,
+      activeWorkspaceId: state.activeWorkspaceId,
+    };
+  }
+
   function saveState(markUnsaved = true) {
+    if (state.sharedProfileView) return false;
+    syncActiveWorkspaceSnapshot();
     if (markUnsaved) pushPmgHistory();
     else if (!historyStack.lastSnap) {
       historyStack.lastSnap = JSON.stringify({ hubTitle: state.hubTitle, projects: state.projects });
     }
-    const serialized = JSON.stringify({
-      hubTitle: state.hubTitle,
-      projects: state.projects,
+    const rootPayload = buildRootCloudPayload();
+    const serialized = JSON.stringify(Object.assign({}, rootPayload, {
       view: state.view,
       treeMode: state.treeMode,
       treeScope: state.treeScope,
       treeShowDeps: state.treeShowDeps,
-      savedFilters: state.savedFilters,
-      activityLog: state.activityLog,
       soundEnabled: state.soundEnabled,
-    });
+    }));
 
     let savedLocal = false;
     try {
@@ -505,12 +556,7 @@
       if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function' && window.RDEV_CLOUD.isAdmin()) {
         window.RDEV_CLOUD.scheduleAutoSave(
           'proyectmapg',
-          () => ({
-            hubTitle: state.hubTitle,
-            projects: state.projects,
-            savedFilters: state.savedFilters,
-            activityLog: state.activityLog,
-          }),
+          buildRootCloudPayload,
           {
             onStart: () => {
               if (el.btnSaveLabel) el.btnSaveLabel.textContent = '☁️ Sync...';
@@ -611,14 +657,7 @@
         el.btnSaveChanges.disabled = true;
 
         try {
-        const resp = await window.PMG_CLOUD.saveCloudState(
-            {
-              hubTitle: state.hubTitle,
-              projects: state.projects,
-              savedFilters: state.savedFilters,
-              activityLog: state.activityLog,
-            }
-        );
+        const resp = await window.PMG_CLOUD.saveCloudState(buildRootCloudPayload());
 
         if (resp && resp.ok) {
             setUnsavedIndicator(false);
@@ -646,12 +685,14 @@
   function exportJSON() {
     const payload = {
       app: 'ProyectMapG',
-      version: 'v1.5',
+      version: 'v2.0',
       exportedAt: new Date().toISOString(),
       hubTitle: state.hubTitle,
       projects: state.projects,
       savedFilters: state.savedFilters,
       activityLog: state.activityLog,
+      workspaces: state.workspaces,
+      activeWorkspaceId: state.activeWorkspaceId,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -860,6 +901,689 @@
     if (state.view === 'stats') state.view = 'kanban';
     renderAll();
     return true;
+  }
+
+  // =========================================================================
+  // v2.0 · MULTI-ESPACIO, PERFILES PÚBLICOS Y MONITOR DE ESTADO EN VIVO
+  // =========================================================================
+  const MAX_WORKSPACES = 10;
+
+  function slugifyWs(raw) {
+    return String(raw || 'espacio')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'espacio';
+  }
+
+  function createDefaultMainWorkspace(projects, savedFilters, activityLog, hubTitle) {
+    return {
+      id: 'ws_main',
+      slug: 'principal',
+      name: 'RDev Hub Principal',
+      desc: 'Ecosistema principal de apps web e IA en GitHub Pages.',
+      accent: '#22d3ee',
+      hubTitle: hubTitle || DEFAULT_HUB_TITLE,
+      isPublic: true,
+      profile: {
+        handle: '@RobDev512',
+        role: 'Desarrollador Web e IA',
+        bio: 'Construyendo utilidades web interactivas, simuladores 3D y herramientas modulares.',
+        website: 'https://robdev512.github.io/rdevxgemini-hub/',
+      },
+      projects: Array.isArray(projects) ? projects : cloneDeep(DEFAULT_PROJECTS),
+      savedFilters: Array.isArray(savedFilters) ? savedFilters : [],
+      activityLog: Array.isArray(activityLog) ? activityLog : [],
+      updatedAt: Date.now(),
+    };
+  }
+
+  function sanitizeWorkspace(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.id) return null;
+    const prof = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
+    return {
+      id: String(raw.id).slice(0, 48),
+      slug: slugifyWs(raw.slug || raw.name || raw.id),
+      name: String(raw.name || 'Espacio').trim().slice(0, 48) || 'Espacio',
+      desc: String(raw.desc || '').trim().slice(0, 160),
+      accent: /^#[0-9a-fA-F]{6}$/.test(String(raw.accent || '')) ? raw.accent : '#22d3ee',
+      hubTitle: String(raw.hubTitle || raw.name || DEFAULT_HUB_TITLE).trim().slice(0, 60) || DEFAULT_HUB_TITLE,
+      isPublic: raw.isPublic !== false,
+      profile: {
+        handle: String(prof.handle || '@RobDev512').trim().slice(0, 40),
+        role: String(prof.role || '').trim().slice(0, 60),
+        bio: String(prof.bio || '').trim().slice(0, 220),
+        website: String(prof.website || '').trim().slice(0, 160),
+      },
+      projects: Array.isArray(raw.projects) ? raw.projects : [],
+      savedFilters: sanitizeSavedFilters(raw.savedFilters),
+      activityLog: sanitizeActivityLog(raw.activityLog),
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+    };
+  }
+
+  function ensureWorkspacesLoaded(parsed) {
+    const incoming = parsed && Array.isArray(parsed.workspaces) ? parsed.workspaces : [];
+    const list = [];
+    const seen = new Set();
+    incoming.forEach((rawWs) => {
+      const clean = sanitizeWorkspace(rawWs);
+      if (clean && !seen.has(clean.id) && list.length < MAX_WORKSPACES) {
+        seen.add(clean.id);
+        list.push(clean);
+      }
+    });
+
+    if (!list.some((w) => w.id === 'ws_main')) {
+      list.unshift(createDefaultMainWorkspace(state.projects, state.savedFilters, state.activityLog, state.hubTitle));
+    } else {
+      const mainWs = list.find((w) => w.id === 'ws_main');
+      if (mainWs) {
+        normalizeBuiltInProjects(mainWs.projects);
+      }
+    }
+
+    state.workspaces = list;
+    const reqId = parsed && typeof parsed.activeWorkspaceId === 'string' ? parsed.activeWorkspaceId : 'ws_main';
+    const active = list.find((w) => w.id === reqId) || list[0];
+    state.activeWorkspaceId = active.id;
+    state.hubTitle = active.hubTitle || DEFAULT_HUB_TITLE;
+    state.projects = Array.isArray(active.projects) ? active.projects : [];
+    state.savedFilters = sanitizeSavedFilters(active.savedFilters);
+    state.activityLog = sanitizeActivityLog(active.activityLog);
+    seedInitialActivityIfEmpty();
+  }
+
+  function getActiveWorkspace() {
+    return state.workspaces.find((w) => w.id === state.activeWorkspaceId) || state.workspaces[0] || null;
+  }
+
+  function syncActiveWorkspaceSnapshot() {
+    if (state.sharedProfileView) return;
+    const ws = getActiveWorkspace();
+    if (!ws) return;
+    ws.hubTitle = state.hubTitle;
+    ws.projects = state.projects;
+    ws.savedFilters = state.savedFilters;
+    ws.activityLog = state.activityLog;
+    ws.updatedAt = Date.now();
+  }
+
+  function switchWorkspace(wsId) {
+    if (state.sharedProfileView) return false;
+    const target = state.workspaces.find((w) => w.id === wsId || w.slug === wsId);
+    if (!target) return false;
+    syncActiveWorkspaceSnapshot();
+    state.activeWorkspaceId = target.id;
+    state.hubTitle = target.hubTitle || target.name || DEFAULT_HUB_TITLE;
+    state.projects = Array.isArray(target.projects) ? target.projects : [];
+    state.savedFilters = sanitizeSavedFilters(target.savedFilters);
+    state.activityLog = sanitizeActivityLog(target.activityLog);
+    state.search = '';
+    state.category = 'all';
+    state.priority = 'all';
+    state.specialFilter = 'none';
+    if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
+    if (el.searchInput) el.searchInput.value = '';
+    if (el.filterCategory) el.filterCategory.value = 'all';
+    if (el.filterPriority) el.filterPriority.value = 'all';
+    state.liveStatusById = {};
+    saveState(false);
+    renderAll();
+    renderWorkspaceModal();
+    return true;
+  }
+
+  function buildTemplateProjects(template, wsName) {
+    if (template === 'clone') {
+      return cloneDeep(state.projects);
+    }
+    if (template === 'webapp') {
+      return [
+        { id: 'proj_' + Date.now() + '_1', emoji: 'ico:layout', title: 'Frontend & UI', version: 'v0.1', status: 'in_progress', category: 'Herramienta', priority: 'alta', targetDate: '2027', url: '', description: 'Maquetación responsiva y sistema de diseño de ' + wsName + '.', tags: ['UI', 'Responsive'], progress: 25, tasks: [{ id: 't1', text: 'Definir wireframe principal', done: true }, { id: 't2', text: 'Implementar vistas clave', done: false }] },
+        { id: 'proj_' + Date.now() + '_2', emoji: 'ico:rocket', title: 'Publicación y dominio', version: 'v0.1', status: 'pending', category: 'Hub / IA', priority: 'media', targetDate: '2027', url: '', description: 'Despliegue en GitHub Pages o Vercel y monitoreo.', tags: ['Deploy', 'CI/CD'], progress: 0, tasks: [] },
+      ];
+    }
+    if (template === 'study') {
+      return [
+        { id: 'proj_' + Date.now() + '_1', emoji: 'ico:book-open', title: 'Investigación inicial', version: 'v0.1', status: 'in_progress', category: 'Ingeniería', priority: 'alta', targetDate: '2027', url: '', description: 'Recopilación de fuentes y estado del arte para ' + wsName + '.', tags: ['Estudio', 'Fuentes'], progress: 20, tasks: [] },
+        { id: 'proj_' + Date.now() + '_2', emoji: 'ico:file-text', title: 'Entrega final', version: 'v1.0', status: 'pending', category: 'Herramienta', priority: 'alta', targetDate: '2027', url: '', description: 'Redacción final, revisión y presentación.', tags: ['Documento'], progress: 0, tasks: [] },
+      ];
+    }
+    return [];
+  }
+
+  function createWorkspace(opts) {
+    const cleanName = String((opts && opts.name) || '').trim().slice(0, 48);
+    if (!cleanName) return { ok: false, reason: 'name' };
+    if (state.workspaces.length >= MAX_WORKSPACES) return { ok: false, reason: 'limit' };
+    syncActiveWorkspaceSnapshot();
+    const id = 'ws_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const baseSlug = slugifyWs(cleanName);
+    const slug = state.workspaces.some((w) => w.slug === baseSlug) ? (baseSlug + '-' + state.workspaces.length) : baseSlug;
+    const newWs = sanitizeWorkspace({
+      id,
+      slug,
+      name: cleanName,
+      hubTitle: cleanName,
+      desc: (opts && opts.desc) || 'Espacio independiente en ProyectMapG v2.0.',
+      accent: (opts && opts.accent) || '#38bdf8',
+      isPublic: true,
+      profile: {
+        handle: (getActiveWorkspace() && getActiveWorkspace().profile && getActiveWorkspace().profile.handle) || '@RobDev512',
+        role: 'Creador de proyectos',
+        bio: '',
+        website: '',
+      },
+      projects: buildTemplateProjects((opts && opts.template) || 'blank', cleanName),
+      savedFilters: [],
+      activityLog: [{
+        id: 'act_ws_' + Date.now(),
+        ts: Date.now(),
+        kind: 'create',
+        group: 'system',
+        title: 'Espacio creado: ' + cleanName,
+        detail: 'Plantilla: ' + ((opts && opts.template) || 'blank'),
+        projectId: '',
+      }],
+    });
+    state.workspaces.push(newWs);
+    saveState(true);
+    switchWorkspace(newWs.id);
+    return { ok: true, workspace: newWs };
+  }
+
+  function deleteWorkspace(wsId) {
+    if (!wsId || wsId === 'ws_main') return { ok: false, reason: 'protected' };
+    const idx = state.workspaces.findIndex((w) => w.id === wsId);
+    if (idx === -1) return { ok: false, reason: 'not_found' };
+    state.workspaces.splice(idx, 1);
+    if (state.activeWorkspaceId === wsId) {
+      switchWorkspace('ws_main');
+    } else {
+      saveState(true);
+      renderWorkspaceBar();
+      renderWorkspaceModal();
+    }
+    return { ok: true };
+  }
+
+  function renderWorkspaceBar() {
+    if (el.workspaceSelect) {
+      if (state.sharedProfileView) {
+        el.workspaceSelect.innerHTML = `<option value="shared">${escapeHtml(state.sharedProfileView.name || 'Perfil compartido')}</option>`;
+        el.workspaceSelect.disabled = true;
+      } else {
+        el.workspaceSelect.disabled = false;
+        el.workspaceSelect.innerHTML = state.workspaces.map((w) =>
+          `<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)} (${(w.projects || []).length})</option>`
+        ).join('');
+        el.workspaceSelect.value = state.activeWorkspaceId;
+      }
+    }
+    updateLiveHeaderPill();
+  }
+
+  function renderWorkspaceModal() {
+    if (!el.wsList) return;
+    const active = getActiveWorkspace();
+    el.wsList.innerHTML = state.workspaces.map((w) => {
+      const isAct = w.id === state.activeWorkspaceId;
+      const armed = state.confirmDeleteWsId === w.id;
+      const delBtn = w.id !== 'ws_main'
+        ? `<button type="button" data-ws-del="${escapeHtml(w.id)}" class="px-2.5 py-1 rounded-lg ${armed ? 'bg-rose-500/25 border-rose-400/65 text-rose-200' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'} border text-[11px] font-bold transition">${armed ? 'Confirmar' : 'Borrar'}</button>`
+        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Principal</span>';
+      return `<div class="pmg-ws-item${isAct ? ' is-active' : ''}">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-3 h-3 rounded-full shrink-0" style="background:${escapeHtml(w.accent || '#22d3ee')};"></span>
+          <div class="min-w-0">
+            <p class="text-xs font-black text-white truncate">${escapeHtml(w.name)}</p>
+            <p class="text-[10px] text-slate-400 truncate">${(w.projects || []).length} proyectos · ${w.isPublic ? 'Público' : 'Privado'}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${isAct ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">Activo</span>' : `<button type="button" data-ws-switch="${escapeHtml(w.id)}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold transition">Abrir</button>`}
+          ${delBtn}
+        </div>
+      </div>`;
+    }).join('');
+
+    if (active) {
+      if (el.wsEditName) el.wsEditName.value = active.name || '';
+      if (el.wsEditDesc) el.wsEditDesc.value = active.desc || '';
+      if (el.wsEditAccent) el.wsEditAccent.value = active.accent || '#22d3ee';
+      if (el.wsEditPublic) el.wsEditPublic.checked = active.isPublic !== false;
+      const prof = active.profile || {};
+      if (el.wsEditHandle) el.wsEditHandle.value = prof.handle || '';
+      if (el.wsEditRole) el.wsEditRole.value = prof.role || '';
+      if (el.wsEditBio) el.wsEditBio.value = prof.bio || '';
+      if (el.wsEditWebsite) el.wsEditWebsite.value = prof.website || '';
+    }
+  }
+
+  function openWorkspaceModal() {
+    if (!el.workspaceModal || state.portfolioMode) return;
+    state.confirmDeleteWsId = null;
+    renderWorkspaceModal();
+    el.workspaceModal.classList.remove('hidden');
+    el.workspaceModal.classList.add('flex');
+  }
+
+  function closeWorkspaceModal() {
+    if (!el.workspaceModal) return;
+    el.workspaceModal.classList.add('hidden');
+    el.workspaceModal.classList.remove('flex');
+    state.confirmDeleteWsId = null;
+  }
+
+  // --- Codificación Base64URL UTF-8 para Perfil Público (#profile=...) ---
+  function utf8ToB64Url(str) {
+    let bytes;
+    if (typeof TextEncoder !== 'undefined') {
+      bytes = new TextEncoder().encode(str);
+    } else {
+      const enc = unescape(encodeURIComponent(str));
+      bytes = new Uint8Array(enc.length);
+      for (let i = 0; i < enc.length; i++) bytes[i] = enc.charCodeAt(i);
+    }
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function b64UrlToUtf8(b64u) {
+    const padded = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const b64 = padded + '='.repeat(padLen);
+    let bytes;
+    if (typeof atob === 'function') {
+      const bin = atob(b64);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } else {
+      bytes = new Uint8Array(Buffer.from(b64, 'base64'));
+    }
+    if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(bytes);
+    let str = '';
+    for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+    return decodeURIComponent(escape(str));
+  }
+
+  function encodePublicProfileHash(wsOverride) {
+    const ws = wsOverride || getActiveWorkspace();
+    if (!ws) return '';
+    const prof = ws.profile || {};
+    const topProjects = (ws.projects || []).slice(0, 20).map((p) => ({
+      i: p.id,
+      t: String(p.title || '').slice(0, 64),
+      v: String(p.version || 'v1.0').slice(0, 14),
+      s: p.status || 'pending',
+      c: String(p.category || 'Herramienta').slice(0, 24),
+      u: String(p.url || '').slice(0, 120),
+      d: String(p.description || '').slice(0, 160),
+    }));
+    const payload = {
+      n: ws.name,
+      a: ws.accent || '#22d3ee',
+      ds: ws.desc || '',
+      h: prof.handle || '',
+      r: prof.role || '',
+      b: prof.bio || '',
+      w: prof.website || '',
+      p: topProjects,
+    };
+    return '#profile=' + utf8ToB64Url(JSON.stringify(payload));
+  }
+
+  function decodePublicProfileHash(hashStr) {
+    try {
+      const h = String(hashStr || '');
+      if (h.indexOf('#profile=') !== 0) return null;
+      const raw = h.slice('#profile='.length).split('&')[0];
+      if (!raw) return null;
+      const data = JSON.parse(b64UrlToUtf8(raw));
+      if (!data || typeof data !== 'object' || !Array.isArray(data.p)) return null;
+      const projects = data.p.map((item, idx) => ({
+        id: String(item.i || ('sh_' + idx)),
+        emoji: 'ico:rocket',
+        title: String(item.t || 'Proyecto'),
+        version: String(item.v || 'v1.0'),
+        status: STATUS_ORDER.includes(item.s) ? item.s : 'pending',
+        category: String(item.c || 'Herramienta'),
+        priority: 'media',
+        targetDate: '',
+        url: String(item.u || ''),
+        description: String(item.d || ''),
+        tags: [],
+        progress: item.s === 'published' ? 100 : 0,
+        tasks: [],
+      }));
+      return {
+        id: 'ws_shared',
+        slug: 'compartido',
+        name: String(data.n || 'Perfil público'),
+        accent: /^#[0-9a-fA-F]{6}$/.test(String(data.a || '')) ? data.a : '#22d3ee',
+        desc: String(data.ds || ''),
+        isPublic: true,
+        profile: {
+          handle: String(data.h || ''),
+          role: String(data.r || ''),
+          bio: String(data.b || ''),
+          website: String(data.w || ''),
+        },
+        projects,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- Monitor de Estado en Vivo ---
+  function resolveProjectLiveUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    try {
+      const base = (window.location && window.location.href) ? window.location.href : 'https://robdev512.github.io/rdevxgemini-hub/apps/proyectmapg/';
+      return new URL(u, base).href;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function updateLiveHeaderPill() {
+    if (!el.liveStatusDot || !el.liveStatusLabel) return;
+    if (state.isCheckingLive) {
+      el.liveStatusDot.className = 'pmg-live-dot is-checking';
+      el.liveStatusLabel.textContent = 'Verificando...';
+      return;
+    }
+    const entries = Object.values(state.liveStatusById || {});
+    if (!entries.length) {
+      el.liveStatusDot.className = 'pmg-live-dot';
+      el.liveStatusLabel.textContent = 'Estado en vivo';
+      return;
+    }
+    const online = entries.filter((e) => e.state === 'online').length;
+    const offline = entries.filter((e) => e.state === 'offline').length;
+    if (offline === 0 && online === entries.length) {
+      el.liveStatusDot.className = 'pmg-live-dot is-online';
+    } else if (online > 0) {
+      el.liveStatusDot.className = 'pmg-live-dot is-degraded';
+    } else {
+      el.liveStatusDot.className = 'pmg-live-dot is-offline';
+    }
+    el.liveStatusLabel.textContent = `${online}/${entries.length} en línea`;
+  }
+
+  function renderLiveDotHtml(proj) {
+    if (!proj || !proj.url || !proj.url.trim()) return '';
+    const st = state.liveStatusById[proj.id];
+    if (!st) return '';
+    const cls = st.state === 'online' ? 'is-online' : (st.state === 'offline' ? 'is-offline' : 'is-degraded');
+    const txt = st.state === 'online' ? `${st.latencyMs}ms` : (st.state === 'offline' ? 'Caído' : 'Lento');
+    return `<span class="pmg-card-live-badge" title="Estado en vivo · ${escapeHtml(txt)}"><span class="pmg-live-dot ${cls}"></span><span>${escapeHtml(txt)}</span></span>`;
+  }
+
+  async function probeSingleUrl(url) {
+    const start = Date.now();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      const fetchOpts = { method: 'GET', cache: 'no-store' };
+      if (controller) fetchOpts.signal = controller.signal;
+      const res = await fetch(url, fetchOpts);
+      const latencyMs = Math.max(1, Date.now() - start);
+      const ok = !res || res.type === 'opaque' || (res.status >= 200 && res.status < 400);
+      return {
+        state: ok ? (latencyMs > 2500 ? 'degraded' : 'online') : 'offline',
+        latencyMs,
+        httpStatus: res && typeof res.status === 'number' ? res.status : 0,
+        checkedAt: Date.now(),
+      };
+    } catch (_) {
+      try {
+        if (controller && controller.signal && controller.signal.aborted) {
+          return { state: 'offline', latencyMs: 5000, httpStatus: 0, checkedAt: Date.now() };
+        }
+        await fetch(url, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+        const latencyMs = Math.max(1, Date.now() - start);
+        return { state: latencyMs > 2500 ? 'degraded' : 'online', latencyMs, httpStatus: 0, checkedAt: Date.now() };
+      } catch (__) {
+        return { state: 'offline', latencyMs: Math.max(1, Date.now() - start), httpStatus: 0, checkedAt: Date.now() };
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function checkLiveStatus(manual) {
+    if (state.isCheckingLive) return state.liveStatusById;
+    const targets = state.projects.filter((p) => p && p.url && p.url.trim());
+    if (!targets.length) {
+      if (manual) showToast('No hay proyectos con URL para verificar.');
+      return state.liveStatusById;
+    }
+    state.isCheckingLive = true;
+    updateLiveHeaderPill();
+    try {
+      await Promise.all(targets.map(async (p) => {
+        const abs = resolveProjectLiveUrl(p.url);
+        if (!abs) return;
+        state.liveStatusById[p.id] = await probeSingleUrl(abs);
+      }));
+    } finally {
+      state.isCheckingLive = false;
+      updateLiveHeaderPill();
+      renderAll();
+      if (el.profileModal && !el.profileModal.classList.contains('hidden')) renderProfileModal();
+      if (manual) {
+        const entries = Object.values(state.liveStatusById);
+        const on = entries.filter((e) => e.state === 'online').length;
+        showToast(`Estado en vivo actualizado: ${on}/${entries.length} en línea.`);
+      }
+    }
+    return state.liveStatusById;
+  }
+
+  function renderProfileModal() {
+    if (!el.profileModalBody) return;
+    const ws = state.sharedProfileView || getActiveWorkspace();
+    if (!ws) return;
+    const prof = ws.profile || {};
+    const stats = computeProductivityStats();
+    const published = state.projects.filter((p) => p.status === 'published');
+    const mono = String(ws.name || 'PM').trim().slice(0, 2).toUpperCase();
+
+    el.profileModalBody.innerHTML = `
+      <div class="pmg-profile-hero space-y-3">
+        <div class="flex items-start gap-3">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-base font-black text-slate-950 shrink-0" style="background:${escapeHtml(ws.accent || '#22d3ee')};">${escapeHtml(mono)}</div>
+          <div class="min-w-0 flex-1">
+            <h3 class="text-base sm:text-lg font-black text-white truncate">${escapeHtml(ws.name)}</h3>
+            <p class="text-xs font-bold text-cyan-300">${escapeHtml(prof.handle || '')}${prof.role ? ' · ' + escapeHtml(prof.role) : ''}</p>
+            ${prof.bio ? `<p class="text-xs text-slate-300 mt-1 leading-relaxed">${escapeHtml(prof.bio)}</p>` : ''}
+            ${prof.website ? `<a href="${escapeHtml(prof.website)}" target="_blank" rel="noopener noreferrer" class="inline-block text-[11px] font-bold text-emerald-300 hover:underline mt-1">${escapeHtml(prof.website)}</a>` : ''}
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-center">
+          <div class="p-2 rounded-xl bg-slate-950/70"><p class="text-[10px] font-bold text-slate-400 uppercase">Publicados</p><p class="text-base font-black text-emerald-300 tabular-nums">${stats.byStatus.published}</p></div>
+          <div class="p-2 rounded-xl bg-slate-950/70"><p class="text-[10px] font-bold text-slate-400 uppercase">Total</p><p class="text-base font-black text-white tabular-nums">${stats.total}</p></div>
+          <div class="p-2 rounded-xl bg-slate-950/70"><p class="text-[10px] font-bold text-slate-400 uppercase">Avance</p><p class="text-base font-black text-cyan-300 tabular-nums">${stats.globalAvgPct}%</p></div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Proyectos publicados (${published.length})</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${published.length ? published.map((p) => `
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-white truncate">${escapeHtml(p.title)}</p>
+                <p class="text-[10px] text-cyan-300 font-semibold">${escapeHtml(p.version || 'v1.0')} · ${escapeHtml(p.category || '')}</p>
+              </div>
+              <div class="flex flex-col items-end gap-1 shrink-0">
+                ${renderLiveDotHtml(p)}
+                ${p.url ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold text-emerald-300 hover:underline">Abrir</a>` : ''}
+              </div>
+            </div>
+          `).join('') : '<p class="text-xs text-slate-500 italic">Aún no hay proyectos publicados en este espacio.</p>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function openProfileModal() {
+    if (!el.profileModal) return;
+    renderProfileModal();
+    el.profileModal.classList.remove('hidden');
+    el.profileModal.classList.add('flex');
+  }
+
+  function closeProfileModal() {
+    if (!el.profileModal) return;
+    el.profileModal.classList.add('hidden');
+    el.profileModal.classList.remove('flex');
+  }
+
+  function exportProfilePng() {
+    const ws = state.sharedProfileView || getActiveWorkspace();
+    if (!ws) return false;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+
+    const stats = computeProductivityStats();
+    const prof = ws.profile || {};
+    const accent = ws.accent || '#22d3ee';
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    ctx.fillStyle = '#060a14';
+    ctx.fillRect(0, 0, 1600, 900);
+    const glow = ctx.createRadialGradient(260, 160, 30, 260, 160, 560);
+    glow.addColorStop(0, 'rgba(34, 211, 238, 0.22)');
+    glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 1600, 900);
+
+    ctx.fillStyle = accent;
+    ctx.font = '800 18px Inter, system-ui, sans-serif';
+    ctx.fillText('PROYECTMAPG v2.0  ·  PERFIL PÚBLICO', 80, 92);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 50px Inter, system-ui, sans-serif';
+    ctx.fillText(String(ws.name || 'ProyectMapG').slice(0, 36), 80, 158);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '700 24px Inter, system-ui, sans-serif';
+    ctx.fillText(`${prof.handle || ''}  ${prof.role ? '·  ' + prof.role : ''}`, 80, 200);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 20px Inter, system-ui, sans-serif';
+    ctx.fillText(String(prof.bio || ws.desc || '').slice(0, 92), 80, 244);
+
+    // KPIs
+    const kpis = [
+      { label: 'PUBLICADOS', val: String(stats.byStatus.published), col: '#34d399' },
+      { label: 'TOTAL PROYECTOS', val: String(stats.total), col: '#f8fafc' },
+      { label: 'AVANCE GLOBAL', val: stats.globalAvgPct + '%', col: '#38bdf8' },
+    ];
+    kpis.forEach((k, i) => {
+      const kx = 80 + i * 320;
+      roundRect(kx, 290, 290, 118, 20);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 15px Inter, system-ui, sans-serif';
+      ctx.fillText(k.label, kx + 26, 330);
+      ctx.fillStyle = k.col;
+      ctx.font = '900 40px Inter, system-ui, sans-serif';
+      ctx.fillText(k.val, kx + 26, 382);
+    });
+
+    const pub = state.projects.filter((p) => p.status === 'published').slice(0, 6);
+    pub.forEach((p, idx) => {
+      const c = idx % 3;
+      const r = Math.floor(idx / 3);
+      const px = 80 + c * 490;
+      const py = 460 + r * 165;
+      roundRect(px, py, 460, 138, 20);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 22px Inter, system-ui, sans-serif';
+      ctx.fillText(String(p.title || '').slice(0, 30), px + 24, py + 48);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
+      ctx.fillText(`${p.version || 'v1.0'}  ·  ${p.category || ''}`, px + 24, py + 82);
+      const ls = state.liveStatusById[p.id];
+      ctx.fillStyle = ls && ls.state === 'online' ? '#34d399' : '#94a3b8';
+      ctx.font = '700 15px Inter, system-ui, sans-serif';
+      ctx.fillText(ls ? (ls.state === 'online' ? `En línea · ${ls.latencyMs}ms` : 'Sin respuesta') : 'Publicado', px + 24, py + 114);
+    });
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 18px Inter, system-ui, sans-serif';
+    ctx.fillText('ProyectMapG v2.0 · RDev × Gemini • Hub', 80, 855);
+
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `proyectmapg_perfil_${slugifyWs(ws.name)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      UIAudio.save();
+      showToast('Tarjeta PNG HD descargada.');
+      return dataUrl;
+    } catch (_) {
+      showToast('No se pudo exportar la tarjeta PNG.');
+      return false;
+    }
+  }
+
+  function tryLoadHashContext() {
+    try {
+      const h = (window.location && window.location.hash) ? String(window.location.hash) : '';
+      if (h.indexOf('#profile=') === 0) {
+        const shared = decodePublicProfileHash(h);
+        if (shared) {
+          state.sharedProfileView = shared;
+          state.hubTitle = shared.name;
+          state.projects = shared.projects;
+          if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
+          if (el.sharedProfileBanner) el.sharedProfileBanner.classList.remove('hidden');
+          if (el.sharedProfileBannerText) {
+            el.sharedProfileBannerText.textContent = `Perfil público: ${shared.name}${shared.profile.handle ? ' (' + shared.profile.handle + ')' : ''} · Solo lectura`;
+          }
+          togglePortfolioMode(true, true);
+          return true;
+        }
+      } else if (h.indexOf('#ws=') === 0) {
+        const slug = h.slice(4).split('&')[0];
+        if (slug) switchWorkspace(slug);
+      }
+    } catch (_) {}
+    return false;
   }
 
   function deleteFilterPreset(id) {
@@ -1400,6 +2124,8 @@
     const unmet = deps.filter((d) => d.status !== 'published');
     const ms = getMilestoneStats(proj);
     const parts = [];
+    const liveHtml = renderLiveDotHtml(proj);
+    if (liveHtml) parts.push(liveHtml);
     if (deps.length > 0) {
       if (unmet.length > 0) {
         parts.push(`<span class="pmg-dep-chip is-blocked" title="Dependencias pendientes: ${escapeHtml(unmet.map((u) => u.title).join(', '))}">${SVG_LINK_XS}<span>Bloqueado (${unmet.length})</span></span>`);
@@ -1692,7 +2418,7 @@
       const pmgDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_proyectmapg')
         : null;
-      if (pmgDef && (!pmg.version || pmg.version === 'v1.0' || pmg.version === 'v1.1' || pmg.version === 'v1.2' || pmg.version === 'v1.3' || pmg.version === 'v1.4')) {
+      if (pmgDef && (!pmg.version || pmg.version === 'v1.0' || pmg.version === 'v1.1' || pmg.version === 'v1.2' || pmg.version === 'v1.3' || pmg.version === 'v1.4' || pmg.version === 'v1.5')) {
         pmg.version = pmgDef.version;
         pmg.description = pmgDef.description;
         pmg.tasks = cloneDeep(pmgDef.tasks);
@@ -1707,10 +2433,13 @@
         if (pmgDef && !pmg.milestones.some((m) => m && m.id === 'ms_pm5')) {
           const defMs5 = pmgDef.milestones.find((m) => m && m.id === 'ms_pm5');
           if (defMs5) { pmg.milestones.push(cloneDeep(defMs5)); changed = true; }
+        } else {
+          const ms5 = pmg.milestones.find((m) => m && m.id === 'ms_pm5');
+          if (ms5 && ms5.status !== 'done') { ms5.status = 'done'; changed = true; }
         }
       }
       if (Array.isArray(pmg.versions)) {
-        ['v1.3', 'v1.4', 'v1.5'].forEach((verTag) => {
+        ['v1.3', 'v1.4', 'v1.5', 'v2.0'].forEach((verTag) => {
           const vNode = pmg.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';
@@ -2443,6 +3172,7 @@
 
   function renderAll() {
     renderStats();
+    renderWorkspaceBar();
     renderSavedFiltersBar();
     updateViewTabsUI();
     if (state.view === 'stats') {
@@ -3264,10 +3994,120 @@
       showToast('Proyectos base restaurados desde js/data.js.');
     });
 
+    if (el.wsCloseX) el.wsCloseX.addEventListener('click', closeWorkspaceModal);
+    if (el.btnManageWorkspaces) el.btnManageWorkspaces.addEventListener('click', () => { UIAudio.click(); openWorkspaceModal(); });
+    if (el.workspaceSelect) el.workspaceSelect.addEventListener('change', (e) => { if (switchWorkspace(e.target.value)) UIAudio.click(); });
+    if (el.btnOpenProfile) el.btnOpenProfile.addEventListener('click', () => { UIAudio.click(); openProfileModal(); });
+    if (el.profileCloseX) el.profileCloseX.addEventListener('click', closeProfileModal);
+    if (el.btnLiveCheck) el.btnLiveCheck.addEventListener('click', () => { checkLiveStatus(true); });
+    if (el.btnProfileLiveCheck) el.btnProfileLiveCheck.addEventListener('click', () => { checkLiveStatus(true); });
+    if (el.btnProfileExportPng) el.btnProfileExportPng.addEventListener('click', exportProfilePng);
+    if (el.btnProfileEdit) {
+      el.btnProfileEdit.addEventListener('click', () => {
+        closeProfileModal();
+        openWorkspaceModal();
+      });
+    }
+    if (el.btnProfileCopyLink) {
+      el.btnProfileCopyLink.addEventListener('click', () => {
+        const hash = encodePublicProfileHash();
+        const base = window.location ? (window.location.origin + window.location.pathname) : '';
+        const url = base + hash;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(url).then(() => showToast('Enlace público del perfil copiado.')).catch(() => { copyTextReliable(url); showToast('Enlace público del perfil copiado.'); });
+        } else {
+          copyTextReliable(url);
+          showToast('Enlace público del perfil copiado.');
+        }
+      });
+    }
+    if (el.btnExitSharedProfile) {
+      el.btnExitSharedProfile.addEventListener('click', () => {
+        state.sharedProfileView = null;
+        if (el.sharedProfileBanner) el.sharedProfileBanner.classList.add('hidden');
+        try {
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname + (window.location.search || ''));
+          }
+        } catch (_) {}
+        loadState();
+        if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
+        togglePortfolioMode(!isPmgAdmin(), true);
+        UIAudio.click();
+      });
+    }
+    if (el.wsList) {
+      el.wsList.addEventListener('click', (e) => {
+        const sw = e.target.closest('[data-ws-switch]');
+        if (sw) {
+          switchWorkspace(sw.getAttribute('data-ws-switch'));
+          UIAudio.click();
+          return;
+        }
+        const del = e.target.closest('[data-ws-del]');
+        if (del) {
+          const wid = del.getAttribute('data-ws-del');
+          if (state.confirmDeleteWsId !== wid) {
+            state.confirmDeleteWsId = wid;
+            renderWorkspaceModal();
+            return;
+          }
+          state.confirmDeleteWsId = null;
+          const res = deleteWorkspace(wid);
+          if (res.ok) {
+            UIAudio.del();
+            showToast('Espacio eliminado.');
+          }
+        }
+      });
+    }
+    if (el.wsEditForm) {
+      el.wsEditForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const ws = getActiveWorkspace();
+        if (!ws || state.portfolioMode) return;
+        ws.name = (el.wsEditName && el.wsEditName.value.trim()) || ws.name;
+        ws.slug = ws.id === 'ws_main' ? 'principal' : slugifyWs(ws.name);
+        ws.desc = el.wsEditDesc ? el.wsEditDesc.value.trim() : ws.desc;
+        ws.accent = el.wsEditAccent ? el.wsEditAccent.value : ws.accent;
+        ws.isPublic = el.wsEditPublic ? el.wsEditPublic.checked : true;
+        ws.profile = {
+          handle: el.wsEditHandle ? el.wsEditHandle.value.trim() : '',
+          role: el.wsEditRole ? el.wsEditRole.value.trim() : '',
+          bio: el.wsEditBio ? el.wsEditBio.value.trim() : '',
+          website: el.wsEditWebsite ? el.wsEditWebsite.value.trim() : '',
+        };
+        recordActivity('ws_edit', 'system', 'Perfil del espacio actualizado', ws.name, '');
+        saveState(true);
+        renderWorkspaceBar();
+        renderWorkspaceModal();
+        UIAudio.save();
+        showToast('Configuración de espacio guardada.');
+      });
+    }
+    if (el.wsCreateForm) {
+      el.wsCreateForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.portfolioMode) return;
+        const name = el.wsNewName ? el.wsNewName.value.trim() : '';
+        const template = el.wsNewTemplate ? el.wsNewTemplate.value : 'blank';
+        const res = createWorkspace({ name, template });
+        if (!res.ok) {
+          showToast(res.reason === 'limit' ? 'Límite de espacios alcanzado (10).' : 'Escribe un nombre para el nuevo espacio.');
+          return;
+        }
+        if (el.wsNewName) el.wsNewName.value = '';
+        UIAudio.save();
+        showToast(`Espacio "${res.workspace.name}" creado.`);
+      });
+    }
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (el.iconPickerModal && !el.iconPickerModal.classList.contains('hidden')) closeIconPickerModal();
         else if (el.versionModal && !el.versionModal.classList.contains('hidden')) closeVersionModal();
+        else if (el.workspaceModal && !el.workspaceModal.classList.contains('hidden')) closeWorkspaceModal();
+        else if (el.profileModal && !el.profileModal.classList.contains('hidden')) closeProfileModal();
         else if (!el.editorModal.classList.contains('hidden')) closeEditorModal();
         else if (!el.detailModal.classList.contains('hidden')) closeDetailModal();
         else if (!el.dataModal.classList.contains('hidden')) closeDataModal();
@@ -3301,16 +4141,30 @@
         if (!window.PMG_CLOUD || !window.PMG_CLOUD.isConfigured()) return;
         try {
         const resp = await window.PMG_CLOUD.fetchCloudState();
-        if (resp && resp.ok && !resp.empty && Array.isArray(resp.projects) && resp.projects.length > 0) {
+        if (resp && resp.ok && !resp.empty && (Array.isArray(resp.workspaces) || (Array.isArray(resp.projects) && resp.projects.length > 0))) {
+            if (state.sharedProfileView) return;
+            if (Array.isArray(resp.workspaces) && resp.workspaces.length > 0) {
+              ensureWorkspacesLoaded({
+                workspaces: resp.workspaces,
+                activeWorkspaceId: state.activeWorkspaceId || resp.activeWorkspaceId || 'ws_main',
+              });
+              const norm = normalizeBuiltInProjects(state.projects);
+              if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
+              saveState(norm.changed && isPmgAdmin());
+              if (!norm.changed) setUnsavedIndicator(false);
+              renderAll();
+              return;
+            }
             if (resp.hubTitle) {
-            state.hubTitle = resp.hubTitle;
-            el.hubTitle.textContent = state.hubTitle;
+              state.hubTitle = resp.hubTitle;
+              el.hubTitle.textContent = state.hubTitle;
             }
             state.projects = resp.projects;
             if (Array.isArray(resp.savedFilters)) state.savedFilters = sanitizeSavedFilters(resp.savedFilters);
             if (Array.isArray(resp.activityLog)) state.activityLog = sanitizeActivityLog(resp.activityLog);
             const norm = normalizeBuiltInProjects(state.projects);
             seedInitialActivityIfEmpty();
+            syncActiveWorkspaceSnapshot();
             saveState(norm.changed && isPmgAdmin());
             if (!norm.changed) setUnsavedIndicator(false);
             renderAll();
@@ -3429,7 +4283,7 @@
       // Cabecera
       ctx.fillStyle = '#38bdf8';
       ctx.font = '800 15px Inter, system-ui, sans-serif';
-      ctx.fillText('PROYECTMAPG v1.5  ·  ÁRBOL DE VERSIONES Y DEPENDENCIAS', PAD_X, 46);
+      ctx.fillText('PROYECTMAPG v2.0  ·  ÁRBOL DE VERSIONES Y DEPENDENCIAS', PAD_X, 46);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '900 32px Inter, system-ui, sans-serif';
       ctx.fillText(state.hubTitle || 'ProyectMapG', PAD_X, 86);
@@ -3579,7 +4433,7 @@
       // Pie de marca
       ctx.fillStyle = '#64748b';
       ctx.font = '600 13px Inter, system-ui, sans-serif';
-      ctx.fillText('ProyectMapG v1.5 · RDev × Gemini • Hub', PAD_X, logicalH - 22);
+      ctx.fillText('ProyectMapG v2.0 · RDev × Gemini • Hub', PAD_X, logicalH - 22);
 
       try {
         const dataUrl = canvas.toDataURL('image/png');
@@ -3603,11 +4457,19 @@
         el.hubTitle.textContent = state.hubTitle;
         updateSoundButtonUI();
         bindEvents();
-        togglePortfolioMode(!isPmgAdmin(), true);
+        const isShared = tryLoadHashContext();
+        if (!isShared) {
+          togglePortfolioMode(!isPmgAdmin(), true);
+        }
         if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
           window.RDEV_CLOUD.bindAdminTrigger(el.btnAuth, (isAdmin) => syncAdminAccessUI(isAdmin), { variant: 'header' });
         }
-        syncFromCloud();
+        if (!isShared) {
+          syncFromCloud();
+        }
+        if (window.location && /^https?:$/i.test(window.location.protocol)) {
+          setTimeout(() => checkLiveStatus(false), 600);
+        }
     }
 
   window.PMG_API = {
@@ -3627,6 +4489,15 @@
     saveFilterPreset,
     applyFilterPreset,
     deleteFilterPreset,
+    createWorkspace,
+    switchWorkspace,
+    deleteWorkspace,
+    getWorkspaces: () => state.workspaces,
+    getActiveWorkspace,
+    encodePublicProfileHash,
+    decodePublicProfileHash,
+    exportProfilePng,
+    checkLiveStatus,
     getSavedFilters: () => state.savedFilters,
     getActivityLog: () => state.activityLog,
     getState: () => state,

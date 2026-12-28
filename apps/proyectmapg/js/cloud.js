@@ -51,12 +51,18 @@ window.PMG_CLOUD = (function () {
   }
 
   async function saveCloudState(payload, creds) {
+    const bodyData = {
+      hubTitle: payload.hubTitle,
+      projects: payload.projects,
+    };
+    if (Array.isArray(payload.savedFilters)) bodyData.savedFilters = payload.savedFilters;
+    if (Array.isArray(payload.activityLog)) bodyData.activityLog = payload.activityLog;
+    if (Array.isArray(payload.workspaces)) bodyData.workspaces = payload.workspaces;
+    if (typeof payload.activeWorkspaceId === 'string') bodyData.activeWorkspaceId = payload.activeWorkspaceId;
+
     const c = core();
     if (c) {
-      return c.saveApp('proyectmapg', {
-        hubTitle: payload.hubTitle,
-        projects: payload.projects,
-      }, creds);
+      return c.saveApp('proyectmapg', bodyData, creds);
     }
     if (!isConfigured()) throw new Error('Nube no configurada');
     const user = (creds && typeof creds === 'object' && creds.user !== undefined)
@@ -68,13 +74,11 @@ window.PMG_CLOUD = (function () {
     const res = await fetch(FALLBACK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign({
         user: user,
         password: password,
         app: 'proyectmapg',
-        hubTitle: payload.hubTitle,
-        projects: payload.projects,
-      }),
+      }, bodyData)),
     });
     if (!res.ok) throw new Error('Error HTTP ' + res.status);
     return await res.json();

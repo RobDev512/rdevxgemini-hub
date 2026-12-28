@@ -706,3 +706,113 @@ body.portfolio-mode .edit-only {
 .pmg-history-badge.grp-milestone { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
 .pmg-history-badge.grp-dep { background: rgba(129, 140, 248, 0.20); color: #c7d2fe; }
 .pmg-history-badge.grp-system { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+/* =========================================================================
+   PROYECTMAPG v2.0 · MULTI-ESPACIO, PERFILES PÚBLICOS Y ESTADO EN VIVO
+   ========================================================================= */
+.pmg-ws-select {
+  padding: 6px 10px;
+  border-radius: 0.75rem;
+  background: rgba(2, 6, 23, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+  max-width: 190px;
+}
+
+.pmg-ws-select:focus {
+  border-color: rgba(34, 211, 238, 0.85);
+}
+
+.pmg-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 0.75rem;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.pmg-live-pill:hover {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #ffffff;
+}
+
+.pmg-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #64748b;
+  flex-shrink: 0;
+}
+
+.pmg-live-dot.is-online {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+}
+
+.pmg-live-dot.is-degraded {
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+.pmg-live-dot.is-offline {
+  background: #fb7185;
+  box-shadow: 0 0 8px rgba(251, 113, 133, 0.85);
+}
+
+.pmg-live-dot.is-checking {
+  background: #38bdf8;
+  animation: pmgLivePulse 0.9s ease-in-out infinite;
+}
+
+@keyframes pmgLivePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+.pmg-card-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.82);
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pmg-ws-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.95rem;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.pmg-ws-item.is-active {
+  border-color: rgba(34, 211, 238, 0.62);
+  background: rgba(6, 182, 212, 0.12);
+}
+
+.pmg-profile-hero {
+  border-radius: 1.25rem;
+  padding: 1.15rem;
+  background: linear-gradient(145deg, rgba(30, 27, 75, 0.72), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
