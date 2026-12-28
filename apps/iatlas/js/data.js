@@ -1,8 +1,8 @@
 /**
  * =========================================================================
- * IATLAS v1.4 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
+ * IATLAS v1.5 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
  * - Conserva las 25 IAs originales (Muse y Meta AI estrictamente separados)
- * - Incluye referencias de precios API ($/1M tokens) y presets para la calculadora
+ * - Incluye referencias de precios API ($/1M tokens), puntajes AA Index e historial
  * - Usa plantillas dinámicas ({{model}}, {{lineup}}, {{context}}, {{releaseDate}})
  *   para que textos, tarjetas, podio y recomendador se actualicen solos con OpenRouter.
  * =========================================================================
@@ -10,8 +10,8 @@
 (function () {
 'use strict';
 
-const APP_VERSION = 'v1.4';
-const APP_RELEASE_NAME = 'Costos API';
+const APP_VERSION = 'v1.5';
+const APP_RELEASE_NAME = 'Radar & Historial';
 const DATA_SNAPSHOT_LABEL = '24 Dic 2026';
 
 const DEFAULT_PLATFORMS = [
@@ -1506,6 +1506,93 @@ const MODEL_AA_SCORES = {
   'llama-3.1-70b': 20, 'llama-3.1-8b': 14, 'llama-3.2-3b': 11
 };
 
+const INITIAL_HISTORY_EVENTS = [
+  {
+    id: 'seed-kimi-k32',
+    ts: 1797897600000,
+    dateLabel: '22 Dic 2026',
+    platformId: 'kimi',
+    platformName: 'Kimi',
+    brandColor: '#0f172a',
+    kind: 'launch',
+    title: 'Lanzamiento: Kimi K3.2 Flash',
+    detail: 'Nuevo nivel equilibrado de Moonshot AI con 1M de contexto y respuesta rapida.',
+    modelName: 'Kimi K3.2 Flash',
+    unread: false,
+    source: 'seed'
+  },
+  {
+    id: 'seed-claude-opus56',
+    ts: 1797811200000,
+    dateLabel: '21 Dic 2026',
+    platformId: 'claude',
+    platformName: 'Claude',
+    brandColor: '#d97757',
+    kind: 'launch',
+    title: 'Lanzamiento: Claude Opus 5.6',
+    detail: 'Actualizacion flagship de Anthropic para codigo, agentes y 1M de contexto ($4 / $20 por 1M).',
+    modelName: 'Claude Opus 5.6',
+    unread: false,
+    source: 'seed'
+  },
+  {
+    id: 'seed-gemini-helium',
+    ts: 1797552000000,
+    dateLabel: '18 Dic 2026',
+    platformId: 'gemini',
+    platformName: 'Gemini',
+    brandColor: '#2563eb',
+    kind: 'launch',
+    title: 'Lanzamiento: Gemini Helium',
+    detail: 'Nuevo modelo multimodal rapido de Google integrado junto a Carbon y Neon.',
+    modelName: 'Gemini Helium',
+    unread: false,
+    source: 'seed'
+  },
+  {
+    id: 'seed-mistral-5flash',
+    ts: 1797465600000,
+    dateLabel: '17 Dic 2026',
+    platformId: 'lechat',
+    platformName: 'Mistral Vibe',
+    brandColor: '#f97316',
+    kind: 'launch',
+    title: 'Lanzamiento: Mistral 5 Flash',
+    detail: 'Modelo multimodal de baja latencia con 1M de contexto ($0.08 / $0.24 por 1M).',
+    modelName: 'Mistral 5 Flash',
+    unread: false,
+    source: 'seed'
+  },
+  {
+    id: 'seed-deepseek-v41',
+    ts: 1797206400000,
+    dateLabel: '14 Dic 2026',
+    platformId: 'deepseek',
+    platformName: 'DeepSeek',
+    brandColor: '#4d6bfe',
+    kind: 'launch',
+    title: 'Lanzamiento: DeepSeek V4.1 Flash 1214',
+    detail: 'Edicion open-weight optimizada para agentes de codigo y costo minimo.',
+    modelName: 'DeepSeek V4.1 Flash 1214',
+    unread: false,
+    source: 'seed'
+  },
+  {
+    id: 'seed-gpt-63-astra',
+    ts: 1796947200000,
+    dateLabel: '11 Dic 2026',
+    platformId: 'chatgpt',
+    platformName: 'ChatGPT',
+    brandColor: '#10a37f',
+    kind: 'launch',
+    title: 'Lanzamiento: GPT-6.3 Astra',
+    detail: 'Modelo publico tope de OpenAI para razonamiento complejo, codigo y voz multimodal.',
+    modelName: 'GPT-6.3 Astra',
+    unread: false,
+    source: 'seed'
+  }
+];
+
 window.IATLAS_DATA = {
 APP_VERSION: APP_VERSION,
 APP_RELEASE_NAME: APP_RELEASE_NAME,
@@ -1518,6 +1605,7 @@ CAT_CLASS_MAP: CAT_CLASS_MAP,
 ACCESS_CLASS_MAP: ACCESS_CLASS_MAP,
 OPENROUTER_LABS: OPENROUTER_LABS,
 PRICING_PRESETS: PRICING_PRESETS,
-MODEL_AA_SCORES: MODEL_AA_SCORES
+MODEL_AA_SCORES: MODEL_AA_SCORES,
+INITIAL_HISTORY_EVENTS: INITIAL_HISTORY_EVENTS
 };
 })();

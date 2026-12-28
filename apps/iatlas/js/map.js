@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.4 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
+ * IATLAS v1.5 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
  * - Conserva las 25 IAs independientes (Muse y Meta AI estrictamente separados)
  *   sincronizadas con los IDs reales de data.js (github-copilot, ms-copilot, meta-ai)
  * - Rotación libre 360° X/Y/Z (Shift o clic derecho para eje Z), auto-giro y zoom

@@ -55,13 +55,13 @@ window.PMG_DATA = {
       id: 'proj_iatlas',
       emoji: '🌐',
       title: 'IAtlas · Ranking y Atlas de IAs',
-      version: 'v1.4',
+      version: 'v1.5',
       status: 'published',
       category: 'Hub / IA',
       priority: 'alta',
       targetDate: 'Dic 2026',
       url: '../iatlas/',
-      description: 'Atlas modular (Costos API) de 25 plataformas de IA + 10 herramientas potenciadas por IA, comparador de precios $/1M tokens y calculadora de costos con OpenRouter, Favoritos, notas y etiquetas propias, filtro de App de Escritorio y Mapa 2D/3D.',
+      description: 'Atlas modular (Radar & Historial) de 25 plataformas de IA + 10 herramientas IA, historial automático y alertas de lanzamientos, precios $/1M con calculadora, orden por inteligencia AA Index, Favoritos, notas y etiquetas, y Mapa 2D/3D.',
       tags: ['Modular JS', 'Canvas 2D/3D', 'OpenRouter', 'LocalStorage'],
       progress: 100,
       tasks: [
@@ -71,6 +71,7 @@ window.PMG_DATA = {
         { id: 'ia4', text: 'Filtro de App de Escritorio + subsección de 10 herramientas IA (v1.2)', done: true },
         { id: 'ia5', text: 'Favoritos, notas personales y etiquetas propias por plataforma con filtro y Auto-Sync (v1.3)', done: true },
         { id: 'ia6', text: 'Comparador de precios $/1M tokens y calculadora de costos mensuales con OpenRouter (v1.4)', done: true },
+        { id: 'ia7', text: 'Historial automático de cambios de modelos, alertas de lanzamientos y orden por inteligencia (v1.5)', done: true },
       ],
     },
     {
@@ -534,7 +535,7 @@ window.PMG_DATA = {
       { id: 'v_ia12', ver: 'v1.2', status: 'done', notes: 'Modular, Auto-Sync OpenRouter y subsección de 10 herramientas IA' },
       { id: 'v_ia13', ver: 'v1.3', status: 'done', notes: 'Favoritos con notas personales y etiquetas propias por plataforma' },
       { id: 'v_ia14', ver: 'v1.4', status: 'done', notes: 'Comparador de precios por millón de tokens y calculadora de costos' },
-      { id: 'v_ia15', ver: 'v1.5', status: 'pending', notes: 'Historial automático de cambios de modelos y alertas de lanzamientos' },
+      { id: 'v_ia15', ver: 'v1.5', status: 'done', notes: 'Historial automático de cambios de modelos y alertas de lanzamientos' },
       { id: 'v_ia20', ver: 'v2.0', status: 'pending', notes: 'Asistente recomendador de stacks IA y flujos de trabajo exportables' },
     ],
     proj_ruleta: [

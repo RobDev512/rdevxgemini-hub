@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IAtlas v1.4 · Costos API — Mapa Vivo de Inteligencias Artificiales</title>
+  <title>IAtlas v1.5 · Radar &amp; Historial — Mapa Vivo de Inteligencias Artificiales</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -83,14 +83,19 @@
             <h1 class="brand-title"><span class="brand-ia">IA</span><span class="brand-tlas">tlas</span></h1>
             <span id="app-version-pill" class="badge-version">
               <span class="badge-version-dot"></span>
-              <span id="app-version-text">v1.4 · Costos API</span>
+              <span id="app-version-text">v1.5 · Radar &amp; Historial</span>
             </span>
           </div>
-          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Costos API $/1M · Favoritos y Auto-Sync</p>
+          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Costos API $/1M · Radar e Historial</p>
         </div>
       </div>
 
       <div class="header-right-actions">
+        <a href="#history-section" id="header-alerts-pill" class="header-alerts-pill" title="Historial de cambios y alertas de lanzamientos">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Alertas</span>
+          <span id="header-alerts-badge" class="alerts-badge hidden">0</span>
+        </a>
         <a href="#pricing-section" id="header-pricing-pill" class="header-pricing-pill" title="Comparador de precios $/1M y calculadora de costos">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
           <span>Costos API</span>
@@ -143,6 +148,18 @@
   </div>
 
   <main class="container main-stack">
+    <!-- BANNER DESCARTABLE DE ALERTAS DE LANZAMIENTOS -->
+    <section id="launch-alert-banner" class="launch-alert-banner hidden" role="status" aria-live="polite">
+      <div class="launch-alert-body">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span id="launch-alert-text">Nuevos cambios detectados en tus plataformas.</span>
+      </div>
+      <div class="launch-alert-actions">
+        <a href="#history-section" id="launch-alert-view-btn" class="btn-secondary calc-est-btn">Ver historial</a>
+        <button type="button" id="launch-alert-dismiss-btn" class="btn-ghost calc-est-btn">Marcar leídas</button>
+      </div>
+    </section>
+
     <!-- NOTA DE TRANSPARENCIA DESPLEGABLE -->
     <section class="panel accordion-panel">
       <button type="button" id="transparency-toggle" class="accordion-trigger" aria-expanded="false">
@@ -519,6 +536,76 @@
       </div>
     </section>
 
+    <!-- HISTORIAL AUTOMÁTICO DE CAMBIOS Y ALERTAS DE LANZAMIENTOS -->
+    <section id="history-section" class="history-section" aria-labelledby="history-section-title">
+      <div class="history-head">
+        <div>
+          <span class="history-kicker">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Seguimiento automático · Radar &amp; Historial</span>
+          </span>
+          <h2 id="history-section-title" class="pricing-title">Historial de Cambios y Alertas de Lanzamientos</h2>
+          <p class="pricing-subtitle">
+            Detecta automáticamente nuevos modelos públicos, cambios de Top inteligencia y variaciones de precio API (>= 3%) en cada sincronización con OpenRouter.
+          </p>
+        </div>
+
+        <div class="history-head-actions">
+          <button type="button" id="history-mark-read-btn" class="btn-secondary calc-est-btn">Marcar leídas</button>
+          <button type="button" id="history-export-btn" class="btn-secondary calc-est-btn">Exportar JSON</button>
+          <button type="button" id="history-clear-btn" class="btn-ghost calc-est-btn">Limpiar historial</button>
+        </div>
+      </div>
+
+      <div class="history-studio-grid">
+        <div class="calc-card history-feed-card">
+          <div id="history-kind-chips" class="chip-row"></div>
+          <div class="history-filter-bar">
+            <select id="history-platform-filter" class="pricing-select" aria-label="Filtrar historial por plataforma">
+              <option value="all">Todas las plataformas</option>
+            </select>
+            <div class="pricing-search-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="history-search-input" type="search" class="pricing-search-input" placeholder="Buscar modelo o cambio..." autocomplete="off" />
+            </div>
+          </div>
+          <div id="history-feed-list" class="history-feed-list"></div>
+        </div>
+
+        <div class="calc-card history-alerts-card">
+          <div id="history-kpi-grid" class="history-kpi-grid"></div>
+
+          <div class="history-pref-box">
+            <h3 class="history-subhead">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span>Configuración de alertas</span>
+            </h3>
+            <span class="filter-label" style="margin-bottom:4px;">Vigilar cambios en:</span>
+            <div id="history-scope-pills" class="chip-row"></div>
+
+            <div class="history-checks-list">
+              <label class="history-check-row"><input id="alert-type-new" type="checkbox" checked /><span>Nuevos modelos disponibles</span></label>
+              <label class="history-check-row"><input id="alert-type-flagship" type="checkbox" checked /><span>Cambios de modelo Top público / AA</span></label>
+              <label class="history-check-row"><input id="alert-type-price" type="checkbox" checked /><span>Bajadas o subidas de precio API (&gt;= 3%)</span></label>
+            </div>
+
+            <div class="history-notify-row">
+              <button type="button" id="alert-browser-notify-btn" class="btn-secondary calc-est-btn">Activar avisos del navegador</button>
+              <span id="alert-browser-notify-status" class="calc-hint">Desactivados</span>
+            </div>
+          </div>
+
+          <div class="history-pref-box">
+            <h3 class="history-subhead">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span>Radar reciente (Top 5 públicos)</span>
+            </h3>
+            <div id="history-radar-top5" class="history-radar-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SUBSECCIÓN INDEPENDIENTE: HERRAMIENTAS POTENCIADAS POR IA -->
     <section id="tools-section" class="tools-subsection" aria-labelledby="tools-section-title">
       <div class="tools-sub-head">
@@ -545,7 +632,7 @@
 
     <!-- PIE DE PÁGINA -->
     <footer id="app-footer" class="app-footer">
-      <strong>IAtlas v1.4 · Costos API</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
+      <strong>IAtlas v1.5 · Radar &amp; Historial</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
     </footer>
   </main>
 
@@ -665,6 +752,7 @@
   <script src="./js/tools.js"></script>
   <script src="./js/app.js"></script>
   <script src="./js/pricing.js"></script>
+  <script src="./js/history.js"></script>
   <script src="./js/map.js"></script>
 </body>
 </html>

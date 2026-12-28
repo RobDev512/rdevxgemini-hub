@@ -1,7 +1,9 @@
 /**
  * =========================================================================
- * IATLAS v1.4 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
+ * IATLAS v1.5 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
  * - Lee las 25 plataformas desde window.IATLAS_DATA y herramientas desde window.IATLAS_TOOLS
+ * - Orden por inteligencia (AA Index) en Disponibles y Retirados
+ * - Historial automático de cambios de modelos y alertas de lanzamientos
  * - Comparador de precios $/1M tokens y calculadora de costos integrada con OpenRouter
  * - Favoritos, notas personales y etiquetas propias por plataforma (localStorage + Sheets)
  * - Auto-hidrata nombres de modelos, alineaciones, fechas, ventanas de contexto,
@@ -58,7 +60,7 @@
   const SVG_LAYERS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
   const SVG_CLOCK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
 
-  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v7';
+  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v8';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
@@ -241,16 +243,25 @@
       });
     }
 
-    // Activos primero, manteniendo orden de inteligencia
+    // Activos primero, cada grupo ordenado por inteligencia (AA Index desc)
     const activeTiers = rawTiers.filter(function (t) { return t.isActive !== false; });
     const legacyTiers = rawTiers.filter(function (t) { return t.isActive === false; });
-    const orderedTiers = activeTiers.concat(legacyTiers).map(function (t, idx) {
-      const aa = resolveModelAaScore(tool, { id: t.id, name: t.label, tier: t.tier, aaIndex: t.aaIndex, isActive: t.isActive }, idx);
-      return Object.assign({}, t, {
-        aaIndex: aa ? aa.score : null,
-        aaEstimated: aa ? aa.isEstimated : false
-      });
-    });
+    function enrichAndSortTiers(list, baseOffset) {
+      return list.map(function (t, i) {
+        const aa = resolveModelAaScore(tool, { id: t.id, name: t.label, tier: t.tier, aaIndex: t.aaIndex, isActive: t.isActive }, baseOffset + i);
+        return {
+          obj: Object.assign({}, t, {
+            aaIndex: aa ? aa.score : null,
+            aaEstimated: aa ? aa.isEstimated : false
+          }),
+          idx: i
+        };
+      }).sort(function (a, b) {
+        const cmp = compareModelsByIntelligence(a.obj, b.obj, 0, 0);
+        return cmp !== 0 ? cmp : (a.idx - b.idx);
+      }).map(function (wrap) { return wrap.obj; });
+    }
+    const orderedTiers = enrichAndSortTiers(activeTiers, 0).concat(enrichAndSortTiers(legacyTiers, activeTiers.length));
 
     const lead = orderedTiers[0];
     const leadIn = lead ? lead.inputPerM : inputPerM;
@@ -928,6 +939,20 @@
     return { score: est, exact: est, isEstimated: true, source: 'Est.' };
   }
 
+  function compareModelsByIntelligence(a, b, aFallback, bFallback) {
+    const aAa = typeof a.aaIndex === 'number' ? a.aaIndex : -1;
+    const bAa = typeof b.aaIndex === 'number' ? b.aaIndex : -1;
+    if (bAa !== aAa) return bAa - aAa;
+    const af = typeof aFallback === 'number' ? aFallback : 0;
+    const bf = typeof bFallback === 'number' ? bFallback : 0;
+    if (bf !== af) return bf - af;
+    if (Boolean(b.isTopPublic) !== Boolean(a.isTopPublic)) return b.isTopPublic ? 1 : -1;
+    const aOut = typeof a.outputPerM === 'number' ? a.outputPerM : -1;
+    const bOut = typeof b.outputPerM === 'number' ? b.outputPerM : -1;
+    if (bOut !== aOut) return bOut - aOut;
+    return String(a.name || a.label || '').localeCompare(String(b.name || b.label || ''), 'es');
+  }
+
   function getAvailableModels(toolOrId) {
     const tool = typeof toolOrId === 'string'
       ? platforms.find(function (t) { return t.id === toolOrId; })
@@ -986,21 +1011,32 @@
       });
     }
 
-    const active = rawList.filter(function (x) { return x.isActive !== false; });
-    const legacy = rawList.filter(function (x) { return x.isActive === false; });
+    function sortGroupByIntelligence(group, offset) {
+      return group.map(function (item, idx) {
+        const aa = resolveModelAaScore(tool, item, offset + idx);
+        return {
+          obj: Object.assign({}, item, {
+            isActive: item.isActive !== false,
+            aaIndex: aa ? aa.score : null,
+            aaEstimated: aa ? aa.isEstimated : false
+          }),
+          idx: idx
+        };
+      }).sort(function (a, b) {
+        const cmp = compareModelsByIntelligence(a.obj, b.obj, 0, 0);
+        return cmp !== 0 ? cmp : (a.idx - b.idx);
+      }).map(function (w) { return w.obj; });
+    }
+
+    const active = sortGroupByIntelligence(rawList.filter(function (x) { return x.isActive !== false; }), 0);
+    const legacy = sortGroupByIntelligence(rawList.filter(function (x) { return x.isActive === false; }), active.length);
     const ordered = active.concat(legacy);
     let topAssigned = false;
 
-    return ordered.map(function (item, idx) {
+    return ordered.map(function (item) {
       const isTopPublic = !topAssigned && (active.length === 0 || item.isActive !== false);
       if (isTopPublic) topAssigned = true;
-      const aa = resolveModelAaScore(tool, item, idx);
-      return Object.assign({}, item, {
-        isActive: item.isActive !== false,
-        isTopPublic: isTopPublic,
-        aaIndex: aa ? aa.score : null,
-        aaEstimated: aa ? aa.isEstimated : false
-      });
+      return Object.assign({}, item, { isTopPublic: isTopPublic });
     });
   }
 
@@ -1094,39 +1130,56 @@
       const legacyDeduped = dedupedModels.filter(function (d) { return !isModelActive(d.raw, rule); });
       const primaryPool = activeDeduped.length > 0 ? activeDeduped : dedupedModels;
 
-      const topEntry = primaryPool[0];
-      const topModel = topEntry.raw;
-      const uniqueLineup = primaryPool.slice(0, 4).map(function (d) { return d.name; });
-
-      function mapModelRecord(d, isActiveFlag, isTopFlag, orderIdx) {
+      function mapModelRecord(d, isActiveFlag, orderIdx) {
         const raw = d.raw;
         const nums = parseApiPricingNumbers(raw.pricing);
         const tierInfo = classifyModelTier(raw, rule);
         const aa = resolveModelAaScore(tool, { id: raw.id, name: d.name, tier: tierInfo.tierLabel, isActive: isActiveFlag }, orderIdx);
         return {
-          id: raw.id,
-          name: d.name,
-          tier: tierInfo.tierLabel,
-          contextText: raw.context_length ? formatContextLength(raw.context_length) : '',
-          releaseDate: raw.created ? formatEpochDate(raw.created) : '',
-          inputPerM: nums ? nums.inputPerM : null,
-          outputPerM: nums ? nums.outputPerM : null,
-          cachedInputPerM: nums ? nums.cachedInputPerM : null,
-          aaIndex: aa ? aa.score : null,
-          aaEstimated: aa ? aa.isEstimated : false,
-          isActive: isActiveFlag,
-          isTopPublic: isTopFlag,
-          isLive: true
+          raw: raw,
+          intelScore: scoreModelIntelligence(raw, rule),
+          record: {
+            id: raw.id,
+            name: d.name,
+            tier: tierInfo.tierLabel,
+            contextText: raw.context_length ? formatContextLength(raw.context_length) : '',
+            releaseDate: raw.created ? formatEpochDate(raw.created) : '',
+            inputPerM: nums ? nums.inputPerM : null,
+            outputPerM: nums ? nums.outputPerM : null,
+            cachedInputPerM: nums ? nums.cachedInputPerM : null,
+            aaIndex: aa ? aa.score : null,
+            aaEstimated: aa ? aa.isEstimated : false,
+            isActive: isActiveFlag,
+            isTopPublic: false,
+            isLive: true
+          }
         };
       }
 
-      const activeMapped = activeDeduped.slice(0, 16).map(function (d, idx) {
-        return mapModelRecord(d, true, idx === 0, idx);
+      const activeSorted = activeDeduped.map(function (d, idx) {
+        return mapModelRecord(d, true, idx);
+      }).sort(function (a, b) {
+        return compareModelsByIntelligence(a.record, b.record, a.intelScore, b.intelScore);
       });
-      const legacyMapped = legacyDeduped.slice(0, 10).map(function (d, idx) {
-        return mapModelRecord(d, false, activeMapped.length === 0 && idx === 0, activeMapped.length + idx);
+
+      const legacySorted = legacyDeduped.map(function (d, idx) {
+        return mapModelRecord(d, false, activeSorted.length + idx);
+      }).sort(function (a, b) {
+        return compareModelsByIntelligence(a.record, b.record, a.intelScore, b.intelScore);
+      });
+
+      const activeMapped = activeSorted.slice(0, 16).map(function (wrap, idx) {
+        return Object.assign({}, wrap.record, { isTopPublic: idx === 0 });
+      });
+      const legacyMapped = legacySorted.slice(0, 10).map(function (wrap, idx) {
+        return Object.assign({}, wrap.record, { isTopPublic: activeMapped.length === 0 && idx === 0 });
       });
       const availableModels = activeMapped.concat(legacyMapped);
+
+      const leadWrap = activeSorted.length > 0 ? activeSorted[0] : (legacySorted[0] || null);
+      const topModel = leadWrap ? leadWrap.raw : primaryPool[0].raw;
+      const topEntryName = leadWrap ? leadWrap.record.name : primaryPool[0].name;
+      const uniqueLineup = (activeMapped.length > 0 ? activeMapped : legacyMapped).slice(0, 4).map(function (m) { return m.name; });
 
       const topNums = parseApiPricingNumbers(topModel.pricing);
       const liveTiers = [];
@@ -1146,7 +1199,7 @@
       }
 
       hydrationById[tool.id] = {
-        model: topEntry.name,
+        model: topEntryName,
         lineup: uniqueLineup,
         contextText: topModel.context_length ? formatContextLength(topModel.context_length) : null,
         releaseDate: topModel.created ? formatEpochDate(topModel.created) : null,
@@ -1367,6 +1420,9 @@
 
     if (openRouterOk || feedOk || aaOk) {
       state.syncStatus = 'live';
+      if (window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.recordSync === 'function') {
+        try { window.IATLAS_HISTORY.recordSync(platforms, state.liveCache, { source: openRouterOk ? 'openrouter' : (aaOk ? 'aa' : 'feed') }); } catch (_) {}
+      }
       if (feedOk || aaOk) {
         try { window.dispatchEvent(new CustomEvent('iatlas:updated', { detail: { count: state.hydratedCount } })); } catch (_) {}
       }
@@ -2735,6 +2791,9 @@
 
   function exportCatalogJson() {
     try {
+      const historyCloud = window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.getCloudData === 'function'
+        ? window.IATLAS_HISTORY.getCloudData()
+        : null;
       const payload = {
         app: 'IAtlas',
         version: APP_VERSION + ' · ' + APP_RELEASE_NAME,
@@ -2742,6 +2801,8 @@
         exportedAt: new Date().toISOString(),
         favoriteIds: state.favoriteIds.slice(),
         userMeta: deepClone(state.userMeta),
+        historyEvents: historyCloud ? historyCloud.historyEvents : [],
+        alertPrefs: historyCloud ? historyCloud.alertPrefs : null,
         platforms: platforms
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2799,6 +2860,10 @@
     getPricingPresets: function () { return Array.isArray(DATA.PRICING_PRESETS) ? DATA.PRICING_PRESETS : []; },
     showToast: showToast,
     isFavorite: function (id) { return state.favoriteIds.includes(id); },
+    isOwned: function (id) { return state.ownedIds.includes(id); },
+    getLiveCache: function () { return state.liveCache; },
+    triggerCloudAutoSave: triggerIAtlasCloudAutoSave,
+    compareModelsByIntelligence: compareModelsByIntelligence,
     getUserMeta: getUserMeta,
     toggleFavorite: toggleFavorite,
     addUserTags: addUserTags,
@@ -2903,6 +2968,12 @@
             if (parsed.userMeta && typeof parsed.userMeta === 'object') {
               state.userMeta = sanitizeUserMeta(parsed.userMeta);
               safeWriteJson(USER_META_KEY, state.userMeta);
+            }
+            if (window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.applyCloudData === 'function') {
+              window.IATLAS_HISTORY.applyCloudData({
+                historyEvents: parsed.historyEvents,
+                alertPrefs: parsed.alertPrefs
+              });
             }
             renderAll();
             triggerIAtlasCloudAutoSave();
@@ -3195,12 +3266,17 @@
   function buildIAtlasCloudPayload() {
     // Nunca enviar state.sourcesCfg.aaApiKey a Google Sheets
     const customCatalog = safeReadJson(CUSTOM_CATALOG_KEY);
+    const historyCloud = window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.getCloudData === 'function'
+      ? window.IATLAS_HISTORY.getCloudData()
+      : null;
     return {
       ownedIds: state.ownedIds.slice(),
       favoriteIds: state.favoriteIds.slice(),
       userMeta: deepClone(state.userMeta),
       feedUrl: state.sourcesCfg.feedUrl || '',
-      customCatalog: Array.isArray(customCatalog) && customCatalog.length > 0 ? customCatalog : null
+      customCatalog: Array.isArray(customCatalog) && customCatalog.length > 0 ? customCatalog : null,
+      historyEvents: historyCloud && Array.isArray(historyCloud.historyEvents) ? historyCloud.historyEvents.slice(0, 60) : null,
+      alertPrefs: historyCloud && historyCloud.alertPrefs ? historyCloud.alertPrefs : null
     };
   }
 
@@ -3275,6 +3351,15 @@
         if (data.userMeta && typeof data.userMeta === 'object') {
           state.userMeta = sanitizeUserMeta(data.userMeta);
           safeWriteJson(USER_META_KEY, state.userMeta);
+          changed = true;
+        }
+
+        if ((Array.isArray(data.historyEvents) || (data.alertPrefs && typeof data.alertPrefs === 'object')) &&
+            window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.applyCloudData === 'function') {
+          window.IATLAS_HISTORY.applyCloudData({
+            historyEvents: data.historyEvents,
+            alertPrefs: data.alertPrefs
+          });
           changed = true;
         }
 
