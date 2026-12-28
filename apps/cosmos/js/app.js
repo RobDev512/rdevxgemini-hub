@@ -27,6 +27,7 @@
     darkEnergy: 1.0,
     showLabels: true,
     showGuides: true,
+    cameraMode: 'guided',
     soundOn: true,
     musicOn: true,
     musicVolume: 0.65,
@@ -47,6 +48,7 @@
   let lastX = 0;
   let lastY = 0;
   let pinchDist = 0;
+  const pressedKeys = new Set();
 
   const labelEls = new Map();
 
@@ -85,7 +87,10 @@
     hudDiameter: document.getElementById('hud-diameter'),
     hudLighttime: document.getElementById('hud-lighttime'),
     hudFact: document.getElementById('hud-fact'),
+    cameraHint: document.getElementById('camera-hint'),
 
+    btnCamGuided: document.getElementById('btn-cam-guided'),
+    btnCamFree: document.getElementById('btn-cam-free'),
     btnLabels: document.getElementById('btn-labels'),
     btnGuides: document.getElementById('btn-guides'),
 
@@ -95,6 +100,7 @@
     lmSub: document.getElementById('lm-sub'),
     lmFact: document.getElementById('lm-fact'),
     btnCloseLm: document.getElementById('btn-close-lm'),
+    btnFocusLm: document.getElementById('btn-focus-lm'),
 
     btnPlayPause: document.getElementById('btn-play-pause'),
     ppPause: document.getElementById('play-pause-pause'),
@@ -166,6 +172,7 @@
       darkEnergy: state.darkEnergy,
       showLabels: state.showLabels,
       showGuides: state.showGuides,
+      cameraMode: state.cameraMode,
       musicOn: state.musicOn,
       musicVolume: state.musicVolume,
       cmpA: state.cmpA,
@@ -195,6 +202,7 @@
     if (Number.isFinite(Number(data.darkEnergy))) state.darkEnergy = Math.max(0.2, Math.min(2.5, Number(data.darkEnergy)));
     if (typeof data.showLabels === 'boolean') state.showLabels = data.showLabels;
     if (typeof data.showGuides === 'boolean') state.showGuides = data.showGuides;
+    if (data.cameraMode === 'guided' || data.cameraMode === 'free') state.cameraMode = data.cameraMode;
     if (typeof data.musicOn === 'boolean') state.musicOn = data.musicOn;
     if (Number.isFinite(Number(data.musicVolume))) state.musicVolume = Math.max(0, Math.min(1, Number(data.musicVolume)));
     if (typeof data.cmpA === 'string') state.cmpA = data.cmpA;
@@ -240,6 +248,21 @@
       el.btnGuides.classList.toggle('is-active', state.showGuides);
       el.btnGuides.setAttribute('aria-pressed', String(state.showGuides));
       Scene.setShowGuides(state.showGuides);
+    }
+    const isFree = state.cameraMode === 'free';
+    if (el.btnCamGuided && el.btnCamFree) {
+      el.btnCamGuided.classList.toggle('is-active', !isFree);
+      el.btnCamGuided.setAttribute('aria-pressed', String(!isFree));
+      el.btnCamFree.classList.toggle('is-active', isFree);
+      el.btnCamFree.setAttribute('aria-pressed', String(isFree));
+    }
+    if (el.cameraHint) {
+      el.cameraHint.textContent = isFree
+        ? 'Libre: WASD/Flechas volar · Q/E subir/bajar · Shift acelerar · Arrastra mirar · Rueda avanzar · Ctrl+Rueda escalas'
+        : 'Arrastra: Orbitar · Rueda/Trackpad: Desplazar · Ctrl+Rueda: Viajar por escalas · V: Cámara Libre · Teclas 1–7';
+    }
+    if (typeof Scene.setCameraMode === 'function') {
+      Scene.setCameraMode(state.cameraMode);
     }
 
     el.ppPause.classList.toggle('hidden', !state.playing);
@@ -537,6 +560,8 @@
         const delta = Math.sign(ev.deltaY) * Math.min(0.32, Math.abs(ev.deltaY) * 0.0045);
         state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + delta));
         persistLocalAndCloud();
+      } else if (state.cameraMode === 'free') {
+        Scene.dollyFree(ev.deltaY);
       } else {
         Scene.orbitBy(-ev.deltaX * 0.45, -ev.deltaY * 0.35);
       }
@@ -579,6 +604,33 @@
     });
     el.btnExportPng.addEventListener('click', () => { unlockAudioOnce(); if (A) A.click(); exportPngHD(); });
 
+    if (el.btnCamGuided) {
+      el.btnCamGuided.addEventListener('click', () => {
+        unlockAudioOnce();
+        state.cameraMode = 'guided';
+        if (A) A.click();
+        syncControlsUI();
+        persistLocalAndCloud();
+      });
+    }
+    if (el.btnCamFree) {
+      el.btnCamFree.addEventListener('click', () => {
+        unlockAudioOnce();
+        state.cameraMode = 'free';
+        if (A) A.click();
+        syncControlsUI();
+        persistLocalAndCloud();
+        showToast('Cámara Libre: WASD/Flechas volar · Q/E subir/bajar');
+      });
+    }
+    if (el.btnFocusLm) {
+      el.btnFocusLm.addEventListener('click', () => {
+        if (!state.selectedLmId) return;
+        unlockAudioOnce();
+        if (A) A.select();
+        Scene.focusLandmark(state.selectedLmId);
+      });
+    }
     el.btnLabels.addEventListener('click', () => {
       unlockAudioOnce();
       state.showLabels = !state.showLabels;
@@ -696,10 +748,15 @@
     el.cmpSelectA.addEventListener('change', () => { state.cmpA = el.cmpSelectA.value; updateComparator(); persistLocalAndCloud(); });
     el.cmpSelectB.addEventListener('change', () => { state.cmpB = el.cmpSelectB.value; updateComparator(); persistLocalAndCloud(); });
 
-    // Atajos de teclado
+    // Atajos de teclado y vuelo en Cámara Libre
     window.addEventListener('keydown', (ev) => {
       const tag = (ev.target && ev.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      const low = ev.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(low)) {
+        pressedKeys.add(low);
+      }
 
       if (ev.key === 'Escape') {
         if (!el.compareModal.classList.contains('hidden')) closeCompareModal();
@@ -712,17 +769,27 @@
         ev.preventDefault();
         state.playing = !state.playing;
         syncControlsUI();
-      } else if (ev.key === 't' || ev.key === 'T') {
+      } else if (low === 'v') {
+        state.cameraMode = state.cameraMode === 'free' ? 'guided' : 'free';
+        if (A) A.click();
+        syncControlsUI();
+        persistLocalAndCloud();
+        showToast(state.cameraMode === 'free' ? 'Cámara Libre activada' : 'Cámara Guiada activada');
+      } else if (low === 't') {
         if (state.tourActive) stopTour(); else startTour();
-      } else if (ev.key === 'f' || ev.key === 'F') {
+      } else if (low === 'f') {
         Scene.resetCamera();
-      } else if (ev.key === 'c' || ev.key === 'C') {
+      } else if (low === 'c') {
         if (el.compareModal.classList.contains('hidden')) openCompareModal(); else closeCompareModal();
       } else if (ev.key >= '1' && ev.key <= '7') {
         stopTour();
         jumpToScale(Number(ev.key) - 1, true);
       }
     });
+    window.addEventListener('keyup', (ev) => {
+      pressedKeys.delete(ev.key.toLowerCase());
+    });
+    window.addEventListener('blur', () => pressedKeys.clear());
   }
 
   function loop(now) {
@@ -739,6 +806,15 @@
           stopTour();
           showToast('Tour Cósmico completado: Multiverso alcanzado');
         }
+      }
+    }
+
+    if (state.cameraMode === 'free' && pressedKeys.size > 0) {
+      const fwd = (pressedKeys.has('w') || pressedKeys.has('arrowup') ? 1 : 0) - (pressedKeys.has('s') || pressedKeys.has('arrowdown') ? 1 : 0);
+      const rgt = (pressedKeys.has('d') || pressedKeys.has('arrowright') ? 1 : 0) - (pressedKeys.has('a') || pressedKeys.has('arrowleft') ? 1 : 0);
+      const up = (pressedKeys.has('e') ? 1 : 0) - (pressedKeys.has('q') ? 1 : 0);
+      if (fwd !== 0 || rgt !== 0 || up !== 0) {
+        Scene.moveFree(fwd, rgt, up, dt, pressedKeys.has('shift'));
       }
     }
 
