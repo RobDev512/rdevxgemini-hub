@@ -58,7 +58,7 @@
   const SVG_LAYERS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
   const SVG_CLOCK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
 
-  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v6';
+  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v7';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
@@ -1120,7 +1120,7 @@
         };
       }
 
-      const activeMapped = activeDeduped.slice(0, 12).map(function (d, idx) {
+      const activeMapped = activeDeduped.slice(0, 16).map(function (d, idx) {
         return mapModelRecord(d, true, idx === 0, idx);
       });
       const legacyMapped = legacyDeduped.slice(0, 10).map(function (d, idx) {
@@ -1964,18 +1964,18 @@
         ? '<div class="card-model-picker">' +
             '<div class="card-model-picker-head">' +
               SVG_LAYERS +
-              '<span>Modelos activos (' + activeModels.length + ')' +
-                (legacyModels.length > 0 ? ' <span class="card-legacy-count">· ' + legacyModels.length + ' anteriores</span>' : '') +
+              '<span>Disponibles (' + activeModels.length + ')' +
+                (legacyModels.length > 0 ? ' <span class="card-legacy-count">· ' + legacyModels.length + ' retirados</span>' : '') +
               '</span>' +
             '</div>' +
             '<select class="card-model-select" data-card-model-select="' + escapeHtml(tool.id) + '" aria-label="Modelos públicos de ' + escapeHtml(tool.name) + '">' +
               (activeModels.length > 0
-                ? '<optgroup label="Disponibles actualmente (' + activeModels.length + ')">' +
+                ? '<optgroup label="Disponibles (' + activeModels.length + ')">' +
                     activeModels.map(function (m, idx) { return renderOptionItem(m, idx === 0 ? ' [Top público]' : ''); }).join('') +
                   '</optgroup>'
                 : '') +
               (legacyModels.length > 0
-                ? '<optgroup label="Anteriores / ya no disponibles (' + legacyModels.length + ')">' +
+                ? '<optgroup label="Ya no disponibles / Retirados (' + legacyModels.length + ')">' +
                     legacyModels.map(function (m) { return renderOptionItem(m, ' [No disponible]'); }).join('') +
                   '</optgroup>'
                 : '') +
@@ -2353,17 +2353,17 @@
         (availForDetail.length > 0
           ? '<div id="detail-models-box" class="detail-models-box">' +
               '<div class="detail-models-head">' +
-                '<h4>' + SVG_LAYERS + '<span>Disponibles actualmente (' + activeForDetail.length + ')</span></h4>' +
+                '<h4>' + SVG_LAYERS + '<span>Disponibles (' + activeForDetail.length + ')</span></h4>' +
                 '<span class="detail-policy-pill">Clic en un modelo para ver su AA Index y precio</span>' +
               '</div>' +
-              '<p class="detail-models-note">Solo modelos públicos activos entran al podio y comparador. Se excluyen modelos internos/empresariales (ej. Model 7, GPT-6.2 Cyber, GPT Ada, Claude Mythos).</p>' +
+              '<p class="detail-models-note">Solo modelos públicos elegibles hoy entran al podio y comparador. Se excluyen modelos internos/empresariales (ej. Model 7, GPT-6.2 Cyber, GPT Ada, Claude Mythos).</p>' +
               '<div class="detail-models-list">' +
                 activeForDetail.map(function (m) { return renderDetailModelRow(m, false); }).join('') +
               '</div>' +
               (legacyForDetail.length > 0
                 ? '<div class="detail-legacy-wrap">' +
                     '<button type="button" id="detail-legacy-toggle" class="detail-legacy-toggle" aria-expanded="' + String(openLegacyByDefault) + '">' +
-                      '<span class="detail-legacy-toggle-left">' + SVG_CLOCK + '<span>Anteriores / ya no disponibles (' + legacyForDetail.length + ')</span></span>' +
+                      '<span class="detail-legacy-toggle-left">' + SVG_CLOCK + '<span>Ya no disponibles / Retirados (' + legacyForDetail.length + ')</span></span>' +
                       '<span id="detail-legacy-caret">' + (openLegacyByDefault ? 'Ocultar' : 'Mostrar') + '</span>' +
                     '</button>' +
                     '<div id="detail-legacy-list" class="detail-models-list' + (openLegacyByDefault ? '' : ' hidden') + '">' +
@@ -2677,8 +2677,8 @@
               const preview = activeOnly.slice(0, 5);
               const extra = Math.max(0, activeOnly.length - preview.length);
               return '<div style="font-size:0.72rem;color:#94a3b8;margin-bottom:4px;">' +
-                activeOnly.length + (activeOnly.length === 1 ? ' activo' : ' activos') +
-                (legacyCount > 0 ? ' · ' + legacyCount + ' anteriores' : '') +
+                activeOnly.length + (activeOnly.length === 1 ? ' disponible' : ' disponibles') +
+                (legacyCount > 0 ? ' · ' + legacyCount + ' retirados' : '') +
                 '</div>' +
                 '<div class="compare-models-chips">' +
                   preview.map(function (m, idx) {

@@ -36,7 +36,7 @@ syncRule: {
 prefixes: ['anthropic/'],
 flagshipRx: /(fable|opus|sonnet|haiku)/i,
 tierOrder: [/fable/i, /opus/i, /sonnet/i, /haiku/i],
-activeRx: /(fable-5\.[2-9]|opus-5\.[6-9]|sonnet-5\.[6-9]|haiku-5\.[5-9]|claude-[6-9]|opus-[6-9]|sonnet-[6-9]|fable-[6-9]|haiku-[6-9])/i,
+activeRx: /(fable-5(?:\.[1-9])?|opus-5(?:\.[5-9])?|opus-4\.[6-9]|opus-3\b|sonnet-5(?:\.[5-9])?|haiku-5\.[5-9]|(?:claude|fable|opus|sonnet|haiku)-[6-9])/i,
 excludeRx: /(mythos|model[-_ ]?7|cyber|instant|claude-2|claude-1|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Claude Fable 5.2',
@@ -66,8 +66,10 @@ apiPricing: {
     { id: 'claude-opus', label: 'Claude Opus 5.6', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40, aaIndex: 64, isActive: true },
     { id: 'claude-sonnet', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20, aaIndex: 59, isActive: true },
     { id: 'claude-haiku', label: 'Claude Haiku 5.5', tier: 'Rápido / Ligero', inputPerM: 0.10, outputPerM: 0.50, cachedInputPerM: 0.01, aaIndex: 45, isActive: true },
-    { id: 'claude-opus-55', label: 'Claude Opus 5.5', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40, aaIndex: 61, isActive: false },
-    { id: 'claude-sonnet-55', label: 'Claude Sonnet 5.5', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20, aaIndex: 56, isActive: false }
+    { id: 'claude-opus-55', label: 'Claude Opus 5.5', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40, aaIndex: 61, isActive: true },
+    { id: 'claude-sonnet-55', label: 'Claude Sonnet 5.5', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20, aaIndex: 56, isActive: true },
+    { id: 'claude-opus-45', label: 'Claude Opus 4.5', tier: 'Flagship / Pro', inputPerM: 5.00, outputPerM: 25.00, cachedInputPerM: 0.50, aaIndex: 49, isActive: false },
+    { id: 'claude-haiku-45', label: 'Claude Haiku 4.5', tier: 'Rápido / Ligero', inputPerM: 1.00, outputPerM: 5.00, cachedInputPerM: 0.10, aaIndex: 38, isActive: false }
   ]
 },
 summary: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por Claude Fable 5.2 con 1M de contexto y conectores MCP nativos.',
@@ -100,8 +102,8 @@ openRouterPrefixes: ['openai/'],
 syncRule: {
 prefixes: ['openai/'],
 flagshipRx: /(gpt-[5-9]|o[3-9]|astra|sol|terra|luna)/i,
-tierOrder: [/astra/i, /\bo[3-9]\b/i, /gpt-[5-9](?:\.\d+)?(?!.*(sol|terra|mini|nano|chat|instant))/i, /sol/i, /terra/i, /mini|nano|instant/i],
-activeRx: /(gpt-6\.[3-9]|gpt-[7-9]|gpt-6\.2-sol\b|gpt-6\.1-terra\b)/i,
+tierOrder: [/astra/i, /\bo[3-9]\b/i, /gpt-[5-9](?:\.\d+)?(?!.*(sol|terra|luna|mini|nano|chat|instant))/i, /sol/i, /terra/i, /luna/i, /mini|nano|instant/i],
+activeRx: /(gpt-6(?:\.[1-9])?-(?:astra|sol|terra|luna)|gpt-6(?:\.[1-9])?\b|gpt-5\.6-luna\b|gpt-[7-9])/i,
 excludeRx: /(cyber|gpt[-_ ]?ada|\bada\b|whisper|tts|dall|embedding|moderation|realtime|audio|batch|tee|oss|:free|:beta|:extended)/i
 },
 model: 'GPT-6.3 Astra',
@@ -128,10 +130,14 @@ apiPricing: {
   subLabel: 'ChatGPT Plus ($20/mes)',
   tiers: [
     { id: 'chatgpt-astra', label: 'GPT-6.3 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00, aaIndex: 62, isActive: true },
+    { id: 'chatgpt-astra-62', label: 'GPT-6.2 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00, aaIndex: 60, isActive: true },
     { id: 'chatgpt-sol', label: 'GPT-6.2 Sol', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.50, aaIndex: 54, isActive: true },
+    { id: 'chatgpt-sol-61', label: 'GPT-6.1 Sol', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.50, aaIndex: 51, isActive: true },
     { id: 'chatgpt-terra', label: 'GPT-6.1 Terra', tier: 'Rápido / Ligero', inputPerM: 1.00, outputPerM: 5.00, cachedInputPerM: 0.25, aaIndex: 46, isActive: true },
-    { id: 'chatgpt-astra-62', label: 'GPT-6.2 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00, aaIndex: 60, isActive: false },
-    { id: 'chatgpt-gpt52', label: 'GPT-5.2', tier: 'Equilibrado', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 0.625, aaIndex: 52, isActive: false }
+    { id: 'chatgpt-luna-6', label: 'GPT-6 Luna', tier: 'Rápido / Ligero', inputPerM: 0.40, outputPerM: 1.60, cachedInputPerM: 0.10, aaIndex: 43, isActive: true },
+    { id: 'chatgpt-luna-56', label: 'GPT-5.6 Luna', tier: 'Rápido / Ligero', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08, aaIndex: 40, isActive: true },
+    { id: 'chatgpt-gpt52', label: 'GPT-5.2', tier: 'Equilibrado', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 0.625, aaIndex: 52, isActive: false },
+    { id: 'chatgpt-gpt4o', label: 'GPT-4o', tier: 'Equilibrado', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 1.25, aaIndex: 36, isActive: false }
   ]
 },
 summary: 'Asistente multimodal todo-en-uno encabezado por GPT-6.3 Astra con voz en tiempo real, investigación profunda y generación de imágenes integrada.',
@@ -1460,11 +1466,12 @@ const MODEL_AA_SCORES = {
   'claude-opus-4.8': 55, 'claude-opus-4.7': 53, 'claude-opus-4.6': 51, 'claude-opus-4.5': 49,
   'claude-sonnet-5.6': 59, 'claude-sonnet-5.5': 56, 'claude-sonnet-5': 53,
   'claude-sonnet-4.6': 48, 'claude-sonnet-4.5': 46,
-  'claude-haiku-5.5': 45, 'claude-haiku-4.5': 38,
+  'claude-haiku-5.5': 45, 'claude-haiku-4.5': 38, 'claude-opus-4.1': 44, 'claude-opus-3': 34,
   // OpenAI (ChatGPT)
-  'gpt-6.3-astra': 62, 'gpt-6.2-astra': 60, 'gpt-6.2-sol': 54,
-  'gpt-6.1-sol': 51, 'gpt-6.1-terra': 46, 'gpt-5.6-terra': 44,
-  'gpt-5.2': 52, 'gpt-5.1': 49, 'gpt-4o': 36,
+  'gpt-6.3-astra': 62, 'gpt-6.2-astra': 60, 'gpt-6-astra': 58, 'gpt-6.2-sol': 54,
+  'gpt-6.1-sol': 51, 'gpt-6-sol': 49, 'gpt-6.1-terra': 46, 'gpt-5.6-terra': 44,
+  'gpt-6-luna': 43, 'gpt-5.6-luna': 40, 'gpt-5.6-sol': 45, 'gpt-5.5': 55, 'gpt-5.4': 53,
+  'gpt-5.3-codex': 51, 'gpt-5.2': 52, 'gpt-5.1': 49, 'gpt-4.1': 42, 'gpt-4o': 36,
   // Google (Gemini)
   'gemini-4-carbon': 62, 'gemini-4-argon': 61, 'gemini-4-neon': 58,
   'gemini-helium': 53, 'gemini-4-hydrogen': 50,
