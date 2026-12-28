@@ -36,6 +36,7 @@ syncRule: {
 prefixes: ['anthropic/'],
 flagshipRx: /(fable|opus|sonnet|haiku)/i,
 tierOrder: [/fable/i, /opus/i, /sonnet/i, /haiku/i],
+activeRx: /(fable-5\.[2-9]|opus-5\.[6-9]|sonnet-5\.[6-9]|haiku-5\.[5-9]|claude-[6-9]|opus-[6-9]|sonnet-[6-9]|fable-[6-9]|haiku-[6-9])/i,
 excludeRx: /(mythos|model[-_ ]?7|cyber|instant|claude-2|claude-1|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Claude Fable 5.2',
@@ -61,10 +62,12 @@ apiPricing: {
   subMonthlyUsd: 20,
   subLabel: 'Claude Pro ($20/mes)',
   tiers: [
-    { id: 'claude-fable', label: 'Claude Fable 5.2', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 0.80 },
-    { id: 'claude-opus', label: 'Claude Opus 5.6', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40 },
-    { id: 'claude-sonnet', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20 },
-    { id: 'claude-haiku', label: 'Claude Haiku 5.5', tier: 'Rápido / Ligero', inputPerM: 0.10, outputPerM: 0.50, cachedInputPerM: 0.01 }
+    { id: 'claude-fable', label: 'Claude Fable 5.2', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 0.80, aaIndex: 65, isActive: true },
+    { id: 'claude-opus', label: 'Claude Opus 5.6', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40, aaIndex: 64, isActive: true },
+    { id: 'claude-sonnet', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20, aaIndex: 59, isActive: true },
+    { id: 'claude-haiku', label: 'Claude Haiku 5.5', tier: 'Rápido / Ligero', inputPerM: 0.10, outputPerM: 0.50, cachedInputPerM: 0.01, aaIndex: 45, isActive: true },
+    { id: 'claude-opus-55', label: 'Claude Opus 5.5', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40, aaIndex: 61, isActive: false },
+    { id: 'claude-sonnet-55', label: 'Claude Sonnet 5.5', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20, aaIndex: 56, isActive: false }
   ]
 },
 summary: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por Claude Fable 5.2 con 1M de contexto y conectores MCP nativos.',
@@ -98,6 +101,7 @@ syncRule: {
 prefixes: ['openai/'],
 flagshipRx: /(gpt-[5-9]|o[3-9]|astra|sol|terra|luna)/i,
 tierOrder: [/astra/i, /\bo[3-9]\b/i, /gpt-[5-9](?:\.\d+)?(?!.*(sol|terra|mini|nano|chat|instant))/i, /sol/i, /terra/i, /mini|nano|instant/i],
+activeRx: /(gpt-6\.[3-9]|gpt-[7-9]|gpt-6\.2-sol\b|gpt-6\.1-terra\b)/i,
 excludeRx: /(cyber|gpt[-_ ]?ada|\bada\b|whisper|tts|dall|embedding|moderation|realtime|audio|batch|tee|oss|:free|:beta|:extended)/i
 },
 model: 'GPT-6.3 Astra',
@@ -123,9 +127,11 @@ apiPricing: {
   subMonthlyUsd: 20,
   subLabel: 'ChatGPT Plus ($20/mes)',
   tiers: [
-    { id: 'chatgpt-astra', label: 'GPT-6.3 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00 },
-    { id: 'chatgpt-sol', label: 'GPT-6.2 Sol', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.50 },
-    { id: 'chatgpt-terra', label: 'GPT-6.1 Terra', tier: 'Rápido / Ligero', inputPerM: 1.00, outputPerM: 5.00, cachedInputPerM: 0.25 }
+    { id: 'chatgpt-astra', label: 'GPT-6.3 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00, aaIndex: 62, isActive: true },
+    { id: 'chatgpt-sol', label: 'GPT-6.2 Sol', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.50, aaIndex: 54, isActive: true },
+    { id: 'chatgpt-terra', label: 'GPT-6.1 Terra', tier: 'Rápido / Ligero', inputPerM: 1.00, outputPerM: 5.00, cachedInputPerM: 0.25, aaIndex: 46, isActive: true },
+    { id: 'chatgpt-astra-62', label: 'GPT-6.2 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00, aaIndex: 60, isActive: false },
+    { id: 'chatgpt-gpt52', label: 'GPT-5.2', tier: 'Equilibrado', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 0.625, aaIndex: 52, isActive: false }
   ]
 },
 summary: 'Asistente multimodal todo-en-uno encabezado por GPT-6.3 Astra con voz en tiempo real, investigación profunda y generación de imágenes integrada.',
@@ -159,11 +165,13 @@ syncRule: {
 prefixes: ['google/'],
 flagshipRx: /(gemini-[3-9]|carbon|argon|neon|helium|hydrogen|titanium|pro|flash)/i,
 tierOrder: [/carbon|argon|ultra/i, /neon|\bpro\b/i, /helium|hydrogen|flash(?!.*lite)/i, /lite|nano/i],
+activeRx: /(gemini-4-carbon|gemini-4-neon|gemini-helium|gemini-[5-9])/i,
+legacyRx: /(argon|hydrogen|gemini-3|gemini-2|gemini-1)/i,
 excludeRx: /(gemma|embedding|imagen|veo|learnlm|banana|lyria|omni-1|image|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Gemini 4 Carbon',
-lineup: ['Gemini 4 Carbon', 'Gemini 4 Argon', 'Gemini 4 Neon', 'Gemini Helium', 'Gemini 4 Hydrogen'],
-subModels: 'Gemini 4 Carbon, Gemini 4 Argon, Gemini 4 Neon, Gemini Helium y Hydrogen · Contexto 1M–2M',
+lineup: ['Gemini 4 Carbon', 'Gemini 4 Neon', 'Gemini Helium'],
+subModels: 'Gemini 4 Carbon, Gemini 4 Neon y Gemini Helium (activos) · Contexto 1M–2M',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Multimodalidad nativa Google',
 contextText: '1M–2M tokens',
 aaIndex: 62,
@@ -184,10 +192,12 @@ apiPricing: {
   subMonthlyUsd: 19.99,
   subLabel: 'Google AI Pro ($19.99/mes)',
   tiers: [
-    { id: 'gemini-carbon', label: 'Gemini 4 Carbon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
-    { id: 'gemini-argon', label: 'Gemini 4 Argon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
-    { id: 'gemini-neon', label: 'Gemini 4 Neon', tier: 'Flagship / Pro', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.75 },
-    { id: 'gemini-helium', label: 'Gemini Helium', tier: 'Rápido / Ligero', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375 }
+    { id: 'gemini-carbon', label: 'Gemini 4 Carbon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00, aaIndex: 62, isActive: true },
+    { id: 'gemini-neon', label: 'Gemini 4 Neon', tier: 'Flagship / Pro', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.75, aaIndex: 58, isActive: true },
+    { id: 'gemini-helium', label: 'Gemini Helium', tier: 'Rápido / Ligero', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375, aaIndex: 53, isActive: true },
+    { id: 'gemini-argon', label: 'Gemini 4 Argon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00, aaIndex: 61, isActive: false },
+    { id: 'gemini-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'Equilibrado', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375, aaIndex: 50, isActive: false },
+    { id: 'gemini-38-flash', label: 'Gemini 3.8 Flash', tier: 'Rápido / Ligero', inputPerM: 0.83, outputPerM: 4.13, cachedInputPerM: 0.21, aaIndex: 47, isActive: false }
   ]
 },
 summary: 'Multimodalidad nativa líder con Gemini 4 Carbon, Argon y Neon, ventana de 1M–2M de contexto e integración total con Google Workspace, Android y Antigravity.',
@@ -221,6 +231,7 @@ syncRule: {
 prefixes: ['meta/', 'meta-llama/'],
 flagshipRx: /(muse|wonder|spark|ember|glimmer)/i,
 tierOrder: [/wonder/i, /spark/i, /glimmer/i, /ember/i],
+activeRx: /(muse-wonder|muse-spark-1\.[3-9]|muse-spark-open|muse-glimmer-1\.[5-9]|muse-ember-1\.[1-9]|muse-[a-z]+-[2-9])/i,
 excludeRx: /(llama|guard|image|cyber|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Muse Wonder',
@@ -247,10 +258,12 @@ apiPricing: {
   subMonthlyUsd: 50,
   subLabel: 'Muse Code Pro ($50/mes)',
   tiers: [
-    { id: 'muse-wonder', label: 'Muse Wonder', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
-    { id: 'muse-spark', label: 'Muse Spark 1.3', tier: 'Flagship / Pro', inputPerM: 1.25, outputPerM: 4.25, cachedInputPerM: 0.30 },
-    { id: 'muse-glimmer', label: 'Muse Glimmer 1.5', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 },
-    { id: 'muse-ember', label: 'Muse Ember 1.1', tier: 'Rápido / Ligero', inputPerM: 0.07, outputPerM: 0.35, cachedInputPerM: 0.02 }
+    { id: 'muse-wonder', label: 'Muse Wonder', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00, aaIndex: 50, isActive: true },
+    { id: 'muse-spark', label: 'Muse Spark 1.3', tier: 'Flagship / Pro', inputPerM: 1.25, outputPerM: 4.25, cachedInputPerM: 0.30, aaIndex: 46, isActive: true },
+    { id: 'muse-glimmer', label: 'Muse Glimmer 1.5', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08, aaIndex: 39, isActive: true },
+    { id: 'muse-ember', label: 'Muse Ember 1.1', tier: 'Rápido / Ligero', inputPerM: 0.07, outputPerM: 0.35, cachedInputPerM: 0.02, aaIndex: 34, isActive: true },
+    { id: 'muse-spark-12', label: 'Muse Spark 1.2', tier: 'Flagship / Pro', inputPerM: 1.25, outputPerM: 4.25, cachedInputPerM: 0.30, aaIndex: 44, isActive: false },
+    { id: 'muse-ember-base', label: 'Muse Ember', tier: 'Rápido / Ligero', inputPerM: 0.10, outputPerM: 0.50, cachedInputPerM: 0.025, aaIndex: 31, isActive: false }
   ]
 },
 summary: 'App agente autónoma de Meta (separada de Meta AI): Muse Wonder lidera en tareas agénticas junto a Muse Spark 1.3, Glimmer 1.5 y Ember 1.1.',
@@ -284,6 +297,7 @@ syncRule: {
 prefixes: ['moonshotai/'],
 flagshipRx: /(kimi|moonshot)/i,
 tierOrder: [/\bpro\b/i, /kimi-k\d+(?:\.\d+)?(?:-code)?\b(?!.*flash)/i, /flash/i],
+activeRx: /(kimi-k3\.1-pro|kimi-k3\.2-flash|kimi-k3\b|kimi-k[4-9])/i,
 excludeRx: /(batch|tee|:free|:beta|:extended)/i
 },
 model: 'Kimi K3.1 Pro',
@@ -309,9 +323,10 @@ apiPricing: {
   subMonthlyUsd: 19,
   subLabel: 'Kimi Pro ($19/mes)',
   tiers: [
-    { id: 'kimi-pro', label: 'Kimi K3.1 Pro', tier: 'Máxima inteligencia', inputPerM: 0.30, outputPerM: 8.00, cachedInputPerM: 0.08 },
-    { id: 'kimi-k3', label: 'Kimi K3', tier: 'Flagship / Pro', inputPerM: 0.19, outputPerM: 15.90, cachedInputPerM: 0.05 },
-    { id: 'kimi-flash', label: 'Kimi K3.2 Flash', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 }
+    { id: 'kimi-pro', label: 'Kimi K3.1 Pro', tier: 'Máxima inteligencia', inputPerM: 0.30, outputPerM: 8.00, cachedInputPerM: 0.08, aaIndex: 47, isActive: true },
+    { id: 'kimi-k3', label: 'Kimi K3', tier: 'Flagship / Pro', inputPerM: 0.19, outputPerM: 15.90, cachedInputPerM: 0.05, aaIndex: 45, isActive: true },
+    { id: 'kimi-flash', label: 'Kimi K3.2 Flash', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08, aaIndex: 42, isActive: true },
+    { id: 'kimi-k27-code', label: 'Kimi K2.7 Code', tier: 'Flagship / Pro', inputPerM: 0.63, outputPerM: 3.50, cachedInputPerM: 0.15, aaIndex: 40, isActive: false }
   ]
 },
 summary: 'Referente en razonamiento largo, matemáticas, terminal y lectura de documentos masivos encabezado por Kimi K3.1 Pro.',
@@ -345,6 +360,7 @@ syncRule: {
 prefixes: ['qwen/'],
 flagshipRx: /(qwen[3-9]|qwq)/i,
 tierOrder: [/\bmax\b/i, /2\.4t|plus|coder/i, /flash|35b|27b|9b/i],
+activeRx: /(qwen4-|qwen[5-9]|qwen3\.8-max-prime|qwen3\.8-omni-flash)/i,
 excludeRx: /(embedding|rerank|vl-7b|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Qwen4 Max',
@@ -370,9 +386,11 @@ apiPricing: {
   subMonthlyUsd: 0,
   subLabel: 'App gratuita / Open-Weight',
   tiers: [
-    { id: 'qwen-flagship', label: 'Qwen4 Max', tier: 'Máxima inteligencia', inputPerM: 1.42, outputPerM: 4.27, cachedInputPerM: 0.35 },
-    { id: 'qwen-prime', label: 'Qwen3.8 Max Prime', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 12.00, cachedInputPerM: 1.00 },
-    { id: 'qwen-35b', label: 'Qwen4 35B A3B', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.15, cachedInputPerM: 0.005 }
+    { id: 'qwen-flagship', label: 'Qwen4 Max', tier: 'Máxima inteligencia', inputPerM: 1.42, outputPerM: 4.27, cachedInputPerM: 0.35, aaIndex: 43, isActive: true },
+    { id: 'qwen-prime', label: 'Qwen3.8 Max Prime', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 12.00, cachedInputPerM: 1.00, aaIndex: 41, isActive: true },
+    { id: 'qwen-35b', label: 'Qwen4 35B A3B', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.15, cachedInputPerM: 0.005, aaIndex: 36, isActive: true },
+    { id: 'qwen-38-max', label: 'Qwen3.8 Max', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50, aaIndex: 40, isActive: false },
+    { id: 'qwen-37-max', label: 'Qwen3.7 Max', tier: 'Máxima inteligencia', inputPerM: 1.48, outputPerM: 4.42, cachedInputPerM: 0.37, aaIndex: 38, isActive: false }
   ]
 },
 summary: 'Arquitectura MoE de gran escala con Qwen4 Max, visión nativa en texto/imagen/video y uno de los mejores ecosistemas open-weight para correr en local.',
@@ -406,6 +424,7 @@ syncRule: {
 prefixes: ['x-ai/'],
 flagshipRx: /(grok-[3-9])/i,
 tierOrder: [/grok-[4-9](?:\.\d+)?(?!.*(fast|mini|lite))/i, /multi-agent/i, /fast|mini/i],
+activeRx: /(grok-4\.[7-9]|grok-[5-9]|grok-4\.20-multi-agent)/i,
 excludeRx: /(vision-beta|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Grok 4.7',
@@ -431,8 +450,10 @@ apiPricing: {
   subMonthlyUsd: 30,
   subLabel: 'SuperGrok ($30/mes)',
   tiers: [
-    { id: 'grok-flagship', label: 'Grok 4.7', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50 },
-    { id: 'grok-43', label: 'Grok 4.3', tier: 'Equilibrado', inputPerM: 1.25, outputPerM: 2.50, cachedInputPerM: 0.30 }
+    { id: 'grok-flagship', label: 'Grok 4.7', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50, aaIndex: 35, isActive: true },
+    { id: 'grok-multi', label: 'Grok 4.20 Multi-Agent', tier: 'Equilibrado', inputPerM: 1.25, outputPerM: 2.50, cachedInputPerM: 0.30, aaIndex: 32, isActive: true },
+    { id: 'grok-46', label: 'Grok 4.6', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50, aaIndex: 33, isActive: false },
+    { id: 'grok-43', label: 'Grok 4.3', tier: 'Equilibrado', inputPerM: 1.25, outputPerM: 2.50, cachedInputPerM: 0.30, aaIndex: 29, isActive: false }
   ]
 },
 summary: 'Conectado en tiempo real al pulso de noticias y tendencias en X con Grok 4.7, estilo directo y generación visual propia.',
@@ -466,6 +487,7 @@ syncRule: {
 prefixes: ['deepseek/'],
 flagshipRx: /(deepseek-v|deepseek-r)/i,
 tierOrder: [/\bpro\b|\br1\b/i, /v[3-9](?:\.\d+)?(?!.*flash)/i, /flash/i],
+activeRx: /(deepseek-v4-pro-0813|deepseek-v4\.1-flash-1214|deepseek-v4\.[2-9]|deepseek-v[5-9])/i,
 excludeRx: /(distill|batch|tee|:free|:beta|:extended)/i
 },
 model: 'DeepSeek V4 Pro 0813',
@@ -491,9 +513,10 @@ apiPricing: {
   subMonthlyUsd: 0,
   subLabel: 'App gratuita / Open Source',
   tiers: [
-    { id: 'deepseek-pro', label: 'DeepSeek V4 Pro 0813', tier: 'Máxima inteligencia', inputPerM: 1.32, outputPerM: 3.96, cachedInputPerM: 0.33 },
-    { id: 'deepseek-v32', label: 'DeepSeek V3.2', tier: 'Flagship / Pro', inputPerM: 0.26, outputPerM: 0.38, cachedInputPerM: 0.06 },
-    { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash 1214', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.10, cachedInputPerM: 0.005 }
+    { id: 'deepseek-pro', label: 'DeepSeek V4 Pro 0813', tier: 'Máxima inteligencia', inputPerM: 1.32, outputPerM: 3.96, cachedInputPerM: 0.33, aaIndex: 34, isActive: true },
+    { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash 1214', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.10, cachedInputPerM: 0.005, aaIndex: 31, isActive: true },
+    { id: 'deepseek-v32', label: 'DeepSeek V3.2', tier: 'Flagship / Pro', inputPerM: 0.26, outputPerM: 0.38, cachedInputPerM: 0.06, aaIndex: 28, isActive: false },
+    { id: 'deepseek-r1', label: 'DeepSeek R1 0528', tier: 'Máxima inteligencia', inputPerM: 0.50, outputPerM: 2.15, cachedInputPerM: 0.12, aaIndex: 27, isActive: false }
   ]
 },
 summary: 'Referente open-source por su extraordinaria relación rendimiento/costo con DeepSeek V4 Pro 0813 y V4.1 Flash 1214 en lógica, matemáticas y código.',
@@ -527,6 +550,7 @@ syncRule: {
 prefixes: ['mistralai/'],
 flagshipRx: /(large|medium|mistral-[4-9]|codestral|devstral|small|nano)/i,
 tierOrder: [/large/i, /medium|codestral|devstral/i, /small|flash/i, /nano|ministral|nemo/i],
+activeRx: /(mistral-large-4|mistral-5-flash|mistral-5-nano|mistral-medium-3\.5|codestral-2508|mistral-[6-9]|large-[5-9])/i,
 excludeRx: /(embed|ocr|moderation|voxtral|pixtral|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Mistral Large 4',
@@ -553,10 +577,12 @@ apiPricing: {
   subMonthlyUsd: 14.99,
   subLabel: 'Mistral Pro ($14.99/mes)',
   tiers: [
-    { id: 'mistral-large', label: 'Mistral Large 4', tier: 'Máxima inteligencia', inputPerM: 0.70, outputPerM: 2.10, cachedInputPerM: 0.18 },
-    { id: 'mistral-medium', label: 'Mistral Medium 3.5', tier: 'Flagship / Pro', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375 },
-    { id: 'mistral-flash', label: 'Mistral 5 Flash', tier: 'Equilibrado', inputPerM: 0.08, outputPerM: 0.24, cachedInputPerM: 0.02 },
-    { id: 'mistral-nano', label: 'Mistral 5 Nano', tier: 'Rápido / Ligero', inputPerM: 0.04, outputPerM: 0.12, cachedInputPerM: 0.01 }
+    { id: 'mistral-large', label: 'Mistral Large 4', tier: 'Máxima inteligencia', inputPerM: 0.70, outputPerM: 2.10, cachedInputPerM: 0.18, aaIndex: 28, isActive: true },
+    { id: 'mistral-medium', label: 'Mistral Medium 3.5', tier: 'Flagship / Pro', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375, aaIndex: 25, isActive: true },
+    { id: 'mistral-flash', label: 'Mistral 5 Flash', tier: 'Equilibrado', inputPerM: 0.08, outputPerM: 0.24, cachedInputPerM: 0.02, aaIndex: 24, isActive: true },
+    { id: 'mistral-nano', label: 'Mistral 5 Nano', tier: 'Rápido / Ligero', inputPerM: 0.04, outputPerM: 0.12, cachedInputPerM: 0.01, aaIndex: 19, isActive: true },
+    { id: 'mistral-large-3', label: 'Mistral Large 3 2512', tier: 'Máxima inteligencia', inputPerM: 0.50, outputPerM: 1.50, cachedInputPerM: 0.12, aaIndex: 26, isActive: false },
+    { id: 'mistral-small-4', label: 'Mistral Small 4', tier: 'Equilibrado', inputPerM: 0.15, outputPerM: 0.60, cachedInputPerM: 0.04, aaIndex: 22, isActive: false }
   ]
 },
 summary: 'Asistente europeo ultrarrápido encabezado por Mistral Large 4 y 5 Flash con pesos abiertos, fuerte enfoque en privacidad, CLI y ciberseguridad.',
@@ -590,6 +616,7 @@ syncRule: {
 prefixes: ['meta-llama/'],
 flagshipRx: /(llama-[3-9])/i,
 tierOrder: [/maverick|405b|70b/i, /scout/i, /8b|3b/i],
+activeRx: /(llama-4-maverick|llama-4-scout|llama-[5-9])/i,
 excludeRx: /(muse|guard|vision|batch|tee|:free|:beta|:extended)/i
 },
 model: 'Llama 4 Maverick',
@@ -616,9 +643,9 @@ apiPricing: {
   subMonthlyUsd: 0,
   subLabel: '100% Gratis (Open-Weight API)',
   tiers: [
-    { id: 'meta-llama-maverick', label: 'Llama 4 Maverick', tier: 'Máxima inteligencia', inputPerM: 0.35, outputPerM: 1.00, cachedInputPerM: 0.09 },
-    { id: 'meta-llama-scout', label: 'Llama 4 Scout', tier: 'Equilibrado', inputPerM: 0.10, outputPerM: 0.30, cachedInputPerM: 0.03 },
-    { id: 'meta-llama-70b', label: 'Llama 3.3 70B Instruct', tier: 'Flagship / Pro', inputPerM: 0.59, outputPerM: 0.79, cachedInputPerM: 0.15 }
+    { id: 'meta-llama-maverick', label: 'Llama 4 Maverick', tier: 'Máxima inteligencia', inputPerM: 0.35, outputPerM: 1.00, cachedInputPerM: 0.09, aaIndex: 25, isActive: true },
+    { id: 'meta-llama-scout', label: 'Llama 4 Scout', tier: 'Equilibrado', inputPerM: 0.10, outputPerM: 0.30, cachedInputPerM: 0.03, aaIndex: 21, isActive: true },
+    { id: 'meta-llama-70b', label: 'Llama 3.3 70B Instruct', tier: 'Flagship / Pro', inputPerM: 0.59, outputPerM: 0.79, cachedInputPerM: 0.15, aaIndex: 22, isActive: false }
   ]
 },
 summary: 'Asistente rápido y totalmente gratuito integrado en WhatsApp, Instagram y Web para consultas cotidianas; independiente del agente avanzado Muse.',
@@ -652,6 +679,7 @@ syncRule: {
 prefixes: ['microsoft/'],
 flagshipRx: /(mai|phi|wizard)/i,
 tierOrder: [/mai/i, /phi-4/i, /phi/i],
+activeRx: /(mai|phi-4|phi-[5-9])/i,
 excludeRx: /(batch|tee|:free|:beta|:extended)/i
 },
 model: 'Familia MAI · Multi-modelo',
@@ -678,7 +706,7 @@ apiPricing: {
   subMonthlyUsd: 20,
   subLabel: 'Copilot Pro ($20/mes)',
   tiers: [
-    { id: 'ms-mai', label: 'Familia MAI (Azure ref.)', tier: 'Multi-modelo', inputPerM: 0.50, outputPerM: 1.80, cachedInputPerM: 0.12 }
+    { id: 'ms-mai', label: 'Familia MAI (Azure ref.)', tier: 'Multi-modelo', inputPerM: 0.50, outputPerM: 1.80, cachedInputPerM: 0.12, isActive: true }
   ]
 },
 summary: 'Orquesta los modelos propios de la familia MAI junto con GPT y Claude, integrado de forma nativa en Windows 11, Edge, Word, Excel y Teams.',
@@ -716,6 +744,7 @@ url: 'https://copilot.microsoft.com'
     prefixes: ['perplexity/'],
     flagshipRx: /(sonar|deep-research)/i,
     tierOrder: [/deep-research|pro-search|reasoning-pro/i, /sonar-pro/i, /sonar/i],
+    activeRx: /(sonar)/i,
     excludeRx: /(batch|tee|:free|:beta|:extended)/i
   },
   model: 'Perplexity Computer & Sonar',
@@ -742,9 +771,9 @@ url: 'https://copilot.microsoft.com'
     subMonthlyUsd: 20,
     subLabel: 'Perplexity Pro ($20/mes)',
     tiers: [
-      { id: 'perplexity-pro-search', label: 'Sonar Pro Search', tier: 'Máxima inteligencia', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: null },
-      { id: 'perplexity-deep', label: 'Sonar Deep Research', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: null },
-      { id: 'perplexity-sonar', label: 'Sonar', tier: 'Equilibrado', inputPerM: 1.00, outputPerM: 1.00, cachedInputPerM: null }
+      { id: 'perplexity-pro-search', label: 'Sonar Pro Search', tier: 'Máxima inteligencia', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: null, isActive: true },
+      { id: 'perplexity-deep', label: 'Sonar Deep Research', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: null, isActive: true },
+      { id: 'perplexity-sonar', label: 'Sonar', tier: 'Equilibrado', inputPerM: 1.00, outputPerM: 1.00, cachedInputPerM: null, isActive: true }
     ]
   },
   summary: 'Buscador e investigador con IA que cita cada fuente en vivo; incorpora Perplexity Computer, Sonar y orquestación multi-modelo.',
@@ -1424,6 +1453,52 @@ const PRICING_PRESETS = [
   { id: 'batch-heavy', label: 'Lotes masivos', desc: 'Extracción, resumen o clasificación automatizada', inputTokens: 8000, outputTokens: 2000, requestsPerDay: 500, daysPerMonth: 30, cachePct: 40 }
 ];
 
+const MODEL_AA_SCORES = {
+  // Anthropic (Claude)
+  'claude-fable-5.2': 65, 'claude-fable-5.1': 63, 'claude-fable-5': 61,
+  'claude-opus-5.6': 64, 'claude-opus-5.5': 61, 'claude-opus-5': 58,
+  'claude-opus-4.8': 55, 'claude-opus-4.7': 53, 'claude-opus-4.6': 51, 'claude-opus-4.5': 49,
+  'claude-sonnet-5.6': 59, 'claude-sonnet-5.5': 56, 'claude-sonnet-5': 53,
+  'claude-sonnet-4.6': 48, 'claude-sonnet-4.5': 46,
+  'claude-haiku-5.5': 45, 'claude-haiku-4.5': 38,
+  // OpenAI (ChatGPT)
+  'gpt-6.3-astra': 62, 'gpt-6.2-astra': 60, 'gpt-6.2-sol': 54,
+  'gpt-6.1-sol': 51, 'gpt-6.1-terra': 46, 'gpt-5.6-terra': 44,
+  'gpt-5.2': 52, 'gpt-5.1': 49, 'gpt-4o': 36,
+  // Google (Gemini)
+  'gemini-4-carbon': 62, 'gemini-4-argon': 61, 'gemini-4-neon': 58,
+  'gemini-helium': 53, 'gemini-4-hydrogen': 50,
+  'gemini-3.8-flash': 47, 'gemini-3.7-flash': 45, 'gemini-3.6-flash': 43,
+  'gemini-3.5-flash-lite': 38, 'gemini-3.5-flash': 42, 'gemini-3.1-flash-lite': 35,
+  // Meta (Muse)
+  'muse-wonder': 50, 'muse-spark-1.3': 46, 'muse-spark-1.2': 44,
+  'muse-spark-1.1': 42, 'muse-spark-open': 43,
+  'muse-glimmer-1.5': 39, 'muse-glimmer-30b': 37,
+  'muse-ember-1.1': 34, 'muse-ember': 31,
+  // Moonshot AI (Kimi)
+  'kimi-k3.1-pro': 47, 'kimi-k3.2-flash': 42, 'kimi-k3': 45,
+  'kimi-k2.7-code': 40, 'kimi-k2.6': 38, 'kimi-k2.5': 36,
+  // Alibaba (Qwen)
+  'qwen4-max': 43, 'qwen3.8-max-prime': 41, 'qwen3.8-max': 40,
+  'qwen3.8-2.4t': 40, 'qwen3.7-max': 38, 'qwen4-35b': 36,
+  'qwen3.8-omni-flash': 35, 'qwen3.8-flash': 34, 'qwen3.8-27b': 33,
+  'qwen3.7-plus': 35, 'qwen3.7-flash': 31, 'qwen3.6-plus': 33, 'qwen3.6-flash': 30,
+  // xAI (Grok)
+  'grok-4.7': 35, 'grok-4.6': 33, 'grok-4.5': 31,
+  'grok-4.3': 29, 'grok-4.20-multi-agent': 32, 'grok-4.20': 28,
+  // DeepSeek
+  'deepseek-v4-pro': 34, 'deepseek-v4.1-flash': 31, 'deepseek-v4-flash': 29,
+  'deepseek-v3.2': 28, 'deepseek-v3.1': 26, 'deepseek-r1': 27, 'deepseek-chat': 24,
+  // Mistral AI (Mistral Vibe)
+  'mistral-large-4': 28, 'mistral-large-2512': 26, 'mistral-medium-3.5': 25,
+  'mistral-5-flash': 24, 'codestral': 23, 'mistral-small-2603': 22,
+  'mistral-5-nano': 19, 'ministral-14b': 20, 'ministral-8b': 17,
+  'ministral-3b': 14, 'mistral-nemo': 15,
+  // Meta (Llama / Meta AI)
+  'llama-4-maverick': 25, 'llama-4-scout': 21, 'llama-3.3-70b': 22,
+  'llama-3.1-70b': 20, 'llama-3.1-8b': 14, 'llama-3.2-3b': 11
+};
+
 window.IATLAS_DATA = {
 APP_VERSION: APP_VERSION,
 APP_RELEASE_NAME: APP_RELEASE_NAME,
@@ -1435,6 +1510,7 @@ PRICE_FILTERS: PRICE_FILTERS,
 CAT_CLASS_MAP: CAT_CLASS_MAP,
 ACCESS_CLASS_MAP: ACCESS_CLASS_MAP,
 OPENROUTER_LABS: OPENROUTER_LABS,
-PRICING_PRESETS: PRICING_PRESETS
+PRICING_PRESETS: PRICING_PRESETS,
+MODEL_AA_SCORES: MODEL_AA_SCORES
 };
 })();

@@ -29,6 +29,7 @@
     fxMxn: 18.5,
     fxEur: 0.92,
     scope: 'flagships',
+    showLegacy: false,
     onlyFav: false,
     onlyOwned: false,
     search: '',
@@ -69,6 +70,7 @@
         fxMxn: clampNum(parsed.fxMxn, 0.01, 500, DEFAULT_CALC_STATE.fxMxn),
         fxEur: clampNum(parsed.fxEur, 0.01, 50, DEFAULT_CALC_STATE.fxEur),
         scope: parsed.scope === 'all' ? 'all' : 'flagships',
+        showLegacy: Boolean(parsed.showLegacy),
         onlyFav: Boolean(parsed.onlyFav),
         onlyOwned: Boolean(parsed.onlyOwned),
         search: typeof parsed.search === 'string' ? parsed.search : '',
@@ -271,11 +273,19 @@
             isLive: ep.isLive
           }];
 
-      const targetTiers = (calcState.scope === 'all' && !opts?.flagshipsOnly) ? tiers : [tiers[0]];
+      const activeTiers = tiers.filter(function (t) { return t.isActive !== false; });
+      const firstActive = activeTiers[0] || tiers[0];
+      const includeLegacy = Boolean(calcState.showLegacy || (opts && opts.includeLegacy));
+      const targetTiers = (calcState.scope === 'all' && !(opts && opts.flagshipsOnly))
+        ? (includeLegacy ? tiers : (activeTiers.length ? activeTiers : [firstActive]))
+        : [firstActive];
 
       targetTiers.forEach(function (tierObj, idx) {
-        const isFlagship = idx === 0;
+        const isFlagship = tierObj === firstActive;
         const rowKey = isFlagship ? (tool.id + '::flagship') : (tool.id + '::' + (tierObj.id || idx));
+        const rowAa = typeof tierObj.aaIndex === 'number'
+          ? tierObj.aaIndex
+          : (isFlagship && typeof tool.aaIndex === 'number' ? tool.aaIndex : null);
         const row = {
           rowKey: rowKey,
           platformId: tool.id,
@@ -285,10 +295,12 @@
           modelLabel: tierObj.label || tool.model || tool.name,
           tierLabel: tierObj.tier || (isFlagship ? 'Flagship' : 'Nivel'),
           isFlagship: isFlagship,
+          isActive: tierObj.isActive !== false,
           isFavorite: isFav,
           isOwned: isOwned,
           isLive: Boolean(tierObj.isLive),
-          aaIndex: isFlagship && typeof tool.aaIndex === 'number' ? tool.aaIndex : null,
+          aaIndex: rowAa,
+          aaEstimated: Boolean(tierObj.aaEstimated),
           inputPerM: tierObj.inputPerM,
           outputPerM: tierObj.outputPerM,
           cachedInputPerM: typeof tierObj.cachedInputPerM === 'number' ? tierObj.cachedInputPerM : null,
@@ -406,6 +418,11 @@
     if (ownedBtn) {
       ownedBtn.classList.toggle('active-emerald', calcState.onlyOwned);
       ownedBtn.setAttribute('aria-pressed', String(calcState.onlyOwned));
+    }
+    const legacyBtn = getEl('pricing-show-legacy');
+    if (legacyBtn) {
+      legacyBtn.classList.toggle('active-amber', calcState.showLegacy);
+      legacyBtn.setAttribute('aria-pressed', String(calcState.showLegacy));
     }
 
     const searchEl = getEl('pricing-search-input');
@@ -559,6 +576,7 @@
                   '<strong>' + escapeHtml(row.platformName) + '</strong>' +
                   (row.isFavorite ? '<span class="podium-fav-star" title="Favorita">' + SVG_STAR_XS + '</span>' : '') +
                   '<span class="pricing-tier-pill">' + escapeHtml(row.tierLabel) + '</span>' +
+                  (row.isActive === false ? '<span class="badge-legacy-model">No disponible</span>' : '') +
                   '<span class="pricing-src-pill ' + (row.isLive ? 'is-live' : 'is-ref') + '">' + escapeHtml(row.isLive ? 'En vivo' : 'Ref.') + '</span>' +
                   (isCheapest ? '<span class="pricing-cheapest-pill">Más económico</span>' : '') +
                 '</div>' +
@@ -701,6 +719,7 @@
     if (patch.fxMxn !== undefined) calcState.fxMxn = clampNum(patch.fxMxn, 0.01, 500, calcState.fxMxn);
     if (patch.fxEur !== undefined) calcState.fxEur = clampNum(patch.fxEur, 0.01, 50, calcState.fxEur);
     if (patch.scope === 'flagships' || patch.scope === 'all') calcState.scope = patch.scope;
+    if (patch.showLegacy !== undefined) calcState.showLegacy = Boolean(patch.showLegacy);
     if (patch.onlyFav !== undefined) calcState.onlyFav = Boolean(patch.onlyFav);
     if (patch.onlyOwned !== undefined) calcState.onlyOwned = Boolean(patch.onlyOwned);
     if (patch.search !== undefined) calcState.search = String(patch.search);
@@ -729,6 +748,14 @@
       });
       if (!exact && calcState.scope !== 'all') {
         calcState.scope = 'all';
+        rows = buildPricingRows();
+        exact = rows.find(function (r) {
+          return r.platformId === platformId && r.modelLabel.toLowerCase() === targetLow;
+        });
+      }
+      if (!exact && !calcState.showLegacy) {
+        calcState.scope = 'all';
+        calcState.showLegacy = true;
         rows = buildPricingRows();
         exact = rows.find(function (r) {
           return r.platformId === platformId && r.modelLabel.toLowerCase() === targetLow;
@@ -891,6 +918,11 @@
 
       if (ev.target.closest('#pricing-filter-owned')) {
         setState({ onlyOwned: !calcState.onlyOwned });
+        return;
+      }
+
+      if (ev.target.closest('#pricing-show-legacy')) {
+        setState({ showLegacy: !calcState.showLegacy, scope: (!calcState.showLegacy ? 'all' : calcState.scope) });
         return;
       }
 

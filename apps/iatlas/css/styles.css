@@ -3629,3 +3629,155 @@ border-color: rgba(34, 211, 238, 0.88);
   background: rgba(16, 185, 129, 0.18);
   border-color: rgba(52, 211, 153, 0.45);
 }
+
+/* =========================================================================
+   IATLAS v1.4 · PUNTAJE AA INDEX POR MODELO Y SEPARACIÓN ACTIVO / ANTERIOR
+   ========================================================================= */
+.card-legacy-count {
+  color: var(--text-muted);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.card-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.62rem;
+  font-weight: 800;
+  margin-left: 5px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  vertical-align: middle;
+}
+.card-preview-badge.is-legacy {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.40);
+}
+.card-model-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.btn-reset-top-model {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  transition: all 0.12s ease;
+}
+.btn-reset-top-model:hover {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(52, 211, 153, 0.78);
+}
+
+.badge-model-aa {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  font-variant-numeric: tabular-nums;
+}
+.badge-model-aa.is-est {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.30);
+}
+.badge-legacy-model {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.34);
+  white-space: nowrap;
+}
+
+.detail-model-row {
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.detail-model-row:hover {
+  border-color: rgba(56, 189, 248, 0.48);
+  background: rgba(15, 23, 42, 0.88);
+}
+.detail-model-row.is-inspecting {
+  border-color: rgba(56, 189, 248, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.detail-model-row.is-legacy {
+  opacity: 0.78;
+  background: rgba(15, 23, 42, 0.44);
+  border-style: dashed;
+}
+.detail-model-row.is-legacy:hover,
+.detail-model-row.is-legacy.is-inspecting {
+  opacity: 1;
+}
+
+.detail-model-aa-track {
+  width: 100%;
+  max-width: 150px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+  margin-top: 5px;
+}
+.detail-model-aa-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+}
+.detail-model-row.is-legacy .detail-model-aa-fill {
+  background: linear-gradient(90deg, #64748b, #94a3b8);
+}
+
+.detail-legacy-wrap {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detail-legacy-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  font-size: 0.73rem;
+  font-weight: 700;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+.detail-legacy-toggle:hover {
+  border-color: rgba(244, 63, 94, 0.44);
+  color: #f8fafc;
+}
+.detail-legacy-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
