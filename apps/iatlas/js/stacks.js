@@ -373,10 +373,12 @@
       });
     }
     const activeDraft = (raw && raw.activeDraft && sanitizeWorkflow(raw.activeDraft)) || buildDefaultDraft();
-    return { wizard: wizard, savedStacks: savedStacks, activeDraft: activeDraft };
+    const savedSubMode = raw && raw.subMode === 'builder' ? 'builder' : 'wizard';
+    return { wizard: wizard, savedStacks: savedStacks, activeDraft: activeDraft, subMode: savedSubMode };
   }
 
   const store = loadStore();
+  subMode = store.subMode;
 
   function persistStore(triggerCloud) {
     writeJson(STACKS_STORAGE_KEY, store);
@@ -1005,8 +1007,12 @@
     return document.getElementById(id);
   }
 
-  function setSubMode(mode) {
+  function setSubMode(mode, opts) {
     subMode = mode === 'builder' ? 'builder' : 'wizard';
+    store.subMode = subMode;
+    if (!(opts && opts.skipPersist)) {
+      persistStore(false);
+    }
     const wizBtn = getEl('stacks-mode-wizard');
     const bldBtn = getEl('stacks-mode-builder');
     const wizView = getEl('stacks-wizard-view');
@@ -1381,7 +1387,9 @@
       setSubMode('builder');
       refresh();
       const api = getApi();
-      if (api && typeof api.setActiveTab === 'function') api.setActiveTab('stacks', { preserveScroll: true });
+      if (api && typeof api.setActiveTab === 'function') {
+        api.setActiveTab('stacks', { preserveScroll: true, keepHash: true, skipPersist: true });
+      }
       if (api && api.showToast) api.showToast('Flujo compartido cargado: ' + decoded.title);
       return true;
     } catch (_) {
@@ -1721,6 +1729,7 @@
     populateGoalSelect();
     populateAddRefSelect();
     bindEvents();
+    setSubMode(store.subMode, { skipPersist: true });
     refresh();
     tryLoadSharedHash();
     window.addEventListener('hashchange', function () { tryLoadSharedHash(); });

@@ -63,27 +63,56 @@
   const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v8';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
-  const ACTIVE_TAB_KEY = 'atlas_ia_active_tab_v1';
+  const ACTIVE_TAB_KEY = 'atlas_ia_active_tab_v2';
+  const LEGACY_ACTIVE_TAB_KEY = 'atlas_ia_active_tab_v1';
   const VALID_TABS = ['catalog', 'stacks', 'map', 'pricing', 'history', 'tools'];
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
 
-  function resolveInitialTab() {
+  function clearUrlHash() {
     try {
-      const h = (window.location && window.location.hash) ? String(window.location.hash).trim() : '';
-      if (h.indexOf('#stack=') === 0) return 'stacks';
-      if (h.indexOf('#tab=') === 0) {
-        const requested = h.slice(5).split('&')[0].toLowerCase();
-        if (VALID_TABS.indexOf(requested) !== -1) return requested;
+      if (window.location && window.location.hash && window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', (window.location.pathname || '') + (window.location.search || ''));
       }
-      if (h === '#stacks-section') return 'stacks';
-      if (h === '#iatlas-map-section') return 'map';
-      if (h === '#pricing-section') return 'pricing';
-      if (h === '#history-section') return 'history';
-      if (h === '#tools-section') return 'tools';
+    } catch (_) {}
+  }
+
+  function readSavedTab() {
+    try {
       const saved = localStorage.getItem(ACTIVE_TAB_KEY);
       if (saved && VALID_TABS.indexOf(saved) !== -1) return saved;
     } catch (_) {}
-    return 'catalog';
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        const s = sessionStorage.getItem(ACTIVE_TAB_KEY);
+        if (s && VALID_TABS.indexOf(s) !== -1) return s;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveActiveTab(tabId) {
+    try { localStorage.setItem(ACTIVE_TAB_KEY, tabId); } catch (_) {}
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.setItem(ACTIVE_TAB_KEY, tabId);
+      }
+    } catch (_) {}
+  }
+
+  function resolveInitialTab() {
+    try { localStorage.removeItem(LEGACY_ACTIVE_TAB_KEY); } catch (_) {}
+    try {
+      const h = (window.location && window.location.hash) ? String(window.location.hash).trim() : '';
+      if (h.indexOf('#stack=') === 0) return { tab: 'stacks', fromHash: true };
+      if (h.indexOf('#tab=') === 0) {
+        const requested = h.slice(5).split('&')[0].toLowerCase();
+        if (VALID_TABS.indexOf(requested) !== -1) return { tab: requested, fromHash: true };
+      }
+      if (/^#(stacks|iatlas-map|pricing|history|tools)-section$/i.test(h)) {
+        clearUrlHash();
+      }
+    } catch (_) {}
+    return { tab: readSavedTab() || 'catalog', fromHash: false };
   }
 
   // =========================================================================
@@ -649,8 +678,10 @@
   // =========================================================================
   // 3. ESTADO GLOBAL Y REFERENCIAS AL DOM
   // =========================================================================
+  const initialTabInfo = resolveInitialTab();
+
   const state = {
-    activeTab: resolveInitialTab(),
+    activeTab: initialTabInfo.tab,
     search: '',
     category: 'Todas',
     status: 'all',
@@ -2131,7 +2162,12 @@
   function setActiveTab(tabId, opts) {
     const nextTab = VALID_TABS.indexOf(tabId) !== -1 ? tabId : 'catalog';
     state.activeTab = nextTab;
-    try { localStorage.setItem(ACTIVE_TAB_KEY, nextTab); } catch (_) {}
+    if (!(opts && opts.skipPersist)) {
+      saveActiveTab(nextTab);
+    }
+    if (!(opts && opts.keepHash)) {
+      clearUrlHash();
+    }
 
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('[data-view-panel]').forEach(function (panel) {
@@ -3586,7 +3622,11 @@
   function initApp() {
     bindEvents();
     renderAll();
-    setActiveTab(state.activeTab, { preserveScroll: true });
+    setActiveTab(state.activeTab, {
+      preserveScroll: true,
+      keepHash: initialTabInfo.fromHash,
+      skipPersist: initialTabInfo.fromHash
+    });
     updateIAtlasAdminUI();
     runLiveSync(false);
     if (isIAtlasAdmin()) {
