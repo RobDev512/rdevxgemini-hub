@@ -464,3 +464,105 @@ body.portfolio-mode .edit-only {
   transform: translateY(-2px);
   border-color: rgba(34, 211, 238, 0.85);
 }
+
+/* =========================================================================
+   PROYECTMAPG v1.4 · DEPENDENCIAS, HITOS Y EXPORTACIÓN PNG DEL ÁRBOL
+   ========================================================================= */
+.tree-dep-edge {
+  stroke-dasharray: 5 4;
+  transition: stroke-opacity 0.15s ease, stroke-width 0.15s ease;
+}
+
+.pmg-dep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  background: rgba(139, 92, 246, 0.14);
+  color: #ddd6fe;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.pmg-dep-chip:hover {
+  border-color: rgba(196, 181, 253, 0.8);
+  background: rgba(139, 92, 246, 0.24);
+  color: #ffffff;
+}
+
+.pmg-dep-chip.is-blocked {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.pmg-dep-chip.is-ready {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.pmg-ms-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(245, 158, 11, 0.11);
+  color: #fde68a;
+}
+
+.pmg-ms-chip.is-done {
+  border-color: rgba(52, 211, 153, 0.38);
+  background: rgba(16, 185, 129, 0.13);
+  color: #a7f3d0;
+}
+
+.pmg-ms-chip.is-in_progress {
+  border-color: rgba(34, 211, 238, 0.42);
+  background: rgba(6, 182, 212, 0.14);
+  color: #bae6fd;
+}
+
+.pmg-ms-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.pmg-form-dep-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.pmg-form-dep-pill:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
+.pmg-form-dep-pill input {
+  accent-color: #a78bfa;
+  cursor: pointer;
+}
+
+.pmg-form-dep-pill.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}

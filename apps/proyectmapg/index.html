@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>ProyectMapG v1.3 · Hub Central robdev × G</title>
+  <title>ProyectMapG v1.4 · Hub Central robdev × G</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -57,7 +57,7 @@
                 ProyectMapG
               </h1>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-                <span>v1.3</span>
+                <span>v1.4</span>
                 <span class="hidden sm:inline text-slate-300 font-semibold">· RDev × Gemini</span>
               </span>
             </div>
@@ -317,9 +317,49 @@
           </select>
         </div>
 
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5"><span>☑️</span> Checklist de tareas</h3>
+        <div id="detail-deps-section" class="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800/90 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-violet-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span>Dependencias entre proyectos</span>
+            </h3>
+          </div>
+          <div class="space-y-1.5">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Depende de</p>
+            <div id="detail-deps-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div id="detail-dependents-wrap" class="hidden space-y-1.5 pt-1.5 border-t border-slate-800/80">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Requerido por</p>
+            <div id="detail-dependents-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div id="detail-add-dep-row" class="edit-only flex gap-2 pt-1">
+            <select id="detail-dep-select" aria-label="Seleccionar dependencia" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-violet-400 outline-none text-xs text-slate-200 cursor-pointer"></select>
+            <button id="detail-add-dep-btn" type="button" class="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/45 text-violet-200 font-bold text-xs transition active:scale-95 shrink-0">+ Vincular</button>
+          </div>
+        </div>
+
+        <div id="detail-milestones-section" class="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800/90 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              <span>Hitos clave</span>
+            </h3>
+            <span id="detail-ms-count" class="text-[11px] font-bold text-slate-400 tabular-nums">0/0</span>
+          </div>
+          <div id="detail-milestones-list" class="space-y-1.5"></div>
+          <form id="detail-add-milestone-form" class="edit-only grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+            <input id="detail-ms-title" type="text" maxlength="140" placeholder="Nuevo hito clave..." autocomplete="off" class="sm:col-span-6 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-amber-400 outline-none text-xs text-white placeholder:text-slate-500" />
+            <input id="detail-ms-date" type="text" maxlength="24" placeholder="Ene 2027" autocomplete="off" class="sm:col-span-2 px-2.5 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-amber-400 outline-none text-xs text-white placeholder:text-slate-500" />
+            <select id="detail-ms-status" aria-label="Estado del hito" class="sm:col-span-2 px-2 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 focus:border-amber-400 outline-none text-xs text-slate-200 cursor-pointer">
+              <option value="pending">Pendiente</option>
+              <option value="in_progress">En curso</option>
+              <option value="done">Listo</option>
+            </select>
+            <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-200 font-bold text-xs transition active:scale-95 shrink-0">+ Hito</button>
+          </form>
+        </div>
+
+        <div class="space-y-2.5"><div class="flex items-center justify-between"><h3 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5"><span>☑️</span> Checklist de tareas</h3>
             <span id="detail-tasks-count" class="text-[11px] font-bold text-slate-400">0/0</span>
           </div>
           <div id="detail-tasks-list" class="space-y-1.5"></div>
@@ -432,9 +472,11 @@
           <input id="form-tags" type="text" placeholder="Canvas, Web Audio, Tailwind, JSON" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs sm:text-sm text-white placeholder:text-slate-500" />
         </div>
 
-        <div>
-          <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1">
-            <label for="form-progress">Progreso manual (si no usas checklist)</label>
+        <div class="mb-3">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1.5">Depende de (proyectos requeridos)</label>
+          <div id="form-deps-list" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scroll p-2 rounded-xl bg-slate-950/75 border border-slate-800/90"></div>
+        </div>
+        <div><div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1"><label for="form-progress">Progreso manual (si no usas checklist)</label>
             <span id="form-progress-val" class="text-cyan-300">0%</span>
           </div>
           <input id="form-progress" type="range" min="0" max="100" step="5" value="0" class="w-full accent-cyan-400 cursor-pointer" />
@@ -604,7 +646,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v1.3</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
+    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v1.4</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

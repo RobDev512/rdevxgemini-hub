@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * PROYECTMAPG v1.3 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
+ * PROYECTMAPG v1.4 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
  * =========================================================================
  */
 (function () {
@@ -43,6 +43,7 @@
     view: 'kanban',
     treeScope: 'published',
     treeMode: 'list',
+    treeShowDeps: true,
     treeCollapsed: {},
     treeSelectedNode: null,
     search: '',
@@ -115,6 +116,17 @@
     detailTasksList: document.getElementById('detail-tasks-list'),
     detailAddTaskForm: document.getElementById('detail-add-task-form'),
     detailNewTaskInput: document.getElementById('detail-new-task-input'),
+    detailDepsList: document.getElementById('detail-deps-list'),
+    detailDependentsWrap: document.getElementById('detail-dependents-wrap'),
+    detailDependentsList: document.getElementById('detail-dependents-list'),
+    detailDepSelect: document.getElementById('detail-dep-select'),
+    detailAddDepBtn: document.getElementById('detail-add-dep-btn'),
+    detailMsCount: document.getElementById('detail-ms-count'),
+    detailMilestonesList: document.getElementById('detail-milestones-list'),
+    detailAddMilestoneForm: document.getElementById('detail-add-milestone-form'),
+    detailMsTitle: document.getElementById('detail-ms-title'),
+    detailMsDate: document.getElementById('detail-ms-date'),
+    detailMsStatus: document.getElementById('detail-ms-status'),
     detailDeleteBtn: document.getElementById('detail-delete-btn'),
     detailEditBtn: document.getElementById('detail-edit-btn'),
 
@@ -143,6 +155,7 @@
     formDesc: document.getElementById('form-desc'),
     formUrl: document.getElementById('form-url'),
     formTags: document.getElementById('form-tags'),
+    formDepsList: document.getElementById('form-deps-list'),
     formProgress: document.getElementById('form-progress'),
     formProgressVal: document.getElementById('form-progress-val'),
     editorCancelBtn: document.getElementById('editor-cancel-btn'),
@@ -383,6 +396,7 @@
         if (['kanban', 'roadmap', 'grid', 'tree'].includes(parsed.view)) state.view = parsed.view;
         if (['list', 'diagram'].includes(parsed.treeMode)) state.treeMode = parsed.treeMode;
         if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
+        if (typeof parsed.treeShowDeps === 'boolean') state.treeShowDeps = parsed.treeShowDeps;
         if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
         UIAudio.setEnabled(state.soundEnabled);
         return;
@@ -452,6 +466,7 @@
       view: state.view,
       treeMode: state.treeMode,
       treeScope: state.treeScope,
+      treeShowDeps: state.treeShowDeps,
       soundEnabled: state.soundEnabled,
     });
 
@@ -602,7 +617,7 @@
   function exportJSON() {
     const payload = {
       app: 'ProyectMapG',
-      version: 'v1.2',
+      version: 'v1.4',
       exportedAt: new Date().toISOString(),
       hubTitle: state.hubTitle,
       projects: state.projects,
@@ -701,6 +716,254 @@
     return slice.map((t) => `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/60">${escapeHtml(t)}</span>`).join('') + extra;
   }
 
+  const SVG_LINK_XS = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+  const SVG_FLAG_XS = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
+  const SVG_EXPORT_XS = '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+
+  const MILESTONE_STATUS_META = {
+    pending: { label: 'Pendiente', cls: 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200', dot: '#818cf8' },
+    in_progress: { label: 'En curso', cls: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200', dot: '#22d3ee' },
+    done: { label: 'Listo', cls: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200', dot: '#34d399' },
+  };
+
+  function sanitizeDependsOn(proj, allProjects) {
+    const raw = proj && Array.isArray(proj.dependsOn) ? proj.dependsOn : [];
+    const validIds = new Set((allProjects || []).map((p) => p && p.id).filter(Boolean));
+    const seen = new Set();
+    const out = [];
+    raw.forEach((id) => {
+      if (id && id !== proj.id && validIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    });
+    return out;
+  }
+
+  function getProjectDependencies(proj) {
+    const ids = sanitizeDependsOn(proj, state.projects);
+    return ids.map((id) => state.projects.find((p) => p.id === id)).filter(Boolean);
+  }
+
+  function getProjectDependents(proj) {
+    if (!proj || !proj.id) return [];
+    return state.projects.filter((p) => p && p.id !== proj.id && Array.isArray(p.dependsOn) && p.dependsOn.includes(proj.id));
+  }
+
+  function getUnmetDependencies(proj) {
+    return getProjectDependencies(proj).filter((dep) => dep.status !== 'published');
+  }
+
+  function hasDependencyCycle(projId, targetDepId, projectList) {
+    if (!projId || !targetDepId) return false;
+    if (projId === targetDepId) return true;
+    const list = Array.isArray(projectList) ? projectList : state.projects;
+    const byId = new Map(list.map((p) => [p.id, p]));
+    const visited = new Set();
+    const stack = [targetDepId];
+    while (stack.length > 0) {
+      const cur = stack.pop();
+      if (cur === projId) return true;
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      const node = byId.get(cur);
+      if (node && Array.isArray(node.dependsOn)) {
+        node.dependsOn.forEach((d) => { if (!visited.has(d)) stack.push(d); });
+      }
+    }
+    return false;
+  }
+
+  function addProjectDependency(projId, depId) {
+    const proj = state.projects.find((p) => p.id === projId);
+    const dep = state.projects.find((p) => p.id === depId);
+    if (!proj || !dep || proj.id === dep.id) return { ok: false, reason: 'invalid' };
+    if (!Array.isArray(proj.dependsOn)) proj.dependsOn = [];
+    if (proj.dependsOn.includes(dep.id)) return { ok: false, reason: 'duplicate' };
+    if (hasDependencyCycle(proj.id, dep.id, state.projects)) return { ok: false, reason: 'cycle' };
+    proj.dependsOn.push(dep.id);
+    saveState(true);
+    return { ok: true };
+  }
+
+  function removeProjectDependency(projId, depId) {
+    const proj = state.projects.find((p) => p.id === projId);
+    if (!proj || !Array.isArray(proj.dependsOn)) return false;
+    const prev = proj.dependsOn.length;
+    proj.dependsOn = proj.dependsOn.filter((id) => id !== depId);
+    if (proj.dependsOn.length === prev) return false;
+    saveState(true);
+    return true;
+  }
+
+  function getProjectMilestones(proj) {
+    return proj && Array.isArray(proj.milestones) ? proj.milestones : [];
+  }
+
+  function getMilestoneStats(proj) {
+    const list = getProjectMilestones(proj);
+    let done = 0;
+    let inProgress = 0;
+    let pending = 0;
+    list.forEach((m) => {
+      if (m.status === 'done') done += 1;
+      else if (m.status === 'in_progress') inProgress += 1;
+      else pending += 1;
+    });
+    return { total: list.length, done, inProgress, pending };
+  }
+
+  function addProjectMilestone(projId, title, date, status) {
+    const proj = state.projects.find((p) => p.id === projId);
+    const cleanTitle = String(title || '').trim().slice(0, 140);
+    if (!proj || !cleanTitle) return null;
+    if (!Array.isArray(proj.milestones)) proj.milestones = [];
+    const safeStatus = MILESTONE_STATUS_META[status] ? status : 'pending';
+    const ms = {
+      id: 'ms_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      title: cleanTitle,
+      date: String(date || '').trim().slice(0, 24) || 'Sin fecha',
+      status: safeStatus,
+    };
+    proj.milestones.push(ms);
+    saveState(true);
+    return ms;
+  }
+
+  function cycleMilestoneStatus(projId, msId) {
+    const proj = state.projects.find((p) => p.id === projId);
+    const ms = proj && Array.isArray(proj.milestones) ? proj.milestones.find((m) => m.id === msId) : null;
+    if (!ms) return null;
+    const order = ['pending', 'in_progress', 'done'];
+    const idx = order.indexOf(ms.status);
+    ms.status = order[(idx + 1) % order.length];
+    saveState(true);
+    return ms.status;
+  }
+
+  function removeProjectMilestone(projId, msId) {
+    const proj = state.projects.find((p) => p.id === projId);
+    if (!proj || !Array.isArray(proj.milestones)) return false;
+    const prev = proj.milestones.length;
+    proj.milestones = proj.milestones.filter((m) => m.id !== msId);
+    if (proj.milestones.length === prev) return false;
+    saveState(true);
+    return true;
+  }
+
+  function renderProjectMetaBadges(proj) {
+    const deps = getProjectDependencies(proj);
+    const unmet = deps.filter((d) => d.status !== 'published');
+    const ms = getMilestoneStats(proj);
+    const parts = [];
+    if (deps.length > 0) {
+      if (unmet.length > 0) {
+        parts.push(`<span class="pmg-dep-chip is-blocked" title="Dependencias pendientes: ${escapeHtml(unmet.map((u) => u.title).join(', '))}">${SVG_LINK_XS}<span>Bloqueado (${unmet.length})</span></span>`);
+      } else {
+        parts.push(`<span class="pmg-dep-chip is-ready" title="Todas las dependencias publicadas">${SVG_LINK_XS}<span>${deps.length} ${deps.length === 1 ? 'dep.' : 'deps.'} listas</span></span>`);
+      }
+    }
+    if (ms.total > 0) {
+      const doneCls = ms.done === ms.total ? ' is-done' : (ms.inProgress > 0 ? ' is-in_progress' : '');
+      parts.push(`<span class="pmg-ms-chip${doneCls}" title="Hitos completados">${SVG_FLAG_XS}<span>${ms.done}/${ms.total} hitos</span></span>`);
+    }
+    return parts.length ? `<div class="flex flex-wrap gap-1">${parts.join('')}</div>` : '';
+  }
+
+  function renderDetailDeps(proj) {
+    if (!el.detailDepsList) return;
+    const deps = getProjectDependencies(proj);
+    if (!deps.length) {
+      el.detailDepsList.innerHTML = '<span class="text-xs text-slate-500 italic">Sin dependencias vinculadas.</span>';
+    } else {
+      el.detailDepsList.innerHTML = deps.map((d) => {
+        const isReady = d.status === 'published';
+        const cls = isReady ? 'is-ready' : 'is-blocked';
+        const rmBtn = !state.portfolioMode
+          ? `<button type="button" data-remove-dep="${escapeHtml(d.id)}" class="edit-only ml-0.5 hover:text-rose-300 transition" title="Quitar dependencia">✕</button>`
+          : '';
+        return `<span class="pmg-dep-chip ${cls}">
+          <button type="button" data-jump-project="${escapeHtml(d.id)}" class="inline-flex items-center gap-1 hover:underline text-left">
+            ${SVG_LINK_XS}<span>${escapeHtml(d.title)}</span>
+          </button>
+          ${rmBtn}
+        </span>`;
+      }).join('');
+    }
+
+    const dependents = getProjectDependents(proj);
+    if (el.detailDependentsWrap && el.detailDependentsList) {
+      el.detailDependentsWrap.classList.toggle('hidden', dependents.length === 0);
+      el.detailDependentsList.innerHTML = dependents.map((d) =>
+        `<button type="button" data-jump-project="${escapeHtml(d.id)}" class="pmg-dep-chip">${SVG_LINK_XS}<span>${escapeHtml(d.title)}</span></button>`
+      ).join('');
+    }
+
+    if (el.detailDepSelect) {
+      const current = new Set(Array.isArray(proj.dependsOn) ? proj.dependsOn : []);
+      const options = state.projects.filter((cand) =>
+        cand.id !== proj.id &&
+        !current.has(cand.id) &&
+        !hasDependencyCycle(proj.id, cand.id, state.projects)
+      );
+      if (!options.length) {
+        el.detailDepSelect.innerHTML = '<option value="">No hay proyectos disponibles</option>';
+        if (el.detailAddDepBtn) el.detailAddDepBtn.disabled = true;
+      } else {
+        el.detailDepSelect.innerHTML = options.map((cand) =>
+          `<option value="${escapeHtml(cand.id)}">${escapeHtml(cand.title)} (${escapeHtml(cand.version || 'v1.0')})</option>`
+        ).join('');
+        if (el.detailAddDepBtn) el.detailAddDepBtn.disabled = false;
+      }
+    }
+  }
+
+  function renderDetailMilestones(proj) {
+    if (!el.detailMilestonesList) return;
+    const list = getProjectMilestones(proj);
+    const stats = getMilestoneStats(proj);
+    if (el.detailMsCount) el.detailMsCount.textContent = `${stats.done}/${stats.total}`;
+    if (!list.length) {
+      el.detailMilestonesList.innerHTML = '<p class="text-xs text-slate-500 italic py-0.5">Aún no hay hitos clave registrados.</p>';
+      return;
+    }
+    el.detailMilestonesList.innerHTML = list.map((m) => {
+      const meta = MILESTONE_STATUS_META[m.status] || MILESTONE_STATUS_META.pending;
+      const statusBtn = state.portfolioMode
+        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.cls} shrink-0">${meta.label}</span>`
+        : `<button type="button" data-cycle-ms="${escapeHtml(m.id)}" class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.cls} hover:brightness-125 transition shrink-0" title="Clic para cambiar estado">${meta.label}</button>`;
+      const delBtn = !state.portfolioMode
+        ? `<button type="button" data-del-ms="${escapeHtml(m.id)}" class="edit-only p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition shrink-0" title="Eliminar hito">✕</button>`
+        : '';
+      return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80">
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold ${m.status === 'done' ? 'text-slate-400 line-through' : 'text-slate-100'} break-words">${escapeHtml(m.title)}</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(m.date || 'Sin fecha')}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">${statusBtn}${delBtn}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderFormDeps(proj) {
+    if (!el.formDepsList) return;
+    const currentId = proj ? proj.id : '';
+    const selected = new Set(proj && Array.isArray(proj.dependsOn) ? proj.dependsOn : []);
+    const candidates = state.projects.filter((p) => p.id !== currentId);
+    if (!candidates.length) {
+      el.formDepsList.innerHTML = '<span class="text-[11px] text-slate-500 italic">No hay otros proyectos disponibles.</span>';
+      return;
+    }
+    el.formDepsList.innerHTML = candidates.map((cand) => {
+      const wouldCycle = Boolean(currentId && hasDependencyCycle(currentId, cand.id, state.projects));
+      const checked = selected.has(cand.id);
+      return `<label class="pmg-form-dep-pill${wouldCycle && !checked ? ' is-disabled' : ''}" title="${wouldCycle && !checked ? 'No disponible: crearía un ciclo' : escapeHtml(cand.title)}">
+        <input type="checkbox" data-form-dep="${escapeHtml(cand.id)}" ${checked ? 'checked' : ''} ${wouldCycle && !checked ? 'disabled' : ''} />
+        <span>${escapeHtml(cand.title.split('·')[0].trim())}</span>
+      </label>`;
+    }).join('');
+  }
+
   function renderProjectCardHtml(proj, draggable = false) {
     const pct = getProjectProgress(proj);
     const pMeta = PRIORITY_META[proj.priority] || PRIORITY_META.media;
@@ -730,6 +993,7 @@
         </div>
         <p class="text-[11px] text-slate-400 leading-relaxed line-clamp-2">${escapeHtml(proj.description || '')}</p>
         <div class="flex flex-wrap gap-1">${renderTagsHtml(proj.tags, 3)}</div>
+        ${renderProjectMetaBadges(proj)}
         <div class="space-y-1 pt-0.5">
           <div class="flex items-center justify-between text-[10px]">
             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md ${pMeta.cls} font-bold">${pMeta.emoji} ${pMeta.label}</span>
@@ -812,6 +1076,11 @@
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed line-clamp-2">${escapeHtml(proj.description || '')}</p>
                 <div class="flex flex-wrap gap-1">${renderTagsHtml(proj.tags, 4)}</div>
+                ${renderProjectMetaBadges(proj)}
+                ${getProjectMilestones(proj).length ? `<div class="pmg-ms-strip">${getProjectMilestones(proj).slice(0, 4).map((m) => {
+                  const doneCls = m.status === 'done' ? ' is-done' : (m.status === 'in_progress' ? ' is-in_progress' : '');
+                  return `<span class="pmg-ms-chip${doneCls}" title="${escapeHtml(m.title)}">${SVG_FLAG_XS}<span>${escapeHtml(m.title.slice(0, 26))}${m.title.length > 26 ? '…' : ''} · ${escapeHtml(m.date || '')}</span></span>`;
+                }).join('')}</div>` : ''}
                 <div class="flex items-center gap-2 pt-1">
                   <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r ${meta.accentGrad}" style="width:${pct}%"></div></div>
                   <span class="text-[11px] font-extrabold text-cyan-300 tabular-nums">${pct}%</span>
@@ -846,6 +1115,7 @@
             </div>
             <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(proj.description || '')}</p>
             <div class="flex flex-wrap gap-1.5">${renderTagsHtml(proj.tags, 4)}</div>
+            ${renderProjectMetaBadges(proj)}
           </div>
           <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-1">
@@ -871,6 +1141,54 @@
   function normalizeBuiltInProjects(projects) {
     let changed = false;
     if (!Array.isArray(projects)) return { projects, changed };
+
+    const pmgIdx = projects.findIndex((p) => p && p.id === 'proj_proyectmapg');
+    if (pmgIdx !== -1) {
+      const pmg = projects[pmgIdx];
+      const pmgDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_proyectmapg')
+        : null;
+      if (pmgDef && (!pmg.version || pmg.version === 'v1.0' || pmg.version === 'v1.1' || pmg.version === 'v1.2' || pmg.version === 'v1.3')) {
+        pmg.version = pmgDef.version;
+        pmg.description = pmgDef.description;
+        pmg.tasks = cloneDeep(pmgDef.tasks);
+        changed = true;
+      }
+      if (pmgDef && !Array.isArray(pmg.milestones) && Array.isArray(pmgDef.milestones)) {
+        pmg.milestones = cloneDeep(pmgDef.milestones);
+        changed = true;
+      }
+      if (Array.isArray(pmg.versions)) {
+        ['v1.3', 'v1.4'].forEach((verTag) => {
+          const vNode = pmg.versions.find((v) => v && v.ver === verTag);
+          if (vNode && vNode.status !== 'done') {
+            vNode.status = 'done';
+            changed = true;
+          }
+        });
+      }
+      if (pmgIdx > 0) {
+        const [pmgItem] = projects.splice(pmgIdx, 1);
+        projects.unshift(pmgItem);
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(DEFAULT_PROJECTS)) {
+      const validIds = new Set(projects.map((p) => p && p.id).filter(Boolean));
+      projects.forEach((p) => {
+        if (!p || !p.id) return;
+        const def = DEFAULT_PROJECTS.find((d) => d && d.id === p.id);
+        if (p.dependsOn === undefined && def && Array.isArray(def.dependsOn)) {
+          p.dependsOn = def.dependsOn.filter((id) => id !== p.id && validIds.has(id));
+          changed = true;
+        }
+        if (p.milestones === undefined && def && Array.isArray(def.milestones) && p.id === 'proj_iatlas') {
+          p.milestones = cloneDeep(def.milestones);
+          changed = true;
+        }
+      });
+    }
 
     const iatlas = projects.find((p) => p && p.id === 'proj_iatlas');
     if (iatlas) {
@@ -1100,6 +1418,9 @@
 
     const edgesSvg = [];
     const nodesHtml = [];
+    const projPosById = new Map();
+    let msDoneTotal = 0;
+    let msAllTotal = 0;
 
     const edgeColorForProj = (st) => {
       if (st === 'published') return '#34d399';
@@ -1132,6 +1453,10 @@
 
       const projY = PAD_Y + i * ROW_H + Math.round((ROW_H - PROJ_H) / 2);
       const projMidY = Math.round(projY + PROJ_H / 2);
+      projPosById.set(proj.id, { x: PROJ_X, y: projMidY, status: proj.status });
+      const pMs = getMilestoneStats(proj);
+      msDoneTotal += pMs.done;
+      msAllTotal += pMs.total;
       const cxRoot = Math.round((rootRightX + PROJ_X) / 2);
       const pEdgeColor = edgeColorForProj(proj.status);
       edgesSvg.push(
@@ -1249,6 +1574,26 @@
       }
     });
 
+    const depEdgesSvg = [];
+    if (state.treeShowDeps) {
+      let depArcIdx = 0;
+      items.forEach((proj) => {
+        const toPos = projPosById.get(proj.id);
+        if (!toPos) return;
+        getProjectDependencies(proj).forEach((dep) => {
+          const fromPos = projPosById.get(dep.id);
+          if (!fromPos) return;
+          depArcIdx += 1;
+          const isReady = dep.status === 'published';
+          const stroke = isReady ? '#a78bfa' : '#f59e0b';
+          const ctrlX = Math.max(20, PROJ_X - 38 - ((depArcIdx % 3) * 14));
+          depEdgesSvg.push(
+            `<path class="tree-dep-edge" d="M ${fromPos.x} ${fromPos.y} C ${ctrlX} ${fromPos.y}, ${ctrlX} ${toPos.y}, ${toPos.x - 2} ${toPos.y}" fill="none" stroke="${stroke}" stroke-opacity="0.78" stroke-width="2" marker-end="url(#pmg-dep-arrow)" />`
+          );
+        });
+      });
+    }
+
     const worldW = Math.max(960, maxRight + PAD_X + 40);
     treeCamera.worldW = worldW;
     treeCamera.worldH = worldH;
@@ -1320,6 +1665,12 @@
           </div>`
       : '';
 
+    const depsToggleBtn = state.treeMode === 'diagram'
+      ? `<button type="button" data-tree-deps="toggle" aria-pressed="${String(state.treeShowDeps)}" class="${modeBtnCls(state.treeShowDeps)}" title="Mostrar u ocultar flechas de dependencias entre proyectos">${SVG_LINK_XS}<span>Dependencias</span></button>`
+      : '';
+
+    const exportPngBtn = `<button type="button" data-tree-export-png="true" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-extrabold text-[11px] transition inline-flex items-center gap-1.5 shrink-0" title="Descargar imagen PNG HD (2×) del árbol actual">${SVG_EXPORT_XS}<span>Exportar PNG</span></button>`;
+
     const toolbarHtml = `
       <div class="glass-card rounded-2xl p-3 sm:px-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -1335,6 +1686,7 @@
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 tabular-nums">
             <span class="w-2 h-2 rounded-full bg-amber-400"></span>${majorCount} Mayores
           </span>
+          ${msAllTotal > 0 ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-400/35 text-amber-100 tabular-nums">${SVG_FLAG_XS}<span>${msDoneTotal}/${msAllTotal} Hitos</span></span>` : ''}
         </div>
 
         <div class="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -1354,7 +1706,9 @@
             <button type="button" data-tree-scope="all" class="${scopeBtnCls(state.treeScope === 'all')}">Todos (${filtered.length})</button>
           </div>
 
+          ${depsToggleBtn}
           ${zoomControlsHtml}
+          ${exportPngBtn}
         </div>
       </div>
     `;
@@ -1433,6 +1787,11 @@
                 ${addVersionBtn}
               </div>
             </div>
+            ${renderProjectMetaBadges(proj)}
+            ${getProjectDependencies(proj).length ? `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+              <span class="font-bold">Depende de:</span>
+              ${getProjectDependencies(proj).map((d) => `<button type="button" data-jump-project="${escapeHtml(d.id)}" class="pmg-dep-chip ${d.status === 'published' ? 'is-ready' : 'is-blocked'}">${SVG_LINK_XS}<span>${escapeHtml(d.title)}</span></button>`).join('')}
+            </div>` : ''}
             <div class="tree-list-track custom-scroll">
               ${verCardsHtml || emptyVersions}
             </div>
@@ -1457,7 +1816,13 @@
         </div>
         <div id="tree-world" class="tree-world" style="width:${worldW}px; height:${worldH}px;">
           <svg class="tree-svg-edges" width="${worldW}" height="${worldH}" viewBox="0 0 ${worldW} ${worldH}" aria-hidden="true">
+            <defs>
+              <marker id="pmg-dep-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"></path>
+              </marker>
+            </defs>
             ${edgesSvg.join('')}
+            ${depEdgesSvg.join('')}
           </svg>
           ${rootNodeHtml}
           ${nodesHtml.join('')}
@@ -1585,6 +1950,8 @@
     el.detailProgressPct.textContent = `${pct}%`;
     el.detailProgressBar.style.width = `${pct}%`;
     el.detailQuickStatus.value = proj.status;
+    renderDetailDeps(proj);
+    renderDetailMilestones(proj);
     renderDetailTasks(proj);
 
     el.detailModal.classList.remove('hidden');
@@ -1639,6 +2006,7 @@
     const prog = proj ? getProjectProgress(proj) : 0;
     el.formProgress.value = prog;
     el.formProgressVal.textContent = `${prog}%`;
+    renderFormDeps(proj);
 
     el.editorModal.classList.remove('hidden');
     el.editorModal.classList.add('flex');
@@ -1771,6 +2139,25 @@
 
     if (el.viewTree) {
       el.viewTree.addEventListener('click', (e) => {
+        const depBtn = e.target.closest('[data-tree-deps]');
+        if (depBtn) {
+          state.treeShowDeps = !state.treeShowDeps;
+          saveState(false);
+          renderAll();
+          UIAudio.click();
+          return;
+        }
+        const exportBtn = e.target.closest('[data-tree-export-png]');
+        if (exportBtn) {
+          exportTreePng();
+          return;
+        }
+        const jumpBtn = e.target.closest('[data-jump-project]');
+        if (jumpBtn) {
+          UIAudio.click();
+          openDetailModal(jumpBtn.getAttribute('data-jump-project'));
+          return;
+        }
         const modeBtn = e.target.closest('[data-tree-mode]');
         if (modeBtn) {
           const nextMode = modeBtn.getAttribute('data-tree-mode') === 'list' ? 'list' : 'diagram';
@@ -1912,6 +2299,79 @@
     });
 
     el.detailCloseX.addEventListener('click', closeDetailModal);
+    if (el.detailAddDepBtn && el.detailDepSelect) {
+      el.detailAddDepBtn.addEventListener('click', () => {
+        if (!state.activeDetailId || state.portfolioMode) return;
+        const depId = el.detailDepSelect.value;
+        if (!depId) return;
+        const res = addProjectDependency(state.activeDetailId, depId);
+        if (!res.ok) {
+          if (res.reason === 'cycle') showToast('No se puede vincular: crearía un ciclo de dependencias.');
+          return;
+        }
+        const proj = state.projects.find((p) => p.id === state.activeDetailId);
+        if (proj) renderDetailDeps(proj);
+        renderAll();
+        UIAudio.check();
+        showToast('Dependencia vinculada.');
+      });
+    }
+    if (el.detailModal) {
+      el.detailModal.addEventListener('click', (e) => {
+        const jumpBtn = e.target.closest('[data-jump-project]');
+        if (jumpBtn) {
+          UIAudio.click();
+          openDetailModal(jumpBtn.getAttribute('data-jump-project'));
+          return;
+        }
+        if (state.portfolioMode || !state.activeDetailId) return;
+        const rmDepBtn = e.target.closest('[data-remove-dep]');
+        if (rmDepBtn) {
+          if (removeProjectDependency(state.activeDetailId, rmDepBtn.getAttribute('data-remove-dep'))) {
+            const proj = state.projects.find((p) => p.id === state.activeDetailId);
+            if (proj) renderDetailDeps(proj);
+            renderAll();
+            UIAudio.del();
+          }
+          return;
+        }
+        const cycleMsBtn = e.target.closest('[data-cycle-ms]');
+        if (cycleMsBtn) {
+          cycleMilestoneStatus(state.activeDetailId, cycleMsBtn.getAttribute('data-cycle-ms'));
+          const proj = state.projects.find((p) => p.id === state.activeDetailId);
+          if (proj) renderDetailMilestones(proj);
+          renderAll();
+          UIAudio.check();
+          return;
+        }
+        const delMsBtn = e.target.closest('[data-del-ms]');
+        if (delMsBtn) {
+          removeProjectMilestone(state.activeDetailId, delMsBtn.getAttribute('data-del-ms'));
+          const proj = state.projects.find((p) => p.id === state.activeDetailId);
+          if (proj) renderDetailMilestones(proj);
+          renderAll();
+          UIAudio.del();
+        }
+      });
+    }
+    if (el.detailAddMilestoneForm) {
+      el.detailAddMilestoneForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.activeDetailId || state.portfolioMode) return;
+        const title = el.detailMsTitle ? el.detailMsTitle.value.trim() : '';
+        const date = el.detailMsDate ? el.detailMsDate.value.trim() : '';
+        const status = el.detailMsStatus ? el.detailMsStatus.value : 'pending';
+        if (!title) return;
+        addProjectMilestone(state.activeDetailId, title, date, status);
+        if (el.detailMsTitle) el.detailMsTitle.value = '';
+        if (el.detailMsDate) el.detailMsDate.value = '';
+        const proj = state.projects.find((p) => p.id === state.activeDetailId);
+        if (proj) renderDetailMilestones(proj);
+        renderAll();
+        UIAudio.check();
+        showToast('Hito añadido.');
+      });
+    }
     el.detailQuickStatus.addEventListener('change', (e) => {
       if (!state.activeDetailId) return;
       moveProjectStatus(state.activeDetailId, e.target.value);
@@ -1953,8 +2413,14 @@
         el.detailDeleteBtn.textContent = '⚠️ ¿Confirmar borrado?';
         return;
       }
-      const proj = state.projects.find((p) => p.id === state.activeDetailId);
-      state.projects = state.projects.filter((p) => p.id !== state.activeDetailId);
+      const deletedId = state.activeDetailId;
+      const proj = state.projects.find((p) => p.id === deletedId);
+      state.projects = state.projects.filter((p) => p.id !== deletedId);
+      state.projects.forEach((p) => {
+        if (p && Array.isArray(p.dependsOn) && p.dependsOn.includes(deletedId)) {
+          p.dependsOn = p.dependsOn.filter((id) => id !== deletedId);
+        }
+      });
       saveState(true); closeDetailModal(); renderAll(); UIAudio.del();
       if (proj) showToast(`"${proj.title}" eliminado.`);
     });
@@ -2001,6 +2467,11 @@
       const title = el.formTitle.value.trim();
       if (!title) return;
       const id = el.formId.value.trim();
+      const selectedDeps = el.formDepsList
+        ? Array.from(el.formDepsList.querySelectorAll('input[data-form-dep]:checked'))
+            .map((cb) => cb.getAttribute('data-form-dep'))
+            .filter((depId) => depId && depId !== id && !hasDependencyCycle(id || '', depId, state.projects))
+        : null;
       const data = {
         emoji: el.formEmoji.value.trim() || 'ico:rocket',
         title,
@@ -2014,6 +2485,7 @@
         tags: el.formTags.value.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8),
         progress: Number(el.formProgress.value) || 0,
       };
+      if (selectedDeps !== null) data.dependsOn = selectedDeps;
       if (id) {
         const existing = state.projects.find((p) => p.id === id);
         if (existing) Object.assign(existing, data);
@@ -2154,6 +2626,284 @@
         }
     }
 
+    function exportTreePng() {
+      const filtered = getFilteredProjects();
+      const activeOnly = filtered.filter((p) => p.status === 'published' || p.status === 'in_progress');
+      const items = state.treeScope === 'published'
+        ? (activeOnly.length ? activeOnly : filtered)
+        : filtered;
+
+      if (!items.length) {
+        showToast('No hay proyectos visibles para exportar.');
+        return false;
+      }
+
+      const PAD_X = 48;
+      const TOP_HEADER = 128;
+      const FOOTER_H = 56;
+      const ROOT_W = 210;
+      const ROOT_H = 112;
+      const PROJ_X = PAD_X + ROOT_W + 84;
+      const PROJ_W = 244;
+      const PROJ_H = 86;
+      const VER_START_X = PROJ_X + PROJ_W + 58;
+      const VER_W = 180;
+      const VER_H = 86;
+      const VER_GAP_X = 36;
+      const ROW_H = 118;
+
+      let maxRight = VER_START_X + 220;
+      let doneC = 0;
+      let devC = 0;
+      let pendC = 0;
+      let msDoneC = 0;
+      let msTotalC = 0;
+
+      items.forEach((p) => {
+        const vers = getProjectVersions(p);
+        vers.forEach((v) => {
+          if (v.status === 'done') doneC += 1;
+          else if (v.status === 'in_progress') devC += 1;
+          else pendC += 1;
+        });
+        const ms = getMilestoneStats(p);
+        msDoneC += ms.done;
+        msTotalC += ms.total;
+        maxRight = Math.max(maxRight, VER_START_X + vers.length * (VER_W + VER_GAP_X));
+      });
+
+      const logicalW = Math.max(1200, maxRight + PAD_X);
+      const logicalH = Math.max(540, TOP_HEADER + items.length * ROW_H + FOOTER_H + 24);
+      const scale = Math.min(2, 4096 / Math.max(logicalW, logicalH));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(logicalW * scale);
+      canvas.height = Math.round(logicalH * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        showToast('Canvas 2D no disponible para exportar PNG.');
+        return false;
+      }
+
+      if (typeof ctx.scale === 'function') ctx.scale(scale, scale);
+
+      const roundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      };
+
+      const wrapText = (text, maxW, maxLines) => {
+        const words = String(text || '').split(/\s+/);
+        const lines = [];
+        let cur = '';
+        for (let i = 0; i < words.length; i++) {
+          const test = cur ? cur + ' ' + words[i] : words[i];
+          if (ctx.measureText(test).width > maxW && cur) {
+            lines.push(cur);
+            cur = words[i];
+            if (lines.length >= maxLines) break;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur && lines.length < maxLines) lines.push(cur);
+        return lines;
+      };
+
+      // Fondo oscuro + retícula sutil
+      ctx.fillStyle = '#060a14';
+      ctx.fillRect(0, 0, logicalW, logicalH);
+
+      const g1 = ctx.createRadialGradient(140, logicalH * 0.45, 20, 140, logicalH * 0.45, 420);
+      g1.addColorStop(0, 'rgba(99, 102, 241, 0.16)');
+      g1.addColorStop(1, 'rgba(99, 102, 241, 0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, logicalW, logicalH);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+      for (let gx = 24; gx < logicalW; gx += 28) {
+        for (let gy = 24; gy < logicalH; gy += 28) {
+          ctx.fillRect(gx, gy, 1.5, 1.5);
+        }
+      }
+
+      // Cabecera
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '800 15px Inter, system-ui, sans-serif';
+      ctx.fillText('PROYECTMAPG v1.4  ·  ÁRBOL DE VERSIONES Y DEPENDENCIAS', PAD_X, 46);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 32px Inter, system-ui, sans-serif';
+      ctx.fillText(state.hubTitle || 'ProyectMapG', PAD_X, 86);
+
+      const dateStr = new Date().toISOString().slice(0, 10);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 15px Inter, system-ui, sans-serif';
+      ctx.fillText(
+        `${items.length} proyectos  ·  ${doneC} completadas  ·  ${devC} en curso  ·  ${pendC} pendientes` +
+        (msTotalC > 0 ? `  ·  ${msDoneC}/${msTotalC} hitos` : '') +
+        `  ·  ${dateStr}`,
+        PAD_X,
+        112
+      );
+
+      // Posición raíz
+      const rootY = TOP_HEADER + Math.round((items.length * ROW_H - ROOT_H) / 2);
+      const rootRightX = PAD_X + ROOT_W;
+      const rootMidY = rootY + Math.round(ROOT_H / 2);
+
+      const posMap = new Map();
+      items.forEach((proj, i) => {
+        const py = TOP_HEADER + i * ROW_H + Math.round((ROW_H - PROJ_H) / 2);
+        posMap.set(proj.id, { x: PROJ_X, y: py + Math.round(PROJ_H / 2), topY: py });
+      });
+
+      const edgeColor = (st) => st === 'published' ? '#34d399' : (st === 'in_progress' ? '#22d3ee' : (st === 'ideas' ? '#e879f9' : '#818cf8'));
+
+      // Curvas raíz -> proyectos
+      items.forEach((proj) => {
+        const pos = posMap.get(proj.id);
+        const cx = Math.round((rootRightX + PROJ_X) / 2);
+        ctx.strokeStyle = edgeColor(proj.status);
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(rootRightX, rootMidY);
+        ctx.bezierCurveTo(cx, rootMidY, cx, pos.y, PROJ_X, pos.y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+
+      // Flechas de dependencias entre proyectos
+      if (state.treeShowDeps) {
+        let arcIdx = 0;
+        items.forEach((proj) => {
+          const toPos = posMap.get(proj.id);
+          getProjectDependencies(proj).forEach((dep) => {
+            const fromPos = posMap.get(dep.id);
+            if (!fromPos || !toPos) return;
+            arcIdx += 1;
+            const ctrlX = Math.max(20, PROJ_X - 42 - ((arcIdx % 3) * 14));
+            ctx.strokeStyle = dep.status === 'published' ? '#a78bfa' : '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(fromPos.x, fromPos.y);
+            ctx.bezierCurveTo(ctrlX, fromPos.y, ctrlX, toPos.y, toPos.x - 2, toPos.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          });
+        });
+      }
+
+      // Nodo Hub Raíz
+      roundRect(PAD_X, rootY, ROOT_W, ROOT_H, 20);
+      ctx.fillStyle = 'rgba(24, 30, 68, 0.96)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.62)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 18px Inter, system-ui, sans-serif';
+      ctx.fillText('RDev × Gemini', PAD_X + 20, rootY + 46);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 13px Inter, system-ui, sans-serif';
+      ctx.fillText('Hub Raíz', PAD_X + 20, rootY + 68);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 12px Inter, system-ui, sans-serif';
+      ctx.fillText(`${items.length} ramas · ${doneC + devC + pendC} ver.`, PAD_X + 20, rootY + 92);
+
+      // Proyectos y versiones
+      items.forEach((proj, i) => {
+        const pos = posMap.get(proj.id);
+        const sMeta = STATUS_META[proj.status] || STATUS_META.pending;
+        const pMs = getMilestoneStats(proj);
+        const vers = getProjectVersions(proj);
+
+        roundRect(PROJ_X, pos.topY, PROJ_W, PROJ_H, 16);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = edgeColor(proj.status);
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 14px Inter, system-ui, sans-serif';
+        ctx.fillText(String(proj.title || '').slice(0, 26), PROJ_X + 16, pos.topY + 29);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 12px Inter, system-ui, sans-serif';
+        ctx.fillText(`${proj.version || 'v1.0'}  ·  ${sMeta.label}`, PROJ_X + 16, pos.topY + 50);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 11px Inter, system-ui, sans-serif';
+        ctx.fillText(
+          `${vers.length} ver.` + (pMs.total > 0 ? `  ·  ${pMs.done}/${pMs.total} hitos` : ''),
+          PROJ_X + 16,
+          pos.topY + 70
+        );
+
+        vers.forEach((v, j) => {
+          const vx = VER_START_X + j * (VER_W + VER_GAP_X);
+          const vy = TOP_HEADER + i * ROW_H + Math.round((ROW_H - VER_H) / 2);
+          const vMidY = vy + Math.round(VER_H / 2);
+          const prevX = j === 0 ? PROJ_X + PROJ_W : vx - VER_GAP_X;
+          const vStatus = VERSION_STATUS_META[v.status] ? v.status : 'pending';
+          const vColor = vStatus === 'done' ? '#34d399' : (vStatus === 'in_progress' ? '#22d3ee' : (isMajorVersion(v.ver) ? '#fbbf24' : '#818cf8'));
+
+          ctx.strokeStyle = vColor;
+          ctx.lineWidth = 2;
+          if (vStatus === 'pending') ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(prevX, pos.y);
+          ctx.lineTo(vx, vMidY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          roundRect(vx, vy, VER_W, VER_H, 14);
+          ctx.fillStyle = vStatus === 'done' ? 'rgba(16, 185, 129, 0.14)' : (vStatus === 'in_progress' ? 'rgba(6, 182, 212, 0.16)' : 'rgba(30, 41, 59, 0.8)');
+          ctx.fill();
+          ctx.strokeStyle = vColor;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 13px Inter, system-ui, sans-serif';
+          ctx.fillText(String(v.ver || ''), vx + 12, vy + 24);
+
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '500 11px Inter, system-ui, sans-serif';
+          const noteLines = wrapText(v.notes || 'Sin notas.', VER_W - 24, 2);
+          noteLines.forEach((nl, li) => ctx.fillText(nl, vx + 12, vy + 46 + li * 16));
+        });
+      });
+
+      // Pie de marca
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      ctx.fillText('ProyectMapG v1.4 · RDev × Gemini • Hub', PAD_X, logicalH - 22);
+
+      try {
+        const dataUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `proyectmapg_arbol_${dateStr}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        UIAudio.save();
+        showToast('Árbol exportado en PNG HD.');
+        return dataUrl;
+      } catch (_) {
+        showToast('No se pudo exportar la imagen PNG.');
+        return false;
+      }
+    }
+
     function init() {
         loadState();
         el.hubTitle.textContent = state.hubTitle;
@@ -2165,6 +2915,21 @@
         }
         syncFromCloud();
     }
+
+  window.PMG_API = {
+    hasDependencyCycle,
+    addProjectDependency,
+    removeProjectDependency,
+    getProjectDependencies,
+    getUnmetDependencies,
+    addProjectMilestone,
+    cycleMilestoneStatus,
+    removeProjectMilestone,
+    getProjectMilestones,
+    normalizeBuiltInProjects,
+    exportTreePng,
+    getState: () => state,
+  };
 
 
   window.addEventListener('DOMContentLoaded', init);

@@ -121,7 +121,7 @@
       }
       const def = defaultsById.get(p.id);
       if (!def) return p;
-      if (p.id === 'proj_proyectmapg' && (!p.version || p.version === 'v1.2')) {
+      if (p.id === 'proj_proyectmapg' && (!p.version || p.version === 'v1.2' || p.version === 'v1.3')) {
         return { ...p, version: def.version, description: def.description, tasks: def.tasks };
       }
       if (p.id === 'proj_iatlas' && (!p.version || p.version === 'v1.1' || p.version === 'v1.2' || p.version === 'v1.3' || p.version === 'v1.4' || p.version === 'v1.5')) {
@@ -165,6 +165,12 @@
       } else {
         mapped.push(cosmosItem);
       }
+    }
+
+    const pmgIdx = mapped.findIndex((p) => p && p.id === 'proj_proyectmapg');
+    if (pmgIdx > 0) {
+      const [pmgItem] = mapped.splice(pmgIdx, 1);
+      mapped.unshift(pmgItem);
     }
 
     return mapped;
