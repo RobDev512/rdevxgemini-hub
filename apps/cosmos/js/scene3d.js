@@ -894,20 +894,84 @@ window.COSMOS_SCENE3D = (function () {
     const belt = buildChunkedPointCloud(astPos, null, { color: 0xcbd5e1, size: 0.18, transparent: true, opacity: 0.58, depthWrite: false }, 3, 280, 1);
     group.add(belt);
 
-    // 1,400 Troyanos de Júpiter (L4 y L5 a ±60°)
+    // 1,400 Troyanos de Júpiter (L4 · Griegos y L5 · Troyanos, bloqueados a ±60°)
     const trojanCount = 1400;
     const tPos = new Float32Array(trojanCount * 3);
     const tCol = new Float32Array(trojanCount * 3);
-    const trA = new THREE.Color('#fcd34d'); const trB = new THREE.Color('#cbd5e1');
+    const trojanPal = [
+      new THREE.Color('#cbd5e1'),
+      new THREE.Color('#d6c6b8'),
+      new THREE.Color('#e5c88c'),
+      new THREE.Color('#94a3b8'),
+    ];
+    const jupBaseAngle = 0.9;
+    const jupBaseR = 17.6;
+    const gaussT = () => (rand() + rand() + rand() - 1.5) / 1.5;
     for (let i = 0; i < trojanCount; i += 1) {
       const side = i % 2 === 0 ? Math.PI / 3 : -Math.PI / 3;
-      const a = 0.9 + side + (rand() - 0.5) * 0.45;
-      const r = 17.6 + (rand() - 0.5) * 1.9;
-      tPos[i * 3] = Math.cos(a) * r; tPos[i * 3 + 1] = (rand() - 0.5) * 1.1; tPos[i * 3 + 2] = Math.sin(a) * r;
-      const c = rand() > 0.4 ? trA : trB;
-      tCol[i * 3] = c.r; tCol[i * 3 + 1] = c.g; tCol[i * 3 + 2] = c.b;
+      const aSpread = gaussT() * 0.58;
+      const a = jupBaseAngle + side + aSpread;
+      const r = jupBaseR + gaussT() * 1.45;
+      tPos[i * 3] = Math.cos(a) * r;
+      tPos[i * 3 + 1] = gaussT() * 1.35;
+      tPos[i * 3 + 2] = Math.sin(a) * r;
+      const c = trojanPal[Math.floor(rand() * trojanPal.length)];
+      const br = 0.58 + rand() * 0.42;
+      tCol[i * 3] = c.r * br; tCol[i * 3 + 1] = c.g * br; tCol[i * 3 + 2] = c.b * br;
     }
-    const trojans = buildChunkedPointCloud(tPos, tCol, { size: 0.17, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }, 2, 280, 1);
+    const trojans = buildChunkedPointCloud(tPos, tCol, { size: 0.14, vertexColors: true, transparent: true, opacity: 0.44, depthWrite: false }, 2, 280, 1);
+    const regionHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    regionHitMat.userData.baseOpacity = 0;
+
+    // Hit mesh completo del Cinturón Principal de Asteroides (2.2–3.3 UA)
+    const mainBeltGeo = new THREE.TorusGeometry(14.95, 1.35, 10, 64);
+    mainBeltGeo.rotateX(Math.PI / 2);
+    const mainBeltHit = new THREE.Mesh(mainBeltGeo, regionHitMat);
+    mainBeltHit.scale.set(1, 0.5, 1);
+    group.add(mainBeltHit);
+    const mainBeltAnchor = new THREE.Object3D();
+    mainBeltAnchor.position.set(10.6, 0, -10.6);
+    group.add(mainBeltAnchor);
+    registerPickable(mainBeltHit, {
+      layer: 1, id: 'lm_main_belt', name: 'Cinturón de Asteroides',
+      subtitle: '2.2–3.3 UA · Entre Marte y Júpiter',
+      fact: 'Alberga millones de cuerpos rocosos y metálicos remanentes de la formación del Sistema Solar; Ceres concentra casi un tercio de su masa total.',
+      color: '#cbd5e1', inspectDist: 22, isRegionHit: true, getObject: () => mainBeltAnchor,
+    }, true);
+
+    // Hit arcs completos para Troyanos L4 (Griegos) y L5 (Troyanos), girando junto a Júpiter
+    const l4Ang = jupBaseAngle + Math.PI / 3;
+    const l5Ang = jupBaseAngle - Math.PI / 3;
+    const arcSpan = 1.18;
+    const l4Geo = new THREE.TorusGeometry(jupBaseR, 1.75, 8, 24, arcSpan);
+    l4Geo.rotateZ(l4Ang - arcSpan / 2);
+    l4Geo.rotateX(Math.PI / 2);
+    const l4Hit = new THREE.Mesh(l4Geo, regionHitMat);
+    trojans.add(l4Hit);
+    const l4Anchor = new THREE.Object3D();
+    l4Anchor.position.set(Math.cos(l4Ang) * jupBaseR, 0, Math.sin(l4Ang) * jupBaseR);
+    trojans.add(l4Anchor);
+    registerPickable(l4Hit, {
+      layer: 1, id: 'lm_trojans_l4', name: 'Troyanos L4',
+      subtitle: '5.20 UA · Campo Griego (+60°)',
+      fact: 'Enjambre real de miles de asteroides atrapados en el punto de Lagrange L4, siempre 60° delante de Júpiter.',
+      color: '#e5c88c', inspectDist: 16, isRegionHit: true, getObject: () => l4Anchor,
+    }, true);
+
+    const l5Geo = new THREE.TorusGeometry(jupBaseR, 1.75, 8, 24, arcSpan);
+    l5Geo.rotateZ(l5Ang - arcSpan / 2);
+    l5Geo.rotateX(Math.PI / 2);
+    const l5Hit = new THREE.Mesh(l5Geo, regionHitMat);
+    trojans.add(l5Hit);
+    const l5Anchor = new THREE.Object3D();
+    l5Anchor.position.set(Math.cos(l5Ang) * jupBaseR, 0, Math.sin(l5Ang) * jupBaseR);
+    trojans.add(l5Anchor);
+    registerPickable(l5Hit, {
+      layer: 1, id: 'lm_trojans_l5', name: 'Troyanos L5',
+      subtitle: '5.20 UA · Campo Troyano (−60°)',
+      fact: 'Segundo enjambre de asteroides atrapado en equilibrio gravitacional en L5, siempre 60° detrás de Júpiter.',
+      color: '#d6c6b8', inspectDist: 16, isRegionHit: true, getObject: () => l5Anchor,
+    }, true);
     group.add(trojans);
 
     const kCount = 8000;
@@ -954,8 +1018,19 @@ window.COSMOS_SCENE3D = (function () {
     group.add(halleyGroup);
     registerPickable(halleyCore, { layer: 1, id: 'lm_halley', name: 'Cometa Halley', subtitle: 'Órbita elíptica · ~75 años', fact: 'El cometa periódico más célebre; su cola de gas ionizado siempre apunta lejos del Sol.', color: '#67e8f9', inspectDist: 3.2, getObject: () => halleyGroup }, false);
 
+    // Hit mesh completo del Cinturón de Kuiper (30–50 UA)
+    const kuiperGeo = new THREE.TorusGeometry(39.0, 6.4, 10, 64);
+    kuiperGeo.rotateX(Math.PI / 2);
+    const kuiperHit = new THREE.Mesh(kuiperGeo, regionHitMat);
+    kuiperHit.scale.set(1, 0.34, 1);
+    group.add(kuiperHit);
     const kuiperAnchor = new THREE.Object3D(); kuiperAnchor.position.set(-37, 0, -10); group.add(kuiperAnchor);
-    landmarks.push({ layer: 1, id: 'lm_kuiper', name: 'Cinturón de Kuiper', subtitle: '30–50 UA · Objetos helados', fact: 'Segundo gran cinturón de cuerpos menores más allá de Neptuno.', color: '#93c5fd', inspectDist: 32, getObject: () => kuiperAnchor });
+    registerPickable(kuiperHit, {
+      layer: 1, id: 'lm_kuiper', name: 'Cinturón de Kuiper',
+      subtitle: '30–50 UA · Objetos helados transneptunianos',
+      fact: 'Segundo gran cinturón más allá de Neptuno, hogar de Plutón, Haumea, Makemake y miles de mundos de hielo y cometas de periodo corto.',
+      color: '#93c5fd', inspectDist: 34, isRegionHit: true, getObject: () => kuiperAnchor,
+    }, true);
 
     registerMaterialFade(group);
     return { group, data: { sun, planets, belt, trojans, kuiper, dwarfs: dwarfEntries, halleyGroup, earthLocalPos } };
@@ -1890,15 +1965,21 @@ window.COSMOS_SCENE3D = (function () {
     }
     raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
     const hits = raycaster.intersectObjects(visMeshes, false);
-    if (hits && hits.length > 0 && hits[0].object && hits[0].object.userData.pickInfo) return hits[0].object.userData.pickInfo;
+    if (hits && hits.length > 0) {
+      const solidHit = hits.find((h) => h.object && h.object.userData.pickInfo && !h.object.userData.pickInfo.isRegionHit);
+      if (solidHit) return solidHit.object.userData.pickInfo;
+      if (hits[0].object && hits[0].object.userData.pickInfo) return hits[0].object.userData.pickInfo;
+    }
 
     const sxT = clientX - rect.left; const syT = clientY - rect.top;
     let bestInfo = null; let bestDist = 22; const v = new THREE.Vector3();
     for (let i = 0; i < visMeshes.length; i += 1) {
+      const info = visMeshes[i].userData.pickInfo;
+      if (!info || info.isRegionHit) continue;
       visMeshes[i].getWorldPosition(v); v.project(camera);
       if (v.z < -1 || v.z > 1) continue;
       const d = Math.hypot((v.x * 0.5 + 0.5) * rect.width - sxT, (-v.y * 0.5 + 0.5) * rect.height - syT);
-      if (d < bestDist) { bestDist = d; bestInfo = visMeshes[i].userData.pickInfo; }
+      if (d < bestDist) { bestDist = d; bestInfo = info; }
     }
     return bestInfo;
   }
@@ -1950,9 +2031,9 @@ window.COSMOS_SCENE3D = (function () {
     const d1 = layerData[1];
     if (d1) {
       d1.sun.rotation.y = simTime * 0.14 * rotation;
-      d1.belt.rotation.y = simTime * 0.07 * rotation;
-      if (d1.trojans) d1.trojans.rotation.y = simTime * 0.42 * 0.32 * rotation;
-      d1.kuiper.rotation.y = simTime * 0.022 * rotation;
+      d1.belt.rotation.y = -simTime * 0.07 * rotation;
+      if (d1.trojans) d1.trojans.rotation.y = -simTime * 0.42 * 0.32 * rotation;
+      d1.kuiper.rotation.y = -simTime * 0.022 * rotation;
       if (d1.halleyGroup) {
         const ha = simTime * 0.28 * rotation + 1.2;
         const hx = Math.cos(ha) * 26 - 14; const hz = Math.sin(ha) * 10.5; const hy = Math.sin(ha) * 5.2;
