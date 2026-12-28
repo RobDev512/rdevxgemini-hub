@@ -235,13 +235,13 @@ window.PMG_DATA = {
       priority: 'alta',
       targetDate: '2026',
       url: '../cosmos/',
-      description: 'Explorador y sandbox 3D interactivo (Three.js) con zoom logarítmico continuo en 7 escalas: Tierra y Luna → Sistema Solar → Vecindario Estelar → Vía Láctea → Grupo Local y Laniakea → Universo Observable → Multiverso. Incluye Tour Cósmico, parámetros H₀/Rotación/Energía Oscura Λ, comparador real (18 objetos), música cósmica y PNG HD 2×.',
+      description: 'Explorador 3D interactivo (Three.js) en 9 escalas continuas: Tierra-Luna → Sistema Solar (20 lunas, 4 anillos, Troyanos, Kuiper) → 40 Estrellas y Oort → Vía Láctea (60k + Sagitario A*) → Campo Profundo HD (1,550 galaxias 512px + 75k) → Laniakea (90k) → Red Cósmica (80k) → Universo CMB → Multiverso (37.5k). Con Cámara Libre, Frustum Culling, Tour MP4, comparador (18) y PNG HD.',
       tags: ['Three.js', 'Astronomía', 'Multiescala', 'Sandbox', '3D'],
       progress: 100,
       tasks: [
-        { id: 't_cos_1', text: 'Motor 3D logarítmico continuo en 7 escalas con texturas procedurales y Red Cósmica', done: true },
-        { id: 't_cos_2', text: 'Tour Cósmico, parámetros H₀ / Rotación / Energía Oscura Λ y etiquetas flotantes interactivas', done: true },
-        { id: 't_cos_3', text: 'Comparador real de 18 objetos, audio cinemático con volumen, PNG HD 2× y Auto-Sync Admin', done: true },
+        { id: 't_cos_1', text: '9 escalas 3D con Frustum Culling, galaxias HD 512px (1,550 + 75k), Red Cósmica 80k y Multiverso 37.5k', done: true },
+        { id: 't_cos_2', text: 'Cámara Libre, selector desplegable responsivo, 789 astros seleccionables y parámetros H₀ / Rotación / Λ', done: true },
+        { id: 't_cos_3', text: 'Tour Cósmico grabable en MP4 con audio espacial, comparador real (18), PNG HD 2× y Auto-Sync Admin', done: true },
       ],
     },
     {
@@ -601,13 +601,13 @@ window.PMG_DATA = {
       { id: 'v_gr20', ver: 'v2.0', status: 'pending', notes: 'Modo Misión Espacial (sonda, transferencias de Hohmann, asistencia gravitacional) y export GIF/WebM' },
     ],
     proj_cosmos_sandbox: [
-      { id: 'v_co10', ver: 'v1.0', status: 'done', notes: '7 escalas logarítmicas 3D, Tour Cósmico, H₀/Rotación/Λ, comparador (18 objetos) y PNG HD' },
+      { id: 'v_co10', ver: 'v1.0', status: 'done', notes: '9 escalas 3D (Campo Profundo HD, Red Cósmica, Multiverso 37.5k), Cámara Libre, Tour MP4, comparador y PNG HD' },
       { id: 'v_co11', ver: 'v1.1', status: 'pending', notes: 'Escala subatómica y microscópica (átomo → célula → humano → Tierra)' },
       { id: 'v_co12', ver: 'v1.2', status: 'pending', notes: 'Línea temporal cósmica (Big Bang → estrellas → presente → muerte térmica)' },
       { id: 'v_co13', ver: 'v1.3', status: 'pending', notes: 'Fichas astrofísicas ampliadas, buscador de objetos y marcadores guardados' },
       { id: 'v_co14', ver: 'v1.4', status: 'pending', notes: 'Modo Comparación en vivo 3D lado a lado dentro del escenario espacial' },
       { id: 'v_co15', ver: 'v1.5', status: 'pending', notes: 'Recorridos guiados compartibles por enlace (#rdev) y narración de voz opcional' },
-      { id: 'v_co20', ver: 'v2.0', status: 'pending', notes: 'Catálogo real (exoplanetas NASA/Gaia), modo VR/panorámico y export WebM' },
+      { id: 'v_co20', ver: 'v2.0', status: 'pending', notes: 'Catálogo real en vivo (exoplanetas NASA/Gaia), modo VR/panorámico y simulador de colisión de galaxias' },
     ],
   },
 };

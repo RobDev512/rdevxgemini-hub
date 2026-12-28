@@ -875,12 +875,44 @@
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];
-      if (
-        (!Array.isArray(cosmos.versions) || cosmos.versions.length <= 1) &&
-        DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox
-      ) {
-        cosmos.versions = cloneDeep(DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox);
-        changed = true;
+      const cosmosDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_cosmos_sandbox')
+        : null;
+      const defaultVers = DEFAULT_VERSIONS_BY_ID.proj_cosmos_sandbox;
+
+      if (cosmosDef) {
+        if (!cosmos.description || /7\s+escalas/i.test(cosmos.description)) {
+          cosmos.description = cosmosDef.description;
+          changed = true;
+        }
+        if (
+          !Array.isArray(cosmos.tasks) ||
+          cosmos.tasks.some((t) => /7\s+escalas/i.test((t && t.text) || ''))
+        ) {
+          cosmos.tasks = cloneDeep(cosmosDef.tasks);
+          changed = true;
+        }
+      }
+
+      if (defaultVers) {
+        if (!Array.isArray(cosmos.versions) || cosmos.versions.length <= 1) {
+          cosmos.versions = cloneDeep(defaultVers);
+          changed = true;
+        } else {
+          const defV10 = defaultVers.find((v) => v && v.ver === 'v1.0');
+          const defV20 = defaultVers.find((v) => v && v.ver === 'v2.0');
+          cosmos.versions.forEach((v) => {
+            if (!v) return;
+            if (v.ver === 'v1.0' && defV10 && /7\s+escalas/i.test(v.notes || '')) {
+              v.notes = defV10.notes;
+              changed = true;
+            }
+            if (v.ver === 'v2.0' && defV20 && /export\s+WebM/i.test(v.notes || '')) {
+              v.notes = defV20.notes;
+              changed = true;
+            }
+          });
+        }
       }
 
       const gravityIdxBefore = projects.findIndex(

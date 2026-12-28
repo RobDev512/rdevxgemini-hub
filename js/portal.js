@@ -95,7 +95,15 @@
     const mapped = projects.map((p) => {
       if (isCosmosMatch(p)) {
         const cosmosDef = defaultsById.get('proj_cosmos_sandbox');
-        if (cosmosDef && (p.status !== 'published' || !p.url || !p.version || p.version === 'Idea' || p.version === 'v0.1')) {
+        if (
+          cosmosDef &&
+          (p.status !== 'published' ||
+            !p.url ||
+            !p.version ||
+            p.version === 'Idea' ||
+            p.version === 'v0.1' ||
+            /7\s+escalas/i.test(p.description || ''))
+        ) {
           return {
             ...p,
             emoji: cosmosDef.emoji,
