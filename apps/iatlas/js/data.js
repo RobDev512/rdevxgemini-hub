@@ -34,12 +34,13 @@ desktopNote: 'Windows y macOS (Claude Desktop + MCP + Claude Code)',
 openRouterPrefixes: ['anthropic/'],
 syncRule: {
 prefixes: ['anthropic/'],
-flagshipRx: /(opus|fable|sonnet)/i,
-excludeRx: /(instant|claude-2|claude-1|:free|:beta)/i
+flagshipRx: /(fable|opus|sonnet|haiku)/i,
+tierOrder: [/fable/i, /opus/i, /sonnet/i, /haiku/i],
+excludeRx: /(mythos|model[-_ ]?7|cyber|instant|claude-2|claude-1|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Claude Opus 5.6',
-lineup: ['Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Fable 5.2 Max'],
-subModels: 'Claude Opus 5.6, Claude Sonnet 5.6, Claude Fable 5.2 Max · 1M de contexto + conectores MCP',
+model: 'Claude Fable 5.2',
+lineup: ['Claude Fable 5.2', 'Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Haiku 5.5'],
+subModels: 'Claude Fable 5.2, Claude Opus 5.6, Claude Sonnet 5.6, Claude Haiku 5.5 · 1M de contexto + conectores MCP',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Conectores MCP nativos',
 contextText: '1M tokens',
 aaIndex: 65,
@@ -54,17 +55,19 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / Pro $20 / Max $100+',
 apiPricing: {
-  inputPerM: 5.00,
-  outputPerM: 25.00,
-  cachedInputPerM: 0.50,
+  inputPerM: 8.00,
+  outputPerM: 40.00,
+  cachedInputPerM: 0.80,
   subMonthlyUsd: 20,
   subLabel: 'Claude Pro ($20/mes)',
   tiers: [
-    { id: 'claude-flagship', label: 'Claude Opus 5.6', tier: 'Flagship', inputPerM: 5.00, outputPerM: 25.00, cachedInputPerM: 0.50 },
-    { id: 'claude-balanced', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.30 }
+    { id: 'claude-fable', label: 'Claude Fable 5.2', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 0.80 },
+    { id: 'claude-opus', label: 'Claude Opus 5.6', tier: 'Flagship / Pro', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 0.40 },
+    { id: 'claude-sonnet', label: 'Claude Sonnet 5.6', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.20 },
+    { id: 'claude-haiku', label: 'Claude Haiku 5.5', tier: 'Rápido / Ligero', inputPerM: 0.10, outputPerM: 0.50, cachedInputPerM: 0.01 }
   ]
 },
-summary: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por Claude Opus 5.6 con 1M de contexto y conectores MCP nativos.',
+summary: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por Claude Fable 5.2 con 1M de contexto y conectores MCP nativos.',
 summaryTemplate: 'Líder absoluto en razonamiento agéntico, programación y WebDev impulsado por {{model}} ({{context}}), con familia activa {{lineup}} y servidores MCP nativos.',
 pros: [
 'Referente #1 en arquitectura de software, terminal y desarrollo web agéntico.',
@@ -93,12 +96,13 @@ desktopNote: 'Windows y macOS (App oficial + voz y Codex)',
 openRouterPrefixes: ['openai/'],
 syncRule: {
 prefixes: ['openai/'],
-flagshipRx: /(gpt-[5-9]|o[3-9]|astra|sol|luna)/i,
-excludeRx: /(whisper|tts|dall|embedding|moderation|realtime|audio|batch|oss|:free|:beta)/i
+flagshipRx: /(gpt-[5-9]|o[3-9]|astra|sol|terra|luna)/i,
+tierOrder: [/astra/i, /\bo[3-9]\b/i, /gpt-[5-9](?:\.\d+)?(?!.*(sol|terra|mini|nano|chat|instant))/i, /sol/i, /terra/i, /mini|nano|instant/i],
+excludeRx: /(cyber|gpt[-_ ]?ada|\bada\b|whisper|tts|dall|embedding|moderation|realtime|audio|batch|tee|oss|:free|:beta|:extended)/i
 },
 model: 'GPT-6.3 Astra',
-lineup: ['GPT-6.3 Astra', 'GPT-6.2 Sol', 'GPT-Live 1.2'],
-subModels: 'GPT-6.3 Astra, GPT-6.2 Sol, GPT-Live 1.2 · Voz en vivo e imagen nativa',
+lineup: ['GPT-6.3 Astra', 'GPT-6.2 Astra', 'GPT-6.2 Sol', 'GPT-6.1 Terra'],
+subModels: 'GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra · Voz en vivo e imagen nativa',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Voz en vivo e imagen integrada',
 contextText: '400K–1M tokens',
 aaIndex: 62,
@@ -113,14 +117,15 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / Plus $20 / Pro $200',
 apiPricing: {
-  inputPerM: 2.50,
-  outputPerM: 10.00,
-  cachedInputPerM: 0.625,
+  inputPerM: 8.00,
+  outputPerM: 40.00,
+  cachedInputPerM: 2.00,
   subMonthlyUsd: 20,
   subLabel: 'ChatGPT Plus ($20/mes)',
   tiers: [
-    { id: 'chatgpt-flagship', label: 'GPT-6.3 Astra', tier: 'Flagship', inputPerM: 2.50, outputPerM: 10.00, cachedInputPerM: 0.625 },
-    { id: 'chatgpt-fast', label: 'GPT-6.2 Sol', tier: 'Rápido', inputPerM: 0.40, outputPerM: 1.60, cachedInputPerM: 0.10 }
+    { id: 'chatgpt-astra', label: 'GPT-6.3 Astra', tier: 'Máxima inteligencia', inputPerM: 8.00, outputPerM: 40.00, cachedInputPerM: 2.00 },
+    { id: 'chatgpt-sol', label: 'GPT-6.2 Sol', tier: 'Equilibrado', inputPerM: 2.00, outputPerM: 10.00, cachedInputPerM: 0.50 },
+    { id: 'chatgpt-terra', label: 'GPT-6.1 Terra', tier: 'Rápido / Ligero', inputPerM: 1.00, outputPerM: 5.00, cachedInputPerM: 0.25 }
   ]
 },
 summary: 'Asistente multimodal todo-en-uno encabezado por GPT-6.3 Astra con voz en tiempo real, investigación profunda y generación de imágenes integrada.',
@@ -152,12 +157,13 @@ desktopNote: 'App de escritorio + integración Workspace, Android y Antigravity'
 openRouterPrefixes: ['google/'],
 syncRule: {
 prefixes: ['google/'],
-flagshipRx: /(gemini-[3-9]|neon|carbon|helium|titanium|pro|flash)/i,
-excludeRx: /(gemma|embedding|imagen|veo|learnlm|banana|:free|:beta)/i
+flagshipRx: /(gemini-[3-9]|carbon|argon|neon|helium|hydrogen|titanium|pro|flash)/i,
+tierOrder: [/carbon|argon|ultra/i, /neon|\bpro\b/i, /helium|hydrogen|flash(?!.*lite)/i, /lite|nano/i],
+excludeRx: /(gemma|embedding|imagen|veo|learnlm|banana|lyria|omni-1|image|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Gemini 4 Neon',
-lineup: ['Gemini 4 Neon', 'Gemini Helium', 'Gemini 4 Carbon'],
-subModels: 'Gemini 4 Neon, Gemini Helium (ultra rápido), Gemini 4 Carbon · Contexto 1M–2M',
+model: 'Gemini 4 Carbon',
+lineup: ['Gemini 4 Carbon', 'Gemini 4 Argon', 'Gemini 4 Neon', 'Gemini Helium', 'Gemini 4 Hydrogen'],
+subModels: 'Gemini 4 Carbon, Gemini 4 Argon, Gemini 4 Neon, Gemini Helium y Hydrogen · Contexto 1M–2M',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Multimodalidad nativa Google',
 contextText: '1M–2M tokens',
 aaIndex: 62,
@@ -172,17 +178,19 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / AI Pro $19.99 / Ultra',
 apiPricing: {
-  inputPerM: 1.25,
-  outputPerM: 10.00,
-  cachedInputPerM: 0.31,
+  inputPerM: 4.00,
+  outputPerM: 20.00,
+  cachedInputPerM: 1.00,
   subMonthlyUsd: 19.99,
   subLabel: 'Google AI Pro ($19.99/mes)',
   tiers: [
-    { id: 'gemini-flagship', label: 'Gemini 4 Neon', tier: 'Flagship', inputPerM: 1.25, outputPerM: 10.00, cachedInputPerM: 0.31 },
-    { id: 'gemini-fast', label: 'Gemini Helium', tier: 'Ultra rápido', inputPerM: 0.15, outputPerM: 0.60, cachedInputPerM: 0.04 }
+    { id: 'gemini-carbon', label: 'Gemini 4 Carbon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
+    { id: 'gemini-argon', label: 'Gemini 4 Argon', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
+    { id: 'gemini-neon', label: 'Gemini 4 Neon', tier: 'Flagship / Pro', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.75 },
+    { id: 'gemini-helium', label: 'Gemini Helium', tier: 'Rápido / Ligero', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375 }
   ]
 },
-summary: 'Multimodalidad nativa líder con Gemini 4 Neon y Gemini Helium, ventana de 1M–2M de contexto e integración total con Google Workspace, Android y Antigravity.',
+summary: 'Multimodalidad nativa líder con Gemini 4 Carbon, Argon y Neon, ventana de 1M–2M de contexto e integración total con Google Workspace, Android y Antigravity.',
 summaryTemplate: 'Multimodalidad nativa líder con {{model}} ({{context}}) y la línea {{lineup}}. Analiza video, audio, PDFs extensos y código conectado con Google Workspace y Antigravity.',
 pros: [
 'Comprensión nativa de video, audio, PDFs masivos y código en Canvas.',
@@ -211,14 +219,15 @@ desktopNote: 'Web y app móvil (independiente de Meta AI)',
 openRouterPrefixes: ['meta/'],
 syncRule: {
 prefixes: ['meta/', 'meta-llama/'],
-flagshipRx: /(muse|wonder|ember|glimmer)/i,
-excludeRx: /(llama|guard|image|:free|:beta)/i
+flagshipRx: /(muse|wonder|spark|ember|glimmer)/i,
+tierOrder: [/wonder/i, /spark/i, /glimmer/i, /ember/i],
+excludeRx: /(llama|guard|image|cyber|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Muse Wonder Full',
-lineup: ['Muse Wonder Full', 'Muse Ember 1.1', 'Muse Glimmer 1.5'],
-subModels: 'Muse Wonder Full (agente frontera) · Muse Ember 1.1 y Glimmer 1.5 (rápidos)',
+model: 'Muse Wonder',
+lineup: ['Muse Wonder', 'Muse Spark 1.3', 'Muse Glimmer 1.5', 'Muse Ember 1.1'],
+subModels: 'Muse Wonder (agente frontera) · Muse Spark 1.3, Glimmer 1.5 y Ember 1.1',
 subModelsTemplate: 'Familia Muse activa: {{lineup}} · Contexto: {{context}} · Separado de Meta AI',
-contextText: '256K tokens',
+contextText: '1M tokens',
 aaIndex: 50,
 aaExact: 50.0,
 aaDetail: 'App Agente · Ember/Wonder',
@@ -232,17 +241,19 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 app / Muse Code Pro desde $50',
 apiPricing: {
-  inputPerM: 2.00,
-  outputPerM: 8.00,
-  cachedInputPerM: 0.50,
+  inputPerM: 4.00,
+  outputPerM: 20.00,
+  cachedInputPerM: 1.00,
   subMonthlyUsd: 50,
   subLabel: 'Muse Code Pro ($50/mes)',
   tiers: [
-    { id: 'muse-flagship', label: 'Muse Wonder Full', tier: 'Flagship', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: 0.50 },
-    { id: 'muse-fast', label: 'Muse Ember 1.1', tier: 'Rápido', inputPerM: 0.35, outputPerM: 1.40, cachedInputPerM: 0.09 }
+    { id: 'muse-wonder', label: 'Muse Wonder', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 20.00, cachedInputPerM: 1.00 },
+    { id: 'muse-spark', label: 'Muse Spark 1.3', tier: 'Flagship / Pro', inputPerM: 1.25, outputPerM: 4.25, cachedInputPerM: 0.30 },
+    { id: 'muse-glimmer', label: 'Muse Glimmer 1.5', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 },
+    { id: 'muse-ember', label: 'Muse Ember 1.1', tier: 'Rápido / Ligero', inputPerM: 0.07, outputPerM: 0.35, cachedInputPerM: 0.02 }
   ]
 },
-summary: 'App agente autónoma de Meta (separada de Meta AI): Muse Wonder Full lidera en tareas agénticas junto a Muse Ember 1.1 y Glimmer 1.5.',
+summary: 'App agente autónoma de Meta (separada de Meta AI): Muse Wonder lidera en tareas agénticas junto a Muse Spark 1.3, Glimmer 1.5 y Ember 1.1.',
 summaryTemplate: 'App agente autónoma de Meta (independiente de Meta AI) impulsada por {{model}} ({{context}}) junto a {{lineup}}, pensada para proyectos largos y código autónomo.',
 pros: [
 '#4 global en inteligencia agéntica con Muse Wonder Full y gran adopción con Ember/Glimmer.',
@@ -272,11 +283,12 @@ openRouterPrefixes: ['moonshotai/'],
 syncRule: {
 prefixes: ['moonshotai/'],
 flagshipRx: /(kimi|moonshot)/i,
-excludeRx: /(:free|:beta)/i
+tierOrder: [/\bpro\b/i, /kimi-k\d+(?:\.\d+)?(?:-code)?\b(?!.*flash)/i, /flash/i],
+excludeRx: /(batch|tee|:free|:beta|:extended)/i
 },
-model: 'Kimi K3.2 Flash',
-lineup: ['Kimi K3.2 Flash', 'Kimi K3.1 Pro'],
-subModels: 'Kimi K3.2 Flash y K3.1 Pro · Lectura masiva, STEM y terminal agéntica',
+model: 'Kimi K3.1 Pro',
+lineup: ['Kimi K3.1 Pro', 'Kimi K3', 'Kimi K3.2 Flash', 'Kimi K2.7 Code'],
+subModels: 'Kimi K3.1 Pro, Kimi K3, Kimi K3.2 Flash y K2.7 Code · Lectura masiva, STEM y terminal agéntica',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Especialista en documentos largos',
 contextText: '1M tokens',
 aaIndex: 47,
@@ -291,17 +303,18 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: '$0 / planes mensuales',
 apiPricing: {
-  inputPerM: 0.60,
-  outputPerM: 2.50,
-  cachedInputPerM: 0.15,
+  inputPerM: 0.30,
+  outputPerM: 8.00,
+  cachedInputPerM: 0.08,
   subMonthlyUsd: 19,
   subLabel: 'Kimi Pro ($19/mes)',
   tiers: [
-    { id: 'kimi-flagship', label: 'Kimi K3.2 Flash', tier: 'Flagship', inputPerM: 0.60, outputPerM: 2.50, cachedInputPerM: 0.15 },
-    { id: 'kimi-pro', label: 'Kimi K3.1 Pro', tier: 'Pro', inputPerM: 1.50, outputPerM: 6.00, cachedInputPerM: 0.38 }
+    { id: 'kimi-pro', label: 'Kimi K3.1 Pro', tier: 'Máxima inteligencia', inputPerM: 0.30, outputPerM: 8.00, cachedInputPerM: 0.08 },
+    { id: 'kimi-k3', label: 'Kimi K3', tier: 'Flagship / Pro', inputPerM: 0.19, outputPerM: 15.90, cachedInputPerM: 0.05 },
+    { id: 'kimi-flash', label: 'Kimi K3.2 Flash', tier: 'Equilibrado', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 }
   ]
 },
-summary: 'Referente en razonamiento largo, matemáticas, terminal y lectura de documentos masivos encabezado por Kimi K3.2 Flash.',
+summary: 'Referente en razonamiento largo, matemáticas, terminal y lectura de documentos masivos encabezado por Kimi K3.1 Pro.',
 summaryTemplate: 'Referente en razonamiento largo, STEM y terminal encabezado por {{model}} ({{context}}) junto a {{lineup}}. Ideal para analizar repositorios y PDFs técnicos enormes.',
 pros: [
 'Rendimiento sobresaliente en lectura de documentos técnicos extensos y terminal.',
@@ -331,10 +344,11 @@ openRouterPrefixes: ['qwen/'],
 syncRule: {
 prefixes: ['qwen/'],
 flagshipRx: /(qwen[3-9]|qwq)/i,
-excludeRx: /(embedding|rerank|vl-7b|:free|:beta)/i
+tierOrder: [/\bmax\b/i, /2\.4t|plus|coder/i, /flash|35b|27b|9b/i],
+excludeRx: /(embedding|rerank|vl-7b|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Qwen4-Max',
-lineup: ['Qwen4-Max', 'Qwen3 Coder', 'Qwen3 Next'],
+model: 'Qwen4 Max',
+lineup: ['Qwen4 Max', 'Qwen3.8 Max Prime', 'Qwen3.8 Omni Flash', 'Qwen4 35B A3B'],
 subModels: 'MoE 2.4T (71B activos) · Visión nativa texto/imagen/video · 1M contexto',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Ecosistema open-weight líder',
 contextText: '1M tokens',
@@ -350,17 +364,18 @@ pricingType: 'Open Source',
 priceTags: ['Open Source', 'Freemium'],
 priceText: 'App gratis / API accesible · Familia Open-Weight',
 apiPricing: {
-  inputPerM: 0.80,
-  outputPerM: 3.20,
-  cachedInputPerM: 0.20,
+  inputPerM: 1.42,
+  outputPerM: 4.27,
+  cachedInputPerM: 0.35,
   subMonthlyUsd: 0,
   subLabel: 'App gratuita / Open-Weight',
   tiers: [
-    { id: 'qwen-flagship', label: 'Qwen4-Max', tier: 'Flagship', inputPerM: 0.80, outputPerM: 3.20, cachedInputPerM: 0.20 },
-    { id: 'qwen-coder', label: 'Qwen3 Coder', tier: 'Código', inputPerM: 0.25, outputPerM: 1.00, cachedInputPerM: 0.06 }
+    { id: 'qwen-flagship', label: 'Qwen4 Max', tier: 'Máxima inteligencia', inputPerM: 1.42, outputPerM: 4.27, cachedInputPerM: 0.35 },
+    { id: 'qwen-prime', label: 'Qwen3.8 Max Prime', tier: 'Máxima inteligencia', inputPerM: 4.00, outputPerM: 12.00, cachedInputPerM: 1.00 },
+    { id: 'qwen-35b', label: 'Qwen4 35B A3B', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.15, cachedInputPerM: 0.005 }
   ]
 },
-summary: 'Arquitectura MoE de gran escala con Qwen4-Max, visión nativa en texto/imagen/video y uno de los mejores ecosistemas open-weight para correr en local.',
+summary: 'Arquitectura MoE de gran escala con Qwen4 Max, visión nativa en texto/imagen/video y uno de los mejores ecosistemas open-weight para correr en local.',
 summaryTemplate: 'Potente ecosistema abierto liderado por {{model}} ({{context}}) junto a {{lineup}}, con visión nativa y versiones open-weight ideales para correr local en tu GPU.',
 pros: [
 'Excelente desempeño en código, matemáticas y visión multimodal nativa.',
@@ -390,13 +405,14 @@ openRouterPrefixes: ['x-ai/'],
 syncRule: {
 prefixes: ['x-ai/'],
 flagshipRx: /(grok-[3-9])/i,
-excludeRx: /(vision-beta|:free|:beta)/i
+tierOrder: [/grok-[4-9](?:\.\d+)?(?!.*(fast|mini|lite))/i, /multi-agent/i, /fast|mini/i],
+excludeRx: /(vision-beta|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Grok 4.7 Xhigh',
-lineup: ['Grok 4.7 Xhigh', 'Grok 4.6'],
-subModels: 'Grok 4.7 Xhigh · Integración en vivo con X y Grok Imagine',
+model: 'Grok 4.7',
+lineup: ['Grok 4.7', 'Grok 4.6', 'Grok 4.5', 'Grok 4.20 Multi-Agent'],
+subModels: 'Grok 4.7 · Integración en vivo con X y Grok Imagine',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Noticias en tiempo real en X',
-contextText: '256K tokens',
+contextText: '500K tokens',
 aaIndex: 35,
 aaExact: 35.0,
 aaDetail: '35 pts · Tiempo Real X',
@@ -409,17 +425,17 @@ pricingType: 'Freemium',
 priceTags: ['Freemium'],
 priceText: 'Gratis limitado / SuperGrok $30',
 apiPricing: {
-  inputPerM: 3.00,
-  outputPerM: 15.00,
-  cachedInputPerM: 0.75,
+  inputPerM: 2.00,
+  outputPerM: 6.00,
+  cachedInputPerM: 0.50,
   subMonthlyUsd: 30,
   subLabel: 'SuperGrok ($30/mes)',
   tiers: [
-    { id: 'grok-flagship', label: 'Grok 4.7 Xhigh', tier: 'Flagship', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: 0.75 },
-    { id: 'grok-fast', label: 'Grok 4.6', tier: 'Rápido', inputPerM: 0.50, outputPerM: 2.00, cachedInputPerM: 0.125 }
+    { id: 'grok-flagship', label: 'Grok 4.7', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50 },
+    { id: 'grok-43', label: 'Grok 4.3', tier: 'Equilibrado', inputPerM: 1.25, outputPerM: 2.50, cachedInputPerM: 0.30 }
   ]
 },
-summary: 'Conectado en tiempo real al pulso de noticias y tendencias en X con Grok 4.7 Xhigh, estilo directo y generación visual propia.',
+summary: 'Conectado en tiempo real al pulso de noticias y tendencias en X con Grok 4.7, estilo directo y generación visual propia.',
 summaryTemplate: 'Conectado en tiempo real al pulso de X con {{model}} ({{context}}). Su línea {{lineup}} ofrece tono directo, búsqueda viva y generación visual integrada.',
 pros: [
 'Acceso en tiempo real a eventos, conversaciones y tendencias de X.',
@@ -449,13 +465,14 @@ openRouterPrefixes: ['deepseek/'],
 syncRule: {
 prefixes: ['deepseek/'],
 flagshipRx: /(deepseek-v|deepseek-r)/i,
-excludeRx: /(distill|:free|:beta)/i
+tierOrder: [/\bpro\b|\br1\b/i, /v[3-9](?:\.\d+)?(?!.*flash)/i, /flash/i],
+excludeRx: /(distill|batch|tee|:free|:beta|:extended)/i
 },
-model: 'DeepSeek V4.1 Flash 1214',
-lineup: ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash', 'DeepSeek V4 Pro'],
-subModels: 'DeepSeek V4.1 Flash 1214 · Pesos abiertos · Eficiencia extrema',
+model: 'DeepSeek V4 Pro 0813',
+lineup: ['DeepSeek V4 Pro 0813', 'DeepSeek V4.1 Flash 1214', 'DeepSeek V3.2', 'DeepSeek R1 0528'],
+subModels: 'DeepSeek V4 Pro 0813 y V4.1 Flash 1214 · Pesos abiertos · Eficiencia extrema',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Pesos abiertos y costo mínimo',
-contextText: '256K tokens',
+contextText: '1M tokens',
 aaIndex: 34,
 aaExact: 34.0,
 aaDetail: 'Open Source · Ultra Barato',
@@ -468,17 +485,18 @@ pricingType: 'Open Source',
 priceTags: ['Open Source', 'Gratis'],
 priceText: 'App gratis · Pesos abiertos y API económica',
 apiPricing: {
-  inputPerM: 0.14,
-  outputPerM: 0.55,
-  cachedInputPerM: 0.035,
+  inputPerM: 1.32,
+  outputPerM: 3.96,
+  cachedInputPerM: 0.33,
   subMonthlyUsd: 0,
   subLabel: 'App gratuita / Open Source',
   tiers: [
-    { id: 'deepseek-flagship', label: 'DeepSeek V4.1 Flash 1214', tier: 'Flagship', inputPerM: 0.14, outputPerM: 0.55, cachedInputPerM: 0.035 },
-    { id: 'deepseek-pro', label: 'DeepSeek V4 Pro', tier: 'Razonamiento', inputPerM: 0.45, outputPerM: 1.80, cachedInputPerM: 0.11 }
+    { id: 'deepseek-pro', label: 'DeepSeek V4 Pro 0813', tier: 'Máxima inteligencia', inputPerM: 1.32, outputPerM: 3.96, cachedInputPerM: 0.33 },
+    { id: 'deepseek-v32', label: 'DeepSeek V3.2', tier: 'Flagship / Pro', inputPerM: 0.26, outputPerM: 0.38, cachedInputPerM: 0.06 },
+    { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash 1214', tier: 'Equilibrado', inputPerM: 0.02, outputPerM: 0.10, cachedInputPerM: 0.005 }
   ]
 },
-summary: 'Referente open-source por su extraordinaria relación rendimiento/costo con DeepSeek V4.1 Flash 1214 en lógica, matemáticas y código.',
+summary: 'Referente open-source por su extraordinaria relación rendimiento/costo con DeepSeek V4 Pro 0813 y V4.1 Flash 1214 en lógica, matemáticas y código.',
 summaryTemplate: 'Referente open-source en rendimiento/costo con {{model}} ({{context}}) y la serie {{lineup}}. Ideal para programación y razonamiento a costo mínimo o en local.',
 pros: [
 'Pesos abiertos para auto-hospedaje y uso gratuito en web y móvil.',
@@ -507,17 +525,18 @@ desktopNote: 'Web (Le Chat) + CLI Mistral Vibe + pesos abiertos',
 openRouterPrefixes: ['mistralai/'],
 syncRule: {
 prefixes: ['mistralai/'],
-flagshipRx: /(mistral-[4-9]|large|codestral|devstral)/i,
-excludeRx: /(embed|ocr|moderation|voxtral|batch|:free|:beta)/i
+flagshipRx: /(large|medium|mistral-[4-9]|codestral|devstral|small|nano)/i,
+tierOrder: [/large/i, /medium|codestral|devstral/i, /small|flash/i, /nano|ministral|nemo/i],
+excludeRx: /(embed|ocr|moderation|voxtral|pixtral|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Mistral 5 Flash',
-lineup: ['Mistral 5 Flash', 'Mistral Large 4', 'Codestral'],
-subModels: 'Mistral 5 Flash · Pesos abiertos · Flash Answers · Ciberseguridad',
+model: 'Mistral Large 4',
+lineup: ['Mistral Large 4', 'Mistral Medium 3.5', 'Mistral 5 Flash', 'Mistral 5 Nano', 'Codestral 2508'],
+subModels: 'Mistral Large 4, Medium 3.5, 5 Flash y Codestral · Pesos abiertos · Ciberseguridad',
 subModelsTemplate: 'Familia activa: {{lineup}} · Contexto: {{context}} · Velocidad europea',
-contextText: '256K tokens',
+contextText: '1M tokens',
 aaIndex: 28,
 aaExact: 28.0,
-aaDetail: 'Open-Weight · Flash',
+aaDetail: 'Open-Weight · Large',
 lmArena: 1425,
 lmArenaNote: 'Velocidad europea + Open-Weight',
 rankBadge: '#9 LLM',
@@ -528,17 +547,19 @@ pricingType: 'Open Source',
 priceTags: ['Open Source', 'Freemium'],
 priceText: '$0 / Pro $14.99 · Pesos abiertos',
 apiPricing: {
-  inputPerM: 0.30,
-  outputPerM: 1.20,
-  cachedInputPerM: 0.08,
+  inputPerM: 0.70,
+  outputPerM: 2.10,
+  cachedInputPerM: 0.18,
   subMonthlyUsd: 14.99,
   subLabel: 'Mistral Pro ($14.99/mes)',
   tiers: [
-    { id: 'mistral-flagship', label: 'Mistral 5 Flash', tier: 'Flagship', inputPerM: 0.30, outputPerM: 1.20, cachedInputPerM: 0.08 },
-    { id: 'mistral-large', label: 'Mistral Large 4', tier: 'Large', inputPerM: 2.00, outputPerM: 6.00, cachedInputPerM: 0.50 }
+    { id: 'mistral-large', label: 'Mistral Large 4', tier: 'Máxima inteligencia', inputPerM: 0.70, outputPerM: 2.10, cachedInputPerM: 0.18 },
+    { id: 'mistral-medium', label: 'Mistral Medium 3.5', tier: 'Flagship / Pro', inputPerM: 1.50, outputPerM: 7.50, cachedInputPerM: 0.375 },
+    { id: 'mistral-flash', label: 'Mistral 5 Flash', tier: 'Equilibrado', inputPerM: 0.08, outputPerM: 0.24, cachedInputPerM: 0.02 },
+    { id: 'mistral-nano', label: 'Mistral 5 Nano', tier: 'Rápido / Ligero', inputPerM: 0.04, outputPerM: 0.12, cachedInputPerM: 0.01 }
   ]
 },
-summary: 'Asistente europeo ultrarrápido encabezado por Mistral 5 Flash con pesos abiertos, fuerte enfoque en privacidad, CLI y ciberseguridad.',
+summary: 'Asistente europeo ultrarrápido encabezado por Mistral Large 4 y 5 Flash con pesos abiertos, fuerte enfoque en privacidad, CLI y ciberseguridad.',
 summaryTemplate: 'Asistente europeo ultrarrápido encabezado por {{model}} ({{context}}) junto a {{lineup}}. Destaca por baja latencia, privacidad y despliegue abierto.',
 pros: [
 'Respuestas ultrarrápidas (Flash Answers) y excelente redacción en español.',
@@ -568,13 +589,14 @@ openRouterPrefixes: ['meta-llama/'],
 syncRule: {
 prefixes: ['meta-llama/'],
 flagshipRx: /(llama-[3-9])/i,
-excludeRx: /(muse|guard|vision|:free|:beta)/i
+tierOrder: [/maverick|405b|70b/i, /scout/i, /8b|3b/i],
+excludeRx: /(muse|guard|vision|batch|tee|:free|:beta|:extended)/i
 },
-model: 'Meta AI Chat (Llama)',
-lineup: ['Meta AI Chat', 'Llama Open Weights'],
+model: 'Llama 4 Maverick',
+lineup: ['Llama 4 Maverick', 'Llama 4 Scout', 'Llama 3.3 70B Instruct'],
 subModels: 'Integración rápida en WhatsApp, Instagram, Messenger y Web (independiente de Muse)',
 subModelsTemplate: 'Motor conversacional cotidiano ({{lineup}}) integrado en WhatsApp, Instagram y Web · Independiente de Muse',
-contextText: '128K tokens',
+contextText: '512K tokens',
 aaIndex: 25,
 aaExact: 25.0,
 aaDetail: 'Chat rápido ~25',
@@ -588,13 +610,15 @@ pricingType: 'Gratis',
 priceTags: ['Gratis'],
 priceText: '100% Gratis (WhatsApp, IG y Web)',
 apiPricing: {
-  inputPerM: 0.18,
-  outputPerM: 0.59,
-  cachedInputPerM: 0.05,
+  inputPerM: 0.35,
+  outputPerM: 1.00,
+  cachedInputPerM: 0.09,
   subMonthlyUsd: 0,
   subLabel: '100% Gratis (Open-Weight API)',
   tiers: [
-    { id: 'meta-llama-api', label: 'Llama Open-Weight (API)', tier: 'Open-Weight', inputPerM: 0.18, outputPerM: 0.59, cachedInputPerM: 0.05 }
+    { id: 'meta-llama-maverick', label: 'Llama 4 Maverick', tier: 'Máxima inteligencia', inputPerM: 0.35, outputPerM: 1.00, cachedInputPerM: 0.09 },
+    { id: 'meta-llama-scout', label: 'Llama 4 Scout', tier: 'Equilibrado', inputPerM: 0.10, outputPerM: 0.30, cachedInputPerM: 0.03 },
+    { id: 'meta-llama-70b', label: 'Llama 3.3 70B Instruct', tier: 'Flagship / Pro', inputPerM: 0.59, outputPerM: 0.79, cachedInputPerM: 0.15 }
   ]
 },
 summary: 'Asistente rápido y totalmente gratuito integrado en WhatsApp, Instagram y Web para consultas cotidianas; independiente del agente avanzado Muse.',
@@ -627,7 +651,8 @@ openRouterPrefixes: ['microsoft/'],
 syncRule: {
 prefixes: ['microsoft/'],
 flagshipRx: /(mai|phi|wizard)/i,
-excludeRx: /(:free|:beta)/i
+tierOrder: [/mai/i, /phi-4/i, /phi/i],
+excludeRx: /(batch|tee|:free|:beta|:extended)/i
 },
 model: 'Familia MAI · Multi-modelo',
 lineup: ['Familia MAI', 'GPT', 'Claude'],
@@ -690,7 +715,8 @@ url: 'https://copilot.microsoft.com'
   syncRule: {
     prefixes: ['perplexity/'],
     flagshipRx: /(sonar|deep-research)/i,
-    excludeRx: /(:free|:beta)/i
+    tierOrder: [/deep-research|pro-search|reasoning-pro/i, /sonar-pro/i, /sonar/i],
+    excludeRx: /(batch|tee|:free|:beta|:extended)/i
   },
   model: 'Perplexity Computer & Sonar',
   lineup: ['Sonar Deep Research', 'Perplexity Computer', 'Perplexity CLI'],
@@ -710,14 +736,15 @@ url: 'https://copilot.microsoft.com'
   priceTags: ['Freemium'],
   priceText: '$0 / Pro $20 / Max $200',
   apiPricing: {
-    inputPerM: 1.00,
-    outputPerM: 1.00,
+    inputPerM: 3.00,
+    outputPerM: 15.00,
     cachedInputPerM: null,
     subMonthlyUsd: 20,
     subLabel: 'Perplexity Pro ($20/mes)',
     tiers: [
-      { id: 'perplexity-sonar', label: 'Sonar Search API', tier: 'Búsqueda', inputPerM: 1.00, outputPerM: 1.00, cachedInputPerM: null },
-      { id: 'perplexity-deep', label: 'Sonar Deep Research', tier: 'Deep Research', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: null }
+      { id: 'perplexity-pro-search', label: 'Sonar Pro Search', tier: 'Máxima inteligencia', inputPerM: 3.00, outputPerM: 15.00, cachedInputPerM: null },
+      { id: 'perplexity-deep', label: 'Sonar Deep Research', tier: 'Máxima inteligencia', inputPerM: 2.00, outputPerM: 8.00, cachedInputPerM: null },
+      { id: 'perplexity-sonar', label: 'Sonar', tier: 'Equilibrado', inputPerM: 1.00, outputPerM: 1.00, cachedInputPerM: null }
     ]
   },
   summary: 'Buscador e investigador con IA que cita cada fuente en vivo; incorpora Perplexity Computer, Sonar y orquestación multi-modelo.',

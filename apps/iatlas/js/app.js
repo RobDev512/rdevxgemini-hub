@@ -52,8 +52,9 @@
   const SVG_CLOSE_SM = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
   const SVG_CALC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>';
   const SVG_DOLLAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>';
+  const SVG_LAYERS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
 
-  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v4';
+  const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v5';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
@@ -601,6 +602,7 @@
     favoriteIds: loadFavoriteIds(),
     userMeta: loadUserMeta(),
     compareIds: [],
+    cardPreviewModel: {},
     sourcesCfg: loadSourcesConfig(),
     liveCache: loadLiveCache(),
     syncStatus: 'local',
@@ -741,6 +743,144 @@
     });
   }
 
+  function isRestrictedOrPrivateModel(m) {
+    if (!m || typeof m.id !== 'string') return true;
+    const idLow = m.id.toLowerCase();
+    const nameLow = String(m.name || '').toLowerCase();
+    const descLow = String(m.description || '').toLowerCase();
+    if (/(:free|:beta|:extended|:batch|:tee|embedding|moderation|guard)/i.test(idLow)) return true;
+    if (/(^|[^a-z0-9])(cyber|mythos|model[-_ ]?7|gpt[-_ ]?ada|ada[-_ ]?enterprise|enterprise[-_ ]?only|private|internal|restricted|invite[-_ ]?only)([^a-z0-9]|$)/i.test(idLow + ' ' + nameLow)) {
+      return true;
+    }
+    if (/(authorized security research|approved defenders|verification program|cyber verification|access is limited|enterprise[- ]only|by invitation only|not publicly available|internal only|is the same underlying model as)/i.test(descLow)) {
+      return true;
+    }
+    return false;
+  }
+
+  function extractModelVersionNum(id, name) {
+    const text = String(id || '') + ' ' + String(name || '');
+    const m = text.match(/(?:gpt|claude|gemini|muse|kimi|qwen|grok|deepseek|mistral|llama)(?:[-_ /]+(?:opus|sonnet|fable|haiku|large|medium|small|mini|flash|pro|nano|max|omni|coder|v|k|r))*[-_ /]*(?:v|k|r)?(\d+(?:\.\d+)?)(?![bBtTkKmM]|\d)/i);
+    if (m) {
+      const val = parseFloat(m[1]);
+      if (Number.isFinite(val) && val > 0 && val < 100) {
+        return Math.round(val * 100);
+      }
+    }
+    const fb = text.match(/(?:^|[-_ /])v?(\d+\.\d+)(?!\d)/i);
+    if (fb) {
+      const val = parseFloat(fb[1]);
+      if (Number.isFinite(val) && val > 0 && val < 100) {
+        return Math.round(val * 100);
+      }
+    }
+    return 0;
+  }
+
+  function classifyModelTier(m, rule) {
+    const idRaw = String((m && m.id) || '').replace(/^[^/]+\//, '');
+    const nameRaw = String((m && m.name) || '');
+    const hay = idRaw + ' ' + nameRaw;
+    const labels = ['Máxima inteligencia', 'Flagship / Pro', 'Equilibrado', 'Rápido / Ligero'];
+
+    if (rule && Array.isArray(rule.tierOrder) && rule.tierOrder.length > 0) {
+      for (let i = 0; i < rule.tierOrder.length; i++) {
+        const rx = rule.tierOrder[i];
+        if (rx && typeof rx.test === 'function' && (rx.test(idRaw) || rx.test(nameRaw))) {
+          return {
+            rankIndex: i,
+            tierLabel: labels[Math.min(i, labels.length - 1)]
+          };
+        }
+      }
+      return { rankIndex: rule.tierOrder.length, tierLabel: 'Estándar' };
+    }
+
+    if (/(fable|astra|carbon|argon|ultra|wonder|\bmax\b|\bpro\b|large)/i.test(hay)) {
+      return { rankIndex: 0, tierLabel: 'Máxima inteligencia' };
+    }
+    if (/(opus|spark|medium|sonnet|neon|coder|plus|reasoning)/i.test(hay)) {
+      return { rankIndex: 1, tierLabel: 'Flagship / Pro' };
+    }
+    if (/(flash|helium|hydrogen|glimmer|small|sol|terra)/i.test(hay)) {
+      return { rankIndex: 2, tierLabel: 'Equilibrado' };
+    }
+    if (/(haiku|nano|mini|lite|ember|scout|8b|3b|9b)/i.test(hay)) {
+      return { rankIndex: 3, tierLabel: 'Rápido / Ligero' };
+    }
+    return { rankIndex: 2, tierLabel: 'Estándar' };
+  }
+
+  function scoreModelIntelligence(m, rule) {
+    const tierInfo = classifyModelTier(m, rule);
+    const versionNum = extractModelVersionNum(m.id, m.name);
+    const nums = parseApiPricingNumbers(m.pricing);
+    const blended = nums ? (nums.inputPerM * 0.75 + nums.outputPerM * 0.25) : 0;
+    const priceBonus = Math.min(50, blended);
+    const recencyBonus = Math.max(0, Math.min(0.99, ((typeof m.created === 'number' ? m.created : 0) / 1e10)));
+    return ((10 - tierInfo.rankIndex) * 10000) + (versionNum * 10) + priceBonus + recencyBonus;
+  }
+
+  function getAvailableModels(toolOrId) {
+    const tool = typeof toolOrId === 'string'
+      ? platforms.find(function (t) { return t.id === toolOrId; })
+      : toolOrId;
+    if (!tool) return [];
+
+    if (Array.isArray(tool.availableModels) && tool.availableModels.length > 0) {
+      return tool.availableModels.map(function (item, idx) {
+        return Object.assign({}, item, { isTopPublic: idx === 0 });
+      });
+    }
+
+    const out = [];
+    const seen = new Set();
+    const baseTiers = tool.apiPricing && Array.isArray(tool.apiPricing.tiers) ? tool.apiPricing.tiers : [];
+    baseTiers.forEach(function (t) {
+      if (!t || !t.label) return;
+      const low = t.label.toLowerCase();
+      if (seen.has(low)) return;
+      seen.add(low);
+      out.push({
+        id: t.id || (tool.id + '-' + out.length),
+        name: t.label,
+        tier: t.tier || (out.length === 0 ? 'Máxima inteligencia' : 'Nivel'),
+        contextText: tool.contextText || '',
+        releaseDate: tool.releaseDate || '',
+        inputPerM: typeof t.inputPerM === 'number' ? t.inputPerM : null,
+        outputPerM: typeof t.outputPerM === 'number' ? t.outputPerM : null,
+        cachedInputPerM: typeof t.cachedInputPerM === 'number' ? t.cachedInputPerM : null,
+        isTopPublic: out.length === 0,
+        isLive: false
+      });
+    });
+
+    const fallbackNames = [];
+    if (tool.model) fallbackNames.push(tool.model);
+    if (Array.isArray(tool.lineup)) {
+      tool.lineup.forEach(function (nm) { if (nm) fallbackNames.push(nm); });
+    }
+    fallbackNames.forEach(function (nm) {
+      const low = String(nm).toLowerCase();
+      if (seen.has(low)) return;
+      seen.add(low);
+      out.push({
+        id: tool.id + '-base-' + out.length,
+        name: String(nm),
+        tier: out.length === 0 ? 'Máxima inteligencia' : 'Disponible',
+        contextText: tool.contextText || '',
+        releaseDate: tool.releaseDate || '',
+        inputPerM: null,
+        outputPerM: null,
+        cachedInputPerM: null,
+        isTopPublic: out.length === 0,
+        isLive: false
+      });
+    });
+
+    return out;
+  }
+
   function processOpenRouterModels(rawModels) {
     const byToolId = {};
     const radarItems = [];
@@ -748,8 +888,7 @@
 
     const validModels = rawModels
       .filter(function (m) {
-        if (!m || typeof m.id !== 'string') return false;
-        return !/(:free|:beta|:extended|embedding|moderation|guard)/i.test(m.id);
+        return !isRestrictedOrPrivateModel(m);
       })
       .sort(function (a, b) {
         const ca = typeof a.created === 'number' ? a.created : 0;
@@ -757,7 +896,7 @@
         return cb - ca;
       });
 
-    // 1. Radar de Lanzamientos por laboratorio (Muse y Meta AI separados)
+    // 1. Radar de Lanzamientos por laboratorio (solo modelos públicos, Muse y Meta AI separados)
     OPENROUTER_LABS.forEach(function (lab) {
       const matches = validModels.filter(function (m) {
         const lower = m.id.toLowerCase();
@@ -786,7 +925,7 @@
       return (b.created || 0) - (a.created || 0);
     });
 
-    // 2. Auto-hidratación para cada plataforma con syncRule
+    // 2. Auto-hidratación por máxima inteligencia pública (nunca privados ni el más débil reciente)
     const baseRuleById = {};
     DEFAULT_PLATFORMS.forEach(function (dp) {
       if (dp && dp.id && dp.syncRule) baseRuleById[dp.id] = dp.syncRule;
@@ -811,54 +950,72 @@
 
       if (!providerModels.length) return;
 
-      const flagships = (rule.flagshipRx && typeof rule.flagshipRx.test === 'function')
-        ? providerModels.filter(function (m) {
-            return rule.flagshipRx.test(m.id) || rule.flagshipRx.test(m.name || '');
-          })
-        : providerModels;
+      const rankedPool = providerModels.slice().sort(function (a, b) {
+        return scoreModelIntelligence(b, rule) - scoreModelIntelligence(a, rule);
+      });
 
-      const chosenPool = flagships.length ? flagships : providerModels;
-      const newest = chosenPool[0];
-
-      const uniqueLineup = [];
-      for (let i = 0; i < chosenPool.length; i++) {
-        const cname = cleanModelName(chosenPool[i].name, chosenPool[i].id);
-        if (uniqueLineup.indexOf(cname) === -1) uniqueLineup.push(cname);
-        if (uniqueLineup.length >= 3) break;
+      const dedupedModels = [];
+      const seenNames = new Set();
+      for (let i = 0; i < rankedPool.length; i++) {
+        const cand = rankedPool[i];
+        const cname = cleanModelName(cand.name, cand.id);
+        const low = cname.toLowerCase();
+        if (seenNames.has(low)) continue;
+        seenNames.add(low);
+        dedupedModels.push({ raw: cand, name: cname });
       }
 
-      const newestNums = parseApiPricingNumbers(newest.pricing);
+      if (!dedupedModels.length) return;
+
+      const topEntry = dedupedModels[0];
+      const topModel = topEntry.raw;
+      const uniqueLineup = dedupedModels.slice(0, 4).map(function (d) { return d.name; });
+
+      const availableModels = dedupedModels.slice(0, 16).map(function (d, idx) {
+        const raw = d.raw;
+        const nums = parseApiPricingNumbers(raw.pricing);
+        const tierInfo = classifyModelTier(raw, rule);
+        return {
+          id: raw.id,
+          name: d.name,
+          tier: tierInfo.tierLabel,
+          contextText: raw.context_length ? formatContextLength(raw.context_length) : '',
+          releaseDate: raw.created ? formatEpochDate(raw.created) : '',
+          inputPerM: nums ? nums.inputPerM : null,
+          outputPerM: nums ? nums.outputPerM : null,
+          cachedInputPerM: nums ? nums.cachedInputPerM : null,
+          isTopPublic: idx === 0,
+          isLive: true
+        };
+      });
+
+      const topNums = parseApiPricingNumbers(topModel.pricing);
       const liveTiers = [];
-      const seenTierPrices = new Set();
-      for (let j = 0; j < chosenPool.length && liveTiers.length < 3; j++) {
-        const cand = chosenPool[j];
-        const nums = parseApiPricingNumbers(cand.pricing);
-        if (!nums) continue;
-        const tLabel = cleanModelName(cand.name, cand.id);
-        const priceKey = tLabel.toLowerCase() + '|' + nums.inputPerM + '|' + nums.outputPerM;
-        if (seenTierPrices.has(priceKey)) continue;
-        seenTierPrices.add(priceKey);
+      for (let j = 0; j < availableModels.length && liveTiers.length < 12; j++) {
+        const am = availableModels[j];
+        if (typeof am.inputPerM !== 'number' || typeof am.outputPerM !== 'number') continue;
         liveTiers.push({
-          id: cand.id,
-          label: tLabel,
-          tier: j === 0 ? 'Flagship' : 'Variante',
-          inputPerM: nums.inputPerM,
-          outputPerM: nums.outputPerM,
-          cachedInputPerM: nums.cachedInputPerM
+          id: am.id,
+          label: am.name,
+          tier: am.tier,
+          inputPerM: am.inputPerM,
+          outputPerM: am.outputPerM,
+          cachedInputPerM: am.cachedInputPerM
         });
       }
 
       hydrationById[tool.id] = {
-        model: cleanModelName(newest.name, newest.id),
+        model: topEntry.name,
         lineup: uniqueLineup,
-        contextText: newest.context_length ? formatContextLength(newest.context_length) : null,
-        releaseDate: newest.created ? formatEpochDate(newest.created) : null,
-        liveModelId: newest.id,
-        livePricing: formatApiPricing(newest.pricing),
-        liveInputPerM: newestNums ? newestNums.inputPerM : null,
-        liveOutputPerM: newestNums ? newestNums.outputPerM : null,
-        liveCachedInputPerM: newestNums ? newestNums.cachedInputPerM : null,
-        liveTiers: liveTiers
+        contextText: topModel.context_length ? formatContextLength(topModel.context_length) : null,
+        releaseDate: topModel.created ? formatEpochDate(topModel.created) : null,
+        liveModelId: topModel.id,
+        livePricing: formatApiPricing(topModel.pricing),
+        liveInputPerM: topNums ? topNums.inputPerM : null,
+        liveOutputPerM: topNums ? topNums.outputPerM : null,
+        liveCachedInputPerM: topNums ? topNums.cachedInputPerM : null,
+        liveTiers: liveTiers,
+        availableModels: availableModels
       };
     });
 
@@ -894,6 +1051,9 @@
           cachedInputPerM: typeof h.liveCachedInputPerM === 'number' ? h.liveCachedInputPerM : null,
           tiers: Array.isArray(h.liveTiers) ? h.liveTiers : []
         };
+      }
+      if (Array.isArray(h.availableModels) && h.availableModels.length > 0) {
+        tool.availableModels = h.availableModels;
       }
       resolvePlatformTemplates(tool);
       count++;
@@ -1609,6 +1769,39 @@
           '</span>'
         : '';
 
+      const availModels = getAvailableModels(tool);
+      const topPublicModel = availModels[0] || null;
+      const previewName = state.cardPreviewModel[tool.id] || (topPublicModel ? topPublicModel.name : '');
+      const selectedPreview = availModels.find(function (m) { return m.name === previewName; }) || topPublicModel;
+      const isNonTopPreview = Boolean(selectedPreview && topPublicModel && selectedPreview.name !== topPublicModel.name);
+      const modelPickerHtml = availModels.length > 0
+        ? '<div class="card-model-picker">' +
+            '<div class="card-model-picker-head">' +
+              SVG_LAYERS +
+              '<span>Modelos públicos (' + availModels.length + ')</span>' +
+            '</div>' +
+            '<select class="card-model-select" data-card-model-select="' + escapeHtml(tool.id) + '" aria-label="Modelos públicos de ' + escapeHtml(tool.name) + '">' +
+              availModels.map(function (m, idx) {
+                const topTag = idx === 0 ? ' [Top público]' : '';
+                const priceTag = (typeof m.inputPerM === 'number' && typeof m.outputPerM === 'number')
+                  ? ' · ' + formatUsdPerM(m.inputPerM) + '/' + formatUsdPerM(m.outputPerM)
+                  : '';
+                const selAttr = selectedPreview && m.name === selectedPreview.name ? ' selected' : '';
+                return '<option value="' + escapeHtml(m.name) + '"' + selAttr + '>' + escapeHtml(m.name + topTag + priceTag) + '</option>';
+              }).join('') +
+            '</select>' +
+            (isNonTopPreview
+              ? '<div class="card-model-preview">' +
+                  '<span>' + escapeHtml(selectedPreview.tier || 'Disponible') + (selectedPreview.contextText ? ' · ' + escapeHtml(selectedPreview.contextText) : '') +
+                  ((typeof selectedPreview.inputPerM === 'number' && typeof selectedPreview.outputPerM === 'number')
+                    ? ' · ' + escapeHtml(formatUsdPerM(selectedPreview.inputPerM) + '/' + formatUsdPerM(selectedPreview.outputPerM) + ' 1M')
+                    : '') + '</span>' +
+                  '<span class="card-model-cmp-note">Comparación: ' + escapeHtml(topPublicModel.name) + '</span>' +
+                '</div>'
+              : '') +
+          '</div>'
+        : '';
+
       return (
         '<article class="ai-card ' + catStyles.card + (isOwned ? ' is-owned' : '') + (isFav ? ' is-favorite' : '') + (state.activeRecId ? ' is-highlighted' : '') + '" data-card-id="' + escapeHtml(tool.id) + '">' +
           '<div>' +
@@ -1636,6 +1829,7 @@
             '</div>' +
 
             '<p class="card-desc">' + escapeHtml(tool.summary) + '</p>' +
+            modelPickerHtml +
             metricsHtml +
             userTagsHtml +
             userNoteHtml +
@@ -1912,6 +2106,44 @@
         '<div class="note-box"><strong>Precio / Acceso:</strong> ' + escapeHtml(tool.pricingType) + ' — ' + escapeHtml(tool.priceText) + '</div>' +
 
         (function () {
+          const avail = getAvailableModels(tool);
+          if (!avail.length) return '';
+          return (
+            '<div class="detail-models-box">' +
+              '<div class="detail-models-head">' +
+                '<h4>' + SVG_LAYERS + '<span>Modelos públicos disponibles (' + avail.length + ')</span></h4>' +
+                '<span class="detail-policy-pill">Solo públicos · Top inteligencia para comparar</span>' +
+              '</div>' +
+              '<p class="detail-models-note">Se excluyen modelos internos o restringidos a empresas/verificación (ej. Model 7, GPT-6.2 Cyber, GPT Ada, Claude Mythos).</p>' +
+              '<div class="detail-models-list">' +
+                avail.map(function (m, idx) {
+                  const hasPrice = typeof m.inputPerM === 'number' && typeof m.outputPerM === 'number';
+                  const metaParts = [];
+                  if (m.contextText) metaParts.push(m.contextText);
+                  if (m.releaseDate) metaParts.push(m.releaseDate);
+                  if (hasPrice) metaParts.push(formatUsdPerM(m.inputPerM) + ' / ' + formatUsdPerM(m.outputPerM) + ' · 1M');
+                  return (
+                    '<div class="detail-model-row' + (idx === 0 ? ' is-top' : '') + '">' +
+                      '<div class="detail-model-info">' +
+                        '<div class="detail-model-title">' +
+                          '<strong>' + escapeHtml(m.name) + '</strong>' +
+                          (idx === 0 ? '<span class="badge-top-public">Top público</span>' : '') +
+                          '<span class="pricing-tier-pill">' + escapeHtml(m.tier || 'Disponible') + '</span>' +
+                        '</div>' +
+                        (metaParts.length ? '<div class="detail-model-meta">' + escapeHtml(metaParts.join(' · ')) + '</div>' : '') +
+                      '</div>' +
+                      (hasPrice
+                        ? '<button type="button" class="btn-secondary detail-model-calc-btn" data-calc-platform="' + escapeHtml(tool.id) + '" data-calc-model="' + escapeHtml(m.name) + '">Calcular</button>'
+                        : '') +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</div>'
+          );
+        })() +
+
+        (function () {
           const ep = getEffectivePricing(tool);
           if (!ep) return '';
           return (
@@ -2141,7 +2373,23 @@
           '<tbody>' +
             '<tr><th>Plataforma</th>' + headerCols + '</tr>' +
             row('Categoría', function (t) { return escapeHtml(t.category); }) +
-            row('Modelo vigente', function (t) { return '<strong>' + (t.liveSynced ? '🟢 ' : '') + escapeHtml(t.model) + '</strong>'; }) +
+            row('Modelo comparado (Top público)', function (t) {
+              const avail = getAvailableModels(t);
+              const topName = (avail[0] && avail[0].name) || t.model;
+              return '<strong>' + (t.liveSynced ? '🟢 ' : '') + escapeHtml(topName) + '</strong>';
+            }) +
+            row('Modelos públicos', function (t) {
+              const avail = getAvailableModels(t);
+              const preview = avail.slice(0, 5);
+              const extra = Math.max(0, avail.length - preview.length);
+              return '<div style="font-size:0.72rem;color:#94a3b8;margin-bottom:4px;">' + avail.length + (avail.length === 1 ? ' disponible' : ' disponibles') + '</div>' +
+                '<div class="compare-models-chips">' +
+                  preview.map(function (m, idx) {
+                    return '<span class="compare-model-chip' + (idx === 0 ? ' is-top' : '') + '">' + escapeHtml(m.name) + '</span>';
+                  }).join('') +
+                  (extra > 0 ? '<span class="compare-model-chip">+' + extra + ' más</span>' : '') +
+                '</div>';
+            }) +
             row('AA Index', function (t) {
               if (typeof t.aaIndex === 'number') return '<strong style="color:#7dd3fc;">' + t.aaIndex + ' pts</strong> (' + escapeHtml(t.aaDetail || (t.aaExact + '%')) + ')';
               if (t.isMultiModel) return '<strong>Multi-modelo</strong>';
@@ -2243,6 +2491,10 @@
     openDetail: openDetailModal,
     jumpToTool: jumpToToolCard,
     getPlatforms: function () { return platforms; },
+    getAvailableModels: getAvailableModels,
+    isRestrictedOrPrivateModel: isRestrictedOrPrivateModel,
+    scoreModelIntelligence: scoreModelIntelligence,
+    processOpenRouterModels: processOpenRouterModels,
     getEffectivePricing: getEffectivePricing,
     formatUsdPerM: formatUsdPerM,
     getPricingPresets: function () { return Array.isArray(DATA.PRICING_PRESETS) ? DATA.PRICING_PRESETS : []; },
@@ -2524,9 +2776,10 @@
       if (calcTrigger) {
         e.stopPropagation();
         const cid = calcTrigger.dataset.calcPlatform;
+        const modelName = calcTrigger.dataset.calcModel || '';
         if (el.detailModal) el.detailModal.classList.add('hidden');
         if (window.IATLAS_PRICING && typeof window.IATLAS_PRICING.focusPlatform === 'function') {
-          window.IATLAS_PRICING.focusPlatform(cid);
+          window.IATLAS_PRICING.focusPlatform(cid, modelName);
         }
         return;
       }
@@ -2601,10 +2854,24 @@
         return;
       }
 
+      if (e.target.closest('[data-card-model-select]')) {
+        e.stopPropagation();
+        return;
+      }
+
       const cardEl = e.target.closest('[data-card-id]');
       if (cardEl) {
         openDetailModal(cardEl.dataset.cardId);
       }
+    });
+
+    document.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-card-model-select]');
+      if (!sel) return;
+      e.stopPropagation();
+      const toolId = sel.dataset.cardModelSelect;
+      state.cardPreviewModel[toolId] = sel.value;
+      renderCards();
     });
   }
 

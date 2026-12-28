@@ -712,7 +712,7 @@
     refresh();
   }
 
-  function focusPlatform(platformId) {
+  function focusPlatform(platformId, modelLabel) {
     const key = platformId + '::flagship';
     let rows = buildPricingRows();
     if (!rows.some(function (r) { return r.platformId === platformId; })) {
@@ -721,11 +721,32 @@
       calcState.search = '';
       rows = buildPricingRows();
     }
-    if (rows.some(function (r) { return r.rowKey === key; })) {
+
+    if (modelLabel) {
+      const targetLow = String(modelLabel).trim().toLowerCase();
+      let exact = rows.find(function (r) {
+        return r.platformId === platformId && r.modelLabel.toLowerCase() === targetLow;
+      });
+      if (!exact && calcState.scope !== 'all') {
+        calcState.scope = 'all';
+        rows = buildPricingRows();
+        exact = rows.find(function (r) {
+          return r.platformId === platformId && r.modelLabel.toLowerCase() === targetLow;
+        });
+      }
+      if (exact) {
+        calcState.selectedRowKey = exact.rowKey;
+      } else if (rows.some(function (r) { return r.rowKey === key; })) {
+        calcState.selectedRowKey = key;
+      } else if (rows.some(function (r) { return r.platformId === platformId; })) {
+        calcState.selectedRowKey = rows.find(function (r) { return r.platformId === platformId; }).rowKey;
+      }
+    } else if (rows.some(function (r) { return r.rowKey === key; })) {
       calcState.selectedRowKey = key;
     } else if (rows.some(function (r) { return r.platformId === platformId; })) {
       calcState.selectedRowKey = rows.find(function (r) { return r.platformId === platformId; }).rowKey;
     }
+
     saveCalcState();
     refresh();
     const sec = getEl('pricing-section');
