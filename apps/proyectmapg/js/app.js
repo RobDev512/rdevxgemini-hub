@@ -900,11 +900,16 @@
           changed = true;
         } else {
           const defV10 = defaultVers.find((v) => v && v.ver === 'v1.0');
+          const defV13 = defaultVers.find((v) => v && v.ver === 'v1.3');
           const defV20 = defaultVers.find((v) => v && v.ver === 'v2.0');
           cosmos.versions.forEach((v) => {
             if (!v) return;
             if (v.ver === 'v1.0' && defV10 && /7\s+escalas/i.test(v.notes || '')) {
               v.notes = defV10.notes;
+              changed = true;
+            }
+            if (v.ver === 'v1.3' && defV13 && /^Fichas astrofísicas ampliadas/i.test(v.notes || '')) {
+              v.notes = defV13.notes;
               changed = true;
             }
             if (v.ver === 'v2.0' && defV20 && /export\s+WebM/i.test(v.notes || '')) {

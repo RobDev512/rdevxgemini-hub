@@ -604,7 +604,7 @@ window.PMG_DATA = {
       { id: 'v_co10', ver: 'v1.0', status: 'done', notes: '9 escalas 3D (Campo Profundo HD, Red Cósmica, Multiverso 37.5k), Cámara Libre, Tour MP4, comparador y PNG HD' },
       { id: 'v_co11', ver: 'v1.1', status: 'pending', notes: 'Escala subatómica y microscópica (átomo → célula → humano → Tierra)' },
       { id: 'v_co12', ver: 'v1.2', status: 'pending', notes: 'Línea temporal cósmica (Big Bang → estrellas → presente → muerte térmica)' },
-      { id: 'v_co13', ver: 'v1.3', status: 'pending', notes: 'Fichas astrofísicas ampliadas, buscador de objetos y marcadores guardados' },
+      { id: 'v_co13', ver: 'v1.3', status: 'pending', notes: 'Atlas de cúmulos y supercúmulos (Saraswati, Horologium, Bala, El Gordo) + regiones de la Red Cósmica, buscador y marcadores' },
       { id: 'v_co14', ver: 'v1.4', status: 'pending', notes: 'Modo Comparación en vivo 3D lado a lado dentro del escenario espacial' },
       { id: 'v_co15', ver: 'v1.5', status: 'pending', notes: 'Recorridos guiados compartibles por enlace (#rdev) y narración de voz opcional' },
       { id: 'v_co20', ver: 'v2.0', status: 'pending', notes: 'Catálogo real en vivo (exoplanetas NASA/Gaia), modo VR/panorámico y simulador de colisión de galaxias' },
