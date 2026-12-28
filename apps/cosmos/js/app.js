@@ -42,7 +42,9 @@
   let lastHudUpdate = 0;
   let audioUnlocked = false;
   let cloudReady = false;
-  let tourHoldTimer = 0;
+  let tourPhase = 'hold';
+  let tourStopIdx = 0;
+  let tourElapsed = 0;
   let dragging = false;
   let dragButton = 0;
   let lastX = 0;
@@ -89,6 +91,7 @@
     hudDiameter: document.getElementById('hud-diameter'),
     hudLighttime: document.getElementById('hud-lighttime'),
     hudFact: document.getElementById('hud-fact'),
+    hudCullBadge: document.getElementById('hud-cull-badge'),
     cameraHint: document.getElementById('camera-hint'),
 
     btnCamGuided: document.getElementById('btn-cam-guided'),
@@ -236,7 +239,11 @@
     if (playSfx && A && Math.abs(state.targetLogScale - prev) > 0.2) {
       A.whoosh(state.targetLogScale >= prev ? 1 : -1);
     }
+    if (state.cameraMode === 'guided' && typeof Scene.applyIdealFraming === 'function') {
+      Scene.applyIdealFraming(Math.round(state.targetLogScale));
+    }
     state.selectedLmId = null;
+    if (typeof Scene.setSelectedObject === 'function') Scene.setSelectedObject(null);
     el.lmCard.classList.add('hidden');
     persistLocalAndCloud();
   }
@@ -324,6 +331,10 @@
     el.hudDiameter.textContent = tel.humanLabel;
     el.hudLighttime.textContent = tel.lightTimeLabel;
     el.hudFact.textContent = tel.nearest.fact;
+    if (el.hudCullBadge && typeof Scene.getRenderStats === 'function') {
+      const rs = Scene.getRenderStats();
+      el.hudCullBadge.textContent = `Render en vista: ${rs.activeChunks}/${rs.totalChunks} bloques · ${rs.culledCount} ocultos`;
+    }
 
     if (tel.nearestIdx !== lastScaleIdx) {
       lastScaleIdx = tel.nearestIdx;
@@ -391,15 +402,27 @@
     el.lmCard.classList.remove('hidden');
   }
 
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
   function startTour() {
+    if (state.cameraMode === 'free') {
+      state.cameraMode = 'guided';
+      Scene.setCameraMode('guided');
+    }
+    const stops = (S && S.TOUR_STOPS) || [];
+    tourStopIdx = state.targetLogScale >= 5.5 ? 0 : Math.max(0, Math.min(stops.length - 1, Math.round(state.targetLogScale)));
+    tourPhase = 'hold';
+    tourElapsed = 0;
+    state.targetLogScale = tourStopIdx;
     state.tourActive = true;
-    tourHoldTimer = 0;
-    if (state.targetLogScale >= 5.95) {
-      state.targetLogScale = 0;
-      state.logScale = 0;
+    const stop = stops[tourStopIdx];
+    if (stop && typeof Scene.setTourCamera === 'function') {
+      Scene.setTourCamera(stop.distance, stop.pitch, 0);
     }
     syncControlsUI();
-    showToast('Tour Cósmico iniciado: Tierra → Multiverso');
+    showToast(`Tour ${tourStopIdx + 1}/${stops.length} · ${stop ? stop.name : 'Inicio'}`);
   }
 
   function stopTour() {
@@ -815,14 +838,42 @@
     lastFrameTime = now;
 
     if (state.tourActive) {
-      if (tourHoldTimer > 0) {
-        tourHoldTimer -= dt;
+      const stops = (S && S.TOUR_STOPS) || [];
+      const cur = stops[tourStopIdx];
+      if (!cur) {
+        stopTour();
       } else {
-        state.targetLogScale += dt * 0.24;
-        if (state.targetLogScale >= 6.0) {
-          state.targetLogScale = 6.0;
-          stopTour();
-          showToast('Tour Cósmico completado: Multiverso alcanzado');
+        tourElapsed += dt;
+        if (tourPhase === 'hold') {
+          if (typeof Scene.setTourCamera === 'function') {
+            Scene.setTourCamera(cur.distance, cur.pitch, cur.yawDrift * dt);
+          }
+          if (tourElapsed >= cur.holdSec) {
+            if (tourStopIdx >= stops.length - 1) {
+              stopTour();
+              showToast('Tour Cósmico completado: Multiverso alcanzado');
+            } else {
+              tourPhase = 'travel';
+              tourElapsed = 0;
+              if (A) A.whoosh(1);
+            }
+          }
+        } else {
+          const next = stops[tourStopIdx + 1];
+          const t = Math.min(1, tourElapsed / cur.travelSec);
+          const e = easeInOutCubic(t);
+          state.targetLogScale = cur.scaleIndex + (next.scaleIndex - cur.scaleIndex) * e;
+          if (typeof Scene.setTourCamera === 'function') {
+            const dLerp = cur.distance + (next.distance - cur.distance) * e;
+            const pLerp = cur.pitch + (next.pitch - cur.pitch) * e;
+            Scene.setTourCamera(dLerp, pLerp, cur.yawDrift * 0.65 * dt);
+          }
+          if (t >= 1) {
+            tourStopIdx += 1;
+            tourPhase = 'hold';
+            tourElapsed = 0;
+            showToast(`Tour ${tourStopIdx + 1}/${stops.length} · ${next.name}`);
+          }
         }
       }
     }

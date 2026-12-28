@@ -2,12 +2,11 @@
  * =========================================================================
  * SANDBOX CÓSMICO MULTIESCALA · DATOS Y ESCALAS (window.COSMOS_SCALES)
  * - 7 escalas logarítmicas continuas: Tierra-Luna → Multiverso
- * - Sistema Solar completo: 8 planetas, 4 anillos, 20 lunas, 4 planetas
- *   enanos (Ceres, Plutón/Caronte, Makemake, Eris) y 2 cinturones
- * - 24 estrellas cercanas reales a escala proporcional (con exoplanetas
- *   de TRAPPIST-1 b–h, Próxima b y Sirio B)
- * - 17 nodos principales de Laniakea y cúmulos vecinos
- * - Comparador real (18 objetos)
+ * - Sistema Solar: 8 planetas, 4 anillos, 20 lunas, 6 planetas enanos
+ *   (Ceres, Plutón/Caronte, Haumea, Makemake, Eris, Sedna) y Cometa Halley
+ * - 36 estrellas reales cercanas y notables con clases espectrales
+ * - 22 estructuras reales de Laniakea y cúmulos vecinos
+ * - Presets de encuadre ideal y paradas del Tour Cósmico documental
  * =========================================================================
  */
 window.COSMOS_SCALES = (function () {
@@ -18,125 +17,96 @@ window.COSMOS_SCALES = (function () {
 
   const SCALES = [
     {
-      id: 'earth_moon',
-      index: 0,
-      shortName: 'Tierra-Luna',
-      name: 'Sistema Tierra y Luna',
+      id: 'earth_moon', index: 0, shortName: 'Tierra-Luna', name: 'Sistema Tierra y Luna',
       subtitle: 'Órbita cislunar y satélites artificiales',
-      logMetersMin: 8.6,
-      logMetersMax: 9.2,
-      diameterLabel: '~8×10⁸ m',
-      diameterMeters: 8.0e8,
+      logMetersMin: 8.6, logMetersMax: 9.2, diameterLabel: '~8×10⁸ m', diameterMeters: 8.0e8,
       unitHint: 'Distancia media: 384,400 km (1.28 segundos luz)',
-      color: '#38bdf8',
-      accent: 'from-sky-400 to-emerald-400',
+      color: '#38bdf8', accent: 'from-sky-400 to-emerald-400',
       fact: 'Entre la Tierra y la Luna caben los otros 7 planetas del Sistema Solar alineados con margen de sobra.',
     },
     {
-      id: 'solar_system',
-      index: 1,
-      shortName: 'Sistema Solar',
-      name: 'Sistema Solar',
-      subtitle: '8 planetas, 20 lunas, 4 anillos, 4 enanos y 2 cinturones',
-      logMetersMin: 12.8,
-      logMetersMax: 13.5,
-      diameterLabel: '~100 UA',
-      diameterMeters: 1.5e13,
+      id: 'solar_system', index: 1, shortName: 'Sistema Solar', name: 'Sistema Solar',
+      subtitle: '8 planetas, 20 lunas, 4 anillos, 6 enanos, Halley y 2 cinturones',
+      logMetersMin: 12.8, logMetersMax: 13.5, diameterLabel: '~100 UA', diameterMeters: 1.5e13,
       unitHint: 'Neptuno a 30.1 UA · Cinturón de Kuiper hasta ~50 UA',
-      color: '#fbbf24',
-      accent: 'from-amber-400 to-orange-500',
-      fact: 'Los cuatro planetas gigantes (Júpiter, Saturno, Urano y Neptuno) poseen sistemas de anillos, aunque solo los de Saturno son brillantes.',
+      color: '#fbbf24', accent: 'from-amber-400 to-orange-500',
+      fact: 'Los cuatro planetas gigantes (Júpiter, Saturno, Urano y Neptuno) poseen sistemas de anillos y múltiples lunas.',
     },
     {
-      id: 'interstellar',
-      index: 2,
-      shortName: 'Estrellas',
-      name: 'Vecindario Estelar',
-      subtitle: '24 estrellas reales a escala proporcional (1 AL = 1.35 u)',
-      logMetersMin: 17.5,
-      logMetersMax: 18.2,
-      diameterLabel: '~85 AL',
-      diameterMeters: 85 * METERS_PER_LY,
+      id: 'interstellar', index: 2, shortName: 'Estrellas', name: 'Vecindario Estelar',
+      subtitle: '36 estrellas reales, Nube de Oort y sistemas planetarios',
+      logMetersMin: 17.5, logMetersMax: 18.2, diameterLabel: '~90 AL', diameterMeters: 90 * METERS_PER_LY,
       unitHint: 'Próxima Centauri está a 4.24 años luz del Sol',
-      color: '#67e8f9',
-      accent: 'from-cyan-300 to-indigo-400',
-      fact: 'Haz clic en cualquier estrella (como TRAPPIST-1 o Sirio) para ver su información y volar hasta sus exoplanetas.',
+      color: '#67e8f9', accent: 'from-cyan-300 to-indigo-400',
+      fact: 'Solo se renderizan los sectores espaciales dentro del cono de visión de tu cámara al voltear.',
     },
     {
-      id: 'milky_way',
-      index: 3,
-      shortName: 'Vía Láctea',
-      name: 'Galaxia Vía Láctea',
-      subtitle: 'Espiral barrada · Sagitario A* explorable y Brazo de Orión',
-      logMetersMin: 20.8,
-      logMetersMax: 21.3,
-      diameterLabel: '~105,700 AL',
-      diameterMeters: 105700 * METERS_PER_LY,
+      id: 'milky_way', index: 3, shortName: 'Vía Láctea', name: 'Galaxia Vía Láctea',
+      subtitle: 'Espiral barrada · 45,000 estrellas + Sagitario A* explorable',
+      logMetersMin: 20.8, logMetersMax: 21.3, diameterLabel: '~105,700 AL', diameterMeters: 105700 * METERS_PER_LY,
       unitHint: 'El Sol orbita a ~26,700 AL de Sagitario A*',
-      color: '#a78bfa',
-      accent: 'from-indigo-400 to-violet-400',
+      color: '#a78bfa', accent: 'from-indigo-400 to-violet-400',
       fact: 'Selecciona Sagitario A* y pulsa Entrar / Enfocar para acercarte al disco de acreción y a la estrella S2.',
     },
     {
-      id: 'local_group',
-      index: 4,
-      shortName: 'Laniakea',
-      name: 'Grupo Local y Laniakea',
-      subtitle: 'Red de 22,000 galaxias y 17 estructuras principales',
-      logMetersMin: 22.8,
-      logMetersMax: 23.7,
-      diameterLabel: '~520M AL',
-      diameterMeters: 5.2e8 * METERS_PER_LY,
+      id: 'local_group', index: 4, shortName: 'Laniakea', name: 'Grupo Local y Laniakea',
+      subtitle: 'Red de 55,000 galaxias, 360 ríos y 22 estructuras',
+      logMetersMin: 22.8, logMetersMax: 23.7, diameterLabel: '~520M AL', diameterMeters: 5.2e8 * METERS_PER_LY,
       unitHint: 'La Vía Láctea y Andrómeda viven en el borde del lóbulo de Virgo',
-      color: '#f472b6',
-      accent: 'from-violet-400 to-fuchsia-400',
-      fact: 'Laniakea se define como una cuenca gravitacional: ríos de galaxias convergen hacia Hidra-Centauro y el Gran Atractor (Norma).',
+      color: '#f472b6', accent: 'from-violet-400 to-fuchsia-400',
+      fact: 'Laniakea se define como una cuenca gravitacional: ríos de galaxias convergen hacia Hidra-Centauro y Norma.',
     },
     {
-      id: 'observable_universe',
-      index: 5,
-      shortName: 'Universo',
-      name: 'Universo Observable',
-      subtitle: 'Red cósmica orgánica dentro de la esfera de plasma CMB',
-      logMetersMin: 26.8,
-      logMetersMax: 27.1,
-      diameterLabel: '~93,000M AL',
-      diameterMeters: 9.3e10 * METERS_PER_LY,
+      id: 'observable_universe', index: 5, shortName: 'Universo', name: 'Universo Observable',
+      subtitle: 'Red cósmica orgánica de 40,000 puntos dentro del plasma CMB',
+      logMetersMin: 26.8, logMetersMax: 27.1, diameterLabel: '~93,000M AL', diameterMeters: 9.3e10 * METERS_PER_LY,
       unitHint: 'Horizonte CMB (380,000 años tras el Big Bang)',
-      color: '#34d399',
-      accent: 'from-emerald-400 to-cyan-400',
-      fact: 'Al alejarte, la red cósmica se desvanece suavemente y se revela la cáscara completa de plasma Planck CMB.',
+      color: '#34d399', accent: 'from-emerald-400 to-cyan-400',
+      fact: 'Al alejarte, la red cósmica se desvanece suavemente y da paso a la cáscara completa de plasma Planck CMB.',
     },
     {
-      id: 'multiverse',
-      index: 6,
-      shortName: 'Multiverso',
-      name: 'Multiverso (Inflación Eterna)',
-      subtitle: 'Miles de universos burbuja de plasma separados en el vacío',
-      logMetersMin: 28.6,
-      logMetersMax: 30.0,
-      diameterLabel: '>10²⁹ m (hipotético)',
-      diameterMeters: 1.0e29,
-      unitHint: 'Cada universo héroe es seleccionable con sus constantes hipotéticas',
-      color: '#fb7185',
-      accent: 'from-fuchsia-400 via-amber-300 to-cyan-300',
-      fact: 'En inflación eterna, los universos burbuja nacen continuamente separados por abismos en expansión exponencial.',
+      id: 'multiverse', index: 6, shortName: 'Multiverso', name: 'Multiverso (Inflación Eterna)',
+      subtitle: 'Más de 25,000 universos burbuja separados en el vacío',
+      logMetersMin: 28.6, logMetersMax: 30.0, diameterLabel: '>10²⁹ m (hipotético)', diameterMeters: 1.0e29,
+      unitHint: '220 universos héroes seleccionables + 900 medios + 24,000 lejanos',
+      color: '#fb7185', accent: 'from-fuchsia-400 via-amber-300 to-cyan-300',
+      fact: 'En inflación eterna, los universos burbuja se multiplican sin fin, separados por abismos en expansión.',
     },
   ];
 
-  // Sistema Solar completo: 8 planetas, 4 anillos, 20 lunas mayores
+  // Encuadre ideal por escala para saltos 1–7 y Tour Cósmico (sin verse encimado ni muy zoomeado)
+  const IDEAL_CAMERA_BY_SCALE = [
+    { distance: 32, pitch: 0.28 }, // 0: Tierra-Luna
+    { distance: 64, pitch: 0.52 }, // 1: Sistema Solar
+    { distance: 56, pitch: 0.35 }, // 2: Estrellas
+    { distance: 54, pitch: 0.62 }, // 3: Vía Láctea
+    { distance: 68, pitch: 0.44 }, // 4: Laniakea
+    { distance: 64, pitch: 0.28 }, // 5: Universo Observable
+    { distance: 82, pitch: 0.25 }, // 6: Multiverso
+  ];
+
+  // Paradas cinematográficas del Tour Cósmico (~60 s en total)
+  const TOUR_STOPS = SCALES.map((sc, i) => ({
+    scaleIndex: i,
+    name: sc.name,
+    holdSec: 5.5,
+    travelSec: 4.2,
+    yawDrift: 0.14,
+    distance: IDEAL_CAMERA_BY_SCALE[i].distance,
+    pitch: IDEAL_CAMERA_BY_SCALE[i].pitch,
+  }));
+
+  // 8 planetas, 4 sistemas de anillos, 20 lunas mayores
   const SOLAR_PLANETS = [
     {
       id: 'mercury', name: 'Mercurio', r: 5.5, size: 0.24, color: '#94a3b8', tex: 'mercury',
       speed: 1.65, angle: 0.4, tilt: 0.03, auLabel: '0.39 UA',
-      fact: 'Un año en Mercurio dura apenas 88 días terrestres y carece de lunas.',
-      moons: [],
+      fact: 'Un año en Mercurio dura apenas 88 días terrestres y carece de lunas.', moons: [],
     },
     {
       id: 'venus', name: 'Venus', r: 7.4, size: 0.39, color: '#f5d08a', tex: 'venus',
       speed: 1.22, angle: 1.75, tilt: 3.09, auLabel: '0.72 UA',
-      fact: 'Rota en sentido retrógrado y su atmósfera densa de CO₂ alcanza 465 °C.',
-      moons: [],
+      fact: 'Rota en sentido retrógrado y su atmósfera densa de CO₂ alcanza 465 °C.', moons: [],
     },
     {
       id: 'earth_s', name: 'Tierra', r: 9.8, size: 0.42, color: '#38bdf8', tex: 'earth',
@@ -206,15 +176,17 @@ window.COSMOS_SCALES = (function () {
     },
   ];
 
-  // Planetas enanos (Cinturón Principal y Cinturón de Kuiper)
+  // 6 Planetas enanos
   const DWARF_PLANETS = [
     { id: 'ceres', name: 'Ceres', r: 15.0, size: 0.15, color: '#a8a29e', speed: 0.56, angle: 2.35, inc: 0.18, auLabel: '2.77 UA · Cinturón Principal', fact: 'El mayor cuerpo del Cinturón Principal y único planeta enano del Sistema Solar interior.' },
     { id: 'pluto', name: 'Plutón y Caronte', r: 36.2, size: 0.19, color: '#d6c6b8', speed: 0.032, angle: 4.6, inc: 0.24, hasCharon: true, auLabel: '39.5 UA · Cinturón de Kuiper', fact: 'Sistema binario helado en órbita inclinada con corazón de hielo de nitrógeno.' },
-    { id: 'makemake', name: 'Makemake', r: 38.5, size: 0.16, color: '#d97757', speed: 0.028, angle: 1.15, inc: 0.34, auLabel: '45.8 UA · Cinturón de Kuiper', fact: 'Planeta enano brillante cubierto de metano congelado; posee una pequeña luna.' },
-    { id: 'eris', name: 'Eris', r: 41.8, size: 0.185, color: '#e2e8f0', speed: 0.022, angle: 3.45, inc: 0.46, auLabel: '67.7 UA (apogeo) · Disco Disperso', fact: 'Uno de los planetas enanos más masivos conocidos; su descubrimiento redefinió qué es un planeta.' },
+    { id: 'haumea', name: 'Haumea', r: 37.6, size: 0.145, color: '#e2e8f0', speed: 0.03, angle: 0.2, inc: 0.49, elongate: true, auLabel: '43.1 UA · Cinturón de Kuiper', fact: 'Gira en menos de 4 horas, estirándose en un elipsoide con un anillo helado propio.' },
+    { id: 'makemake', name: 'Makemake', r: 39.2, size: 0.16, color: '#d97757', speed: 0.028, angle: 1.45, inc: 0.34, auLabel: '45.8 UA · Cinturón de Kuiper', fact: 'Planeta enano brillante cubierto de metano congelado; posee una pequeña luna.' },
+    { id: 'eris', name: 'Eris', r: 41.8, size: 0.185, color: '#f1f5f9', speed: 0.022, angle: 3.45, inc: 0.46, auLabel: '67.7 UA (apogeo) · Disco Disperso', fact: 'Uno de los planetas enanos más masivos conocidos; su hallazgo redefinió qué es un planeta.' },
+    { id: 'sedna', name: 'Sedna', r: 45.2, size: 0.14, color: '#dc2626', speed: 0.015, angle: 5.5, inc: 0.21, auLabel: '76–937 UA · Nube Interior', fact: 'Uno de los objetos rojizos más lejanos conocidos; tarda ~11,400 años en orbitar el Sol.' },
   ];
 
-  // Escala proporcional en años luz: 1 AL = 1.35 unidades de escena
+  // 36 Estrellas reales cercanas y notables (1 AL = 1.35 u)
   const LY_SCALE = 1.35;
   const NEARBY_STARS = [
     { id: 'sol', name: 'Sol (Sistema Solar)', spectral: 'G', type: 'Enana amarilla (G2V)', distLy: 0, pos: [0, 0, 0], color: '#fef08a', size: 0.55, tempK: 5778, fact: 'Nuestra estrella anfitriona en el centro de la esfera de la Nube de Oort.' },
@@ -222,9 +194,7 @@ window.COSMOS_SCALES = (function () {
       id: 'proxima', name: 'Alfa / Próxima Centauri', spectral: 'K', type: 'Sistema triple (G2V/K1V/M5.5V)', distLy: 4.24,
       pos: [-2.6 * LY_SCALE, -1.0 * LY_SCALE, 3.2 * LY_SCALE], color: '#fb923c', size: 0.56, tempK: 3042,
       fact: 'A 4.24 AL; el sistema estelar más cercano al Sol. Próxima b orbita en su zona habitable.',
-      companions: [
-        { name: 'Próxima b', r: 0.58, size: 0.06, color: '#38bdf8', speed: 2.1, phase: 0.4 },
-      ],
+      companions: [{ name: 'Próxima b', r: 0.58, size: 0.06, color: '#38bdf8', speed: 2.1, phase: 0.4 }],
     },
     { id: 'barnard', name: 'Estrella de Barnard', spectral: 'M', type: 'Enana roja (M4V)', distLy: 5.96, pos: [4.2 * LY_SCALE, 1.5 * LY_SCALE, -4.0 * LY_SCALE], color: '#f87171', size: 0.44, tempK: 3134, fact: 'Posee el mayor movimiento propio conocido en el cielo terrestre.' },
     { id: 'luhman16', name: 'Luhman 16', spectral: 'M', type: 'Binaria de enanas marrones', distLy: 6.5, pos: [-4.8 * LY_SCALE, 3.1 * LY_SCALE, -3.1 * LY_SCALE], color: '#b45309', size: 0.38, tempK: 1350, fact: 'El tercer sistema más cercano al Sol; compuesto por dos enanas marrones.' },
@@ -233,15 +203,18 @@ window.COSMOS_SCALES = (function () {
     {
       id: 'sirius', name: 'Sirio (Alfa Canis Majoris)', spectral: 'A', type: 'Binaria blanca (A1V + DA2)', distLy: 8.6,
       pos: [-5.8 * LY_SCALE, -2.1 * LY_SCALE, -6.0 * LY_SCALE], color: '#e0f2fe', size: 0.82, tempK: 9940,
-      fact: 'La estrella más brillante del cielo nocturno terrestre, acompañada por la enana blanca Sirio B.',
-      companions: [
-        { name: 'Sirio B', r: 0.92, size: 0.085, color: '#dbeafe', speed: 1.4, phase: 2.2 },
-      ],
+      fact: 'La estrella más brillante del cielo nocturno terrestre, acompañada por Sirio B.',
+      companions: [{ name: 'Sirio B', r: 0.92, size: 0.085, color: '#dbeafe', speed: 1.4, phase: 2.2 }],
     },
     { id: 'luyten', name: 'Luyten 726-8', spectral: 'M', type: 'Binaria fulgurante (M5.5V)', distLy: 8.73, pos: [6.4 * LY_SCALE, -1.8 * LY_SCALE, -5.6 * LY_SCALE], color: '#f87171', size: 0.42, tempK: 2670, fact: 'Prototipo de estrellas fulgurantes capaces de aumentar su brillo drásticamente.' },
     { id: 'ross154', name: 'Ross 154', spectral: 'M', type: 'Enana roja (M3.5V)', distLy: 9.7, pos: [1.9 * LY_SCALE, -7.2 * LY_SCALE, -6.1 * LY_SCALE], color: '#ef4444', size: 0.4, tempK: 3340, fact: 'Estrella fulgurante joven ubicada en la constelación de Sagitario.' },
     { id: 'ross248', name: 'Ross 248', spectral: 'M', type: 'Enana roja (M6V)', distLy: 10.3, pos: [-7.1 * LY_SCALE, 4.9 * LY_SCALE, -5.6 * LY_SCALE], color: '#f87171', size: 0.39, tempK: 2799, fact: 'En unos 33,000 años superará a Próxima como la estrella más cercana al Sol.' },
-    { id: 'epsilon_eri', name: 'Épsilon Eridani', spectral: 'K', type: 'Enana naranja (K2V)', distLy: 10.5, pos: [7.6 * LY_SCALE, -3.2 * LY_SCALE, 6.5 * LY_SCALE], color: '#fdba74', size: 0.58, tempK: 5084, fact: 'Estrella joven con discos de polvo y escombros tipo Cinturón de Kuiper.' },
+    {
+      id: 'epsilon_eri', name: 'Épsilon Eridani', spectral: 'K', type: 'Enana naranja (K2V)', distLy: 10.5,
+      pos: [7.6 * LY_SCALE, -3.2 * LY_SCALE, 6.5 * LY_SCALE], color: '#fdba74', size: 0.58, tempK: 5084,
+      fact: 'Estrella joven con discos de polvo y un gigante gaseoso (Épsilon Eridani b).',
+      companions: [{ name: 'b', r: 0.72, size: 0.075, color: '#f59e0b', speed: 1.3, phase: 1.2 }],
+    },
     { id: 'lacaille', name: 'Lacaille 9352', spectral: 'M', type: 'Enana roja (M0.5V)', distLy: 10.7, pos: [-8.5 * LY_SCALE, -4.1 * LY_SCALE, 5.1 * LY_SCALE], color: '#fb923c', size: 0.46, tempK: 3692, fact: 'Alberga al menos dos supertierras cercanas a su zona habitable.' },
     { id: 'cyc61', name: '61 Cygni', spectral: 'K', type: 'Binaria naranja (K5V+K7V)', distLy: 11.4, pos: [8.8 * LY_SCALE, 6.2 * LY_SCALE, 3.8 * LY_SCALE], color: '#fb923c', size: 0.55, tempK: 4526, fact: 'Primera estrella cuya distancia real fue medida por paralaje en 1838.' },
     { id: 'procyon', name: 'Proción', spectral: 'F', type: 'Subgigante blanco-amarilla (F5IV)', distLy: 11.5, pos: [-7.4 * LY_SCALE, 2.2 * LY_SCALE, -8.5 * LY_SCALE], color: '#fef9c3', size: 0.72, tempK: 6530, fact: 'Acompañada por una densa enana blanca llamada Proción B.' },
@@ -251,13 +224,13 @@ window.COSMOS_SCALES = (function () {
     { id: 'tau_ceti', name: 'Tau Ceti', spectral: 'G', type: 'Enana amarilla (G8.5V)', distLy: 11.9, pos: [9.8 * LY_SCALE, -0.7 * LY_SCALE, -6.7 * LY_SCALE], color: '#fde68a', size: 0.62, tempK: 5344, fact: 'Una de las estrellas de tipo solar más parecidas a la nuestra.' },
     { id: 'altair', name: 'Altair', spectral: 'A', type: 'Secuencia principal (A7V)', distLy: 16.7, pos: [12.9 * LY_SCALE, 4.1 * LY_SCALE, -9.8 * LY_SCALE], color: '#bae6fd', size: 0.74, tempK: 7550, fact: 'Gira en ~9 horas, lo que la achata notablemente en sus polos.' },
     { id: 'vega', name: 'Vega', spectral: 'A', type: 'Estrella azul-blanca (A0V)', distLy: 25.0, pos: [17.4 * LY_SCALE, 10.2 * LY_SCALE, 14.8 * LY_SCALE], color: '#93c5fd', size: 0.88, tempK: 9602, fact: 'Fue el estándar histórico de magnitud aparente 0.0 en astronomía.' },
-    { id: 'fomalhaut', name: 'Fomalhaut', spectral: 'A', type: 'Estrella blanca (A3V)', distLy: 25.1, pos: [15.1 * LY_SCALE, -13.4 * LY_SCALE, 14.9 * LY_SCALE], color: '#e0f2fe', size: 0.84, tempK: 8590, fact: 'Rodeada por un espectacular anillo de escombros helados observado por JWST.' },
+    { id: 'fomalhaut', name: 'Fomalhaut', spectral: 'A', type: 'Estrella blanca (A3V)', distLy: 25.1, pos: [15.1 * LY_SCALE, -13.4 * LY_SCALE, 14.9 * LY_SCALE], color: '#e0f2fe', size: 0.84, tempK: 8590, debrisRing: true, fact: 'Rodeada por un espectacular anillo de escombros helados observado por JWST.' },
     { id: 'pollux', name: 'Pólux', spectral: 'K', type: 'Gigante naranja (K0III)', distLy: 33.8, pos: [-22.1 * LY_SCALE, 12.8 * LY_SCALE, -22.2 * LY_SCALE], color: '#fbbf24', size: 1.02, tempK: 4666, fact: 'Estrella gigante más cercana con un exoplaneta confirmado (Pólux b).' },
     { id: 'arcturus', name: 'Arturo', spectral: 'M_GIANT', type: 'Gigante naranja (K1.5III)', distLy: 36.7, pos: [-24.5 * LY_SCALE, 15.8 * LY_SCALE, 22.2 * LY_SCALE], color: '#fb923c', size: 1.18, tempK: 4286, fact: 'Gigante vieja ~25 veces más ancha que el Sol y 170 veces más luminosa.' },
     {
       id: 'trappist1', name: 'TRAPPIST-1', spectral: 'M', type: 'Enana ultrafría (M8V)', distLy: 40.6,
       pos: [-20.4 * LY_SCALE, -14.2 * LY_SCALE, 32.1 * LY_SCALE], color: '#ef4444', size: 0.56, tempK: 2566,
-      fact: 'Sistema icónico con 7 exoplanetas rocosos (b–h) de tamaño similar a la Tierra; 3 en zona habitable.',
+      fact: 'Sistema icónico con 7 exoplanetas rocosos (b–h); 3 en zona habitable.',
       companions: [
         { name: 'b', r: 0.48, size: 0.036, color: '#ea580c', speed: 3.4, phase: 0.2 },
         { name: 'c', r: 0.62, size: 0.038, color: '#f59e0b', speed: 2.8, phase: 1.1 },
@@ -268,21 +241,39 @@ window.COSMOS_SCALES = (function () {
         { name: 'h', r: 1.42, size: 0.03, color: '#cbd5e1', speed: 0.9, phase: 0.8 },
       ],
     },
+    // 12 estrellas brillantes de referencia en el entorno extendido
+    { id: 'capella', name: 'Capella', spectral: 'G', type: 'Cuádruple gigante (G8III)', distLy: 42.9, pos: [28.0 * LY_SCALE, 19.5 * LY_SCALE, -26.0 * LY_SCALE], color: '#fde047', size: 1.08, tempK: 4970, fact: 'Sistema estelar cuádruple dominado por dos brillantes gigantes amarillas.' },
+    { id: 'castor', name: 'Cástor', spectral: 'A', type: 'Sistema séxtuple (A1V)', distLy: 51.0, pos: [-31.0 * LY_SCALE, 14.0 * LY_SCALE, -38.0 * LY_SCALE], color: '#dbeafe', size: 0.94, tempK: 10286, fact: 'Impresionante sistema de seis estrellas ligadas gravitacionalmente en Géminis.' },
+    { id: 'aldebaran', name: 'Aldebarán', spectral: 'M_GIANT', type: 'Gigante roja (K5III)', distLy: 65.3, pos: [42.0 * LY_SCALE, -12.0 * LY_SCALE, 48.0 * LY_SCALE], color: '#fb923c', size: 1.28, tempK: 3910, fact: 'Ojo brillante de Tauro; unas 44 veces el diámetro solar.' },
+    { id: 'regulus', name: 'Regulus', spectral: 'B', type: 'Estrella azul-blanca (B8IV)', distLy: 79.3, pos: [-48.0 * LY_SCALE, 28.0 * LY_SCALE, 56.0 * LY_SCALE], color: '#93c5fd', size: 1.05, tempK: 12460, fact: 'Rota casi a velocidad de ruptura (~16 h) formando un esferoide achatado.' },
+    { id: 'achernar', name: 'Achernar', spectral: 'B', type: 'Estrella azul rápida (B6V)', distLy: 139, pos: [62.0 * LY_SCALE, -38.0 * LY_SCALE, -42.0 * LY_SCALE], color: '#60a5fa', size: 1.12, tempK: 15000, fact: 'La estrella más achatada conocida: su ecuador es 35% más ancho que sus polos.' },
+    { id: 'spica', name: 'Spica', spectral: 'B', type: 'Binaria azul (B1III-IV)', distLy: 250, pos: [-66.0 * LY_SCALE, -22.0 * LY_SCALE, -54.0 * LY_SCALE], color: '#60a5fa', size: 1.2, tempK: 25300, fact: 'Dos gigantes azules tan próximas que se deforman en gotas por gravedad.' },
+    { id: 'bellatrix', name: 'Bellatrix', spectral: 'B', type: 'Gigante azul (B2III)', distLy: 250, pos: [68.0 * LY_SCALE, 26.0 * LY_SCALE, 44.0 * LY_SCALE], color: '#93c5fd', size: 1.16, tempK: 22000, fact: 'Una de las estrellas azules calientes más luminosas del hombro de Orión.' },
+    { id: 'canopus', name: 'Canopus', spectral: 'F', type: 'Supergigante blanca (A9II)', distLy: 310, pos: [-54.0 * LY_SCALE, -46.0 * LY_SCALE, 60.0 * LY_SCALE], color: '#fef9c3', size: 1.38, tempK: 7400, fact: 'Segunda estrella más brillante del cielo nocturno tras Sirio.' },
+    { id: 'betelgeuse', name: 'Betelgeuse', spectral: 'M_GIANT', type: 'Supergigante roja (M1-M2)', distLy: 548, pos: [74.0 * LY_SCALE, -14.0 * LY_SCALE, -62.0 * LY_SCALE], color: '#ef4444', size: 1.65, tempK: 3600, fact: 'Si reemplazara al Sol, engulliría las órbitas de Mercurio, Venus, Tierra y Marte.' },
+    { id: 'antares', name: 'Antares', spectral: 'M_GIANT', type: 'Supergigante roja (M1.5Iab)', distLy: 550, pos: [-78.0 * LY_SCALE, 18.0 * LY_SCALE, -68.0 * LY_SCALE], color: '#dc2626', size: 1.62, tempK: 3660, fact: 'Corazón de Escorpio; rival roja de Marte en brillo y color.' },
+    { id: 'rigel', name: 'Rigel', spectral: 'B', type: 'Supergigante azul (B8Ia)', distLy: 863, pos: [82.0 * LY_SCALE, 42.0 * LY_SCALE, -52.0 * LY_SCALE], color: '#60a5fa', size: 1.56, tempK: 12100, fact: 'Alrededor de 120,000 veces más luminosa que nuestro Sol.' },
+    { id: 'deneb', name: 'Deneb', spectral: 'A', type: 'Supergigante blanca (A2Ia)', distLy: 2615, pos: [-84.0 * LY_SCALE, 52.0 * LY_SCALE, 58.0 * LY_SCALE], color: '#e0f2fe', size: 1.6, tempK: 8525, fact: 'Una de las estrellas más lejanas visibles a simple vista (~200,000 L☉).' },
   ];
 
-  // Grupo Local en el borde exterior del lóbulo de Virgo dentro de Laniakea (17 estructuras)
+  // 22 estructuras reales de Laniakea y supercúmulos vecinos
   const LOCAL_GALAXIES = [
     { id: 'mw', name: 'Vía Láctea (Grupo Local)', type: 'Borde del lóbulo de Virgo', distMly: 0, pos: [-15.5, 2.4, 11.2], color: '#67e8f9', size: 1.7, spiral: true, fact: 'Nuestro Grupo Local reside en la periferia de la cuenca gravitacional de Laniakea.' },
-    { id: 'lmc', name: 'Gran Nube de Magallanes', type: 'Galaxia satélite', distMly: 0.16, pos: [-16.6, 1.3, 12.1], color: '#bae6fd', size: 0.85, fact: 'Mayor galaxia satélite de la Vía Láctea, rica en formación estelar (Tarántula).' },
+    { id: 'lmc', name: 'Gran Nube de Magallanes', type: 'Galaxia satélite', distMly: 0.16, pos: [-16.6, 1.3, 12.1], color: '#bae6fd', size: 0.85, fact: 'Mayor galaxia satélite de la Vía Láctea, rica en formación estelar.' },
     { id: 'smc', name: 'Pequeña Nube de Magallanes', type: 'Galaxia satélite', distMly: 0.2, pos: [-17.1, 0.8, 10.6], color: '#93c5fd', size: 0.65, fact: 'Galaxia enana irregular ligada gravitacionalmente a nuestra galaxia.' },
     { id: 'andromeda', name: 'Andrómeda (M31)', type: 'Espiral gigante (Grupo Local)', distMly: 2.54, pos: [-13.2, 3.6, 8.9], color: '#fde68a', size: 2.0, spiral: true, fact: 'Mayor galaxia del Grupo Local; se dirige hacia la Vía Láctea a 110 km/s.' },
     { id: 'triangulum', name: 'Triángulo (M33)', type: 'Espiral (Grupo Local)', distMly: 2.73, pos: [-12.0, 2.0, 10.6], color: '#93c5fd', size: 1.15, spiral: true, fact: 'Tercera galaxia más grande de nuestro vecindario galáctico inmediato.' },
+    { id: 'centaurus_a', name: 'Centaurus A (NGC 5128)', type: 'Radiogalaxia activa', distMly: 13.7, pos: [-10.2, -1.2, 12.6], color: '#fb7185', size: 1.45, fact: 'Galaxia elíptica con banda de polvo oscura y potentes chorros relativistas.' },
+    { id: 'm101', name: 'Galaxia del Molinete (M101)', type: 'Espiral gigante', distMly: 21, pos: [-18.4, 5.2, 6.4], color: '#7dd3fc', size: 1.35, spiral: true, fact: 'Espiral de brazos abiertos que abarca casi 170,000 años luz.' },
+    { id: 'm51', name: 'Galaxia del Remolino (M51)', type: 'Espiral interactuante', distMly: 23.5, pos: [-19.6, 4.1, 9.2], color: '#c084fc', size: 1.25, spiral: true, fact: 'Famosa pareja galáctica en interacción gravitacional en Canes Venatici.' },
     { id: 'sombrero', name: 'Galaxia del Sombrero (M104)', type: 'Espiral lenticular', distMly: 31, pos: [-11.8, -1.8, 7.6], color: '#fcd34d', size: 1.4, spiral: true, fact: 'Célebre por su enorme bulbo brillante y su prominente anillo de polvo oscuro.' },
     { id: 'virgo', name: 'Cúmulo de Virgo (M87)', type: 'Núcleo local (>1,300 galaxias)', distMly: 54, pos: [-7.2, 4.8, 3.2], color: '#f472b6', size: 3.1, fact: 'Nudo gravitacional que domina nuestro lóbulo; liderado por la elíptica M87.' },
     { id: 'fornax', name: 'Cúmulo de Fornax', type: 'Lóbulo sur cercano', distMly: 62, pos: [-17.5, -5.8, -2.5], color: '#a78bfa', size: 2.2, fact: 'Segundo cúmulo más rico dentro de los 100 millones de años luz.' },
     { id: 'antlia', name: 'Cúmulo de Antlia', type: 'Cúmulo de Hidra-Centauro', distMly: 132, pos: [-1.8, -3.5, 4.8], color: '#e879f9', size: 2.0, fact: 'Tercer cúmulo más cercano a nuestro Grupo Local tras Virgo y Fornax.' },
+    { id: 'hydra_cluster', name: 'Cúmulo de Hidra (Abell 1060)', type: 'Cúmulo principal', distMly: 158, pos: [1.5, 2.8, -5.4], color: '#fbbf24', size: 2.4, fact: 'Cúmulo esférico rico que junto a Centauro forma el puente hacia Norma.' },
     { id: 'hydra_centaurus', name: 'Hidra-Centauro', type: 'Puente principal de Laniakea', distMly: 160, pos: [4.2, 1.4, -1.5], color: '#fbbf24', size: 3.4, fact: 'Eje vertebral de supercúmulos que alimenta al Gran Atractor.' },
     { id: 'centaurus_wall', name: 'Muro de Centauro', type: 'Mega-filamento', distMly: 190, pos: [9.2, 4.2, 4.6], color: '#fb923c', size: 2.5, fact: 'Autopista cósmica de galaxias que canaliza materia hacia Norma.' },
+    { id: 'norma_cluster', name: 'Cúmulo de Norma (Abell 3627)', type: 'Corazón del Gran Atractor', distMly: 221, pos: [13.2, -0.4, -1.2], color: '#f97316', size: 2.8, fact: 'Cúmulo masivo parcialmente oculto tras el plano de la Vía Láctea.' },
     { id: 'great_attractor', name: 'Gran Atractor (Norma)', type: 'Centro dinámico de Laniakea', distMly: 250, pos: [14.5, -1.2, -3.5], color: '#fb923c', size: 4.1, fact: 'Cuenca central hacia donde fluyen ~100,000 galaxias dentro de Laniakea.' },
     { id: 'pavo_indus', name: 'Pavo-Indus', type: 'Lóbulo austral de Laniakea', distMly: 200, pos: [11.8, -8.5, 11.4], color: '#38bdf8', size: 2.8, fact: 'Una de las tres grandes ramas que integran la red de Laniakea.' },
     { id: 'southern', name: 'Supercúmulo Austral', type: 'Filamento de Laniakea', distMly: 185, pos: [-3.5, -9.2, -13.6], color: '#c084fc', size: 2.4, fact: 'Cadena de galaxias que fluye desde el hemisferio galáctico sur.' },
@@ -333,15 +324,9 @@ window.COSMOS_SCALES = (function () {
       if (ly >= 1000) return Math.round(ly).toLocaleString('es-MX') + ' AL';
       return ly.toFixed(1) + ' AL';
     }
-    if (m >= METERS_PER_AU * 5) {
-      return (m / METERS_PER_AU).toFixed(1) + ' UA';
-    }
-    if (m >= 1e9) {
-      return (m / 1e6).toFixed(1) + 'M km';
-    }
-    if (m >= 1e3) {
-      return Math.round(m / 1e3).toLocaleString('es-MX') + ' km';
-    }
+    if (m >= METERS_PER_AU * 5) return (m / METERS_PER_AU).toFixed(1) + ' UA';
+    if (m >= 1e9) return (m / 1e6).toFixed(1) + 'M km';
+    if (m >= 1e3) return Math.round(m / 1e3).toLocaleString('es-MX') + ' km';
     return m.toFixed(0) + ' m';
   }
 
@@ -378,12 +363,7 @@ window.COSMOS_SCALES = (function () {
     const volumeRatio = Math.pow(bigOverSmall, 3);
     const orders = Math.abs(Math.log10(b.diameterM) - Math.log10(a.diameterM));
     return {
-      a,
-      b,
-      ratio,
-      larger,
-      smaller,
-      bigOverSmall,
+      a, b, ratio, larger, smaller, bigOverSmall,
       bigOverSmallLabel: formatRatio(bigOverSmall),
       volumeRatioLabel: formatRatio(volumeRatio),
       ordersOfMagnitude: orders,
@@ -407,11 +387,7 @@ window.COSMOS_SCALES = (function () {
     const exp = Math.floor(logM);
     const mant = Math.pow(10, logM - exp);
     return {
-      scale: s,
-      nearestIdx,
-      nearest,
-      logMeters: logM,
-      diameterMeters: diameterM,
+      scale: s, nearestIdx, nearest, logMeters: logM, diameterMeters: diameterM,
       sciLabel: `${mant.toFixed(1)}×10^${exp} m`,
       humanLabel: formatMeters(diameterM),
       lightTimeLabel: formatLightTime(diameterM / 299792458),
@@ -421,6 +397,8 @@ window.COSMOS_SCALES = (function () {
 
   return {
     SCALES,
+    IDEAL_CAMERA_BY_SCALE,
+    TOUR_STOPS,
     SOLAR_PLANETS,
     DWARF_PLANETS,
     LY_SCALE,
