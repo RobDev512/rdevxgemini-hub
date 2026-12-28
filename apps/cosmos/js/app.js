@@ -16,6 +16,7 @@
   const S = window.COSMOS_SCALES;
   const A = window.COSMOS_AUDIO;
   const Scene = window.COSMOS_SCENE3D;
+  const MAX_SCALE = S && Array.isArray(S.SCALES) ? S.SCALES.length - 1 : 8;
 
   const state = {
     logScale: 1.0,
@@ -198,7 +199,7 @@
   function applySavedData(data) {
     if (!data || typeof data !== 'object') return;
     if (Number.isFinite(Number(data.logScale))) {
-      state.targetLogScale = Math.max(0, Math.min(6, Number(data.logScale)));
+      state.targetLogScale = Math.max(0, Math.min(MAX_SCALE, Number(data.logScale)));
       state.logScale = state.targetLogScale;
     }
     if (Number.isFinite(Number(data.speed))) state.speed = Number(data.speed);
@@ -235,7 +236,7 @@
 
   function jumpToScale(target, playSfx) {
     const prev = state.targetLogScale;
-    state.targetLogScale = Math.max(0, Math.min(6, Number(target) || 0));
+    state.targetLogScale = Math.max(0, Math.min(MAX_SCALE, Number(target) || 0));
     if (playSfx && A && Math.abs(state.targetLogScale - prev) > 0.2) {
       A.whoosh(state.targetLogScale >= prev ? 1 : -1);
     }
@@ -268,7 +269,7 @@
     if (el.cameraHint) {
       el.cameraHint.textContent = isFree
         ? 'Libre: WASD/Flechas volar · Q/E subir/bajar · Rueda/Ctrl+Rueda avanzar · Clic en cualquier astro para info · Shift acelerar'
-        : 'Arrastra: Orbitar · Clic en cualquier astro: Info · Ctrl+Rueda: Viajar por escalas · V: Cámara Libre · Teclas 1–7';
+        : 'Arrastra: Orbitar · Clic en cualquier astro: Info · Ctrl+Rueda: Viajar por escalas · V: Cámara Libre · Teclas 1–9';
     }
     if (typeof Scene.setCameraMode === 'function') {
       Scene.setCameraMode(state.cameraMode);
@@ -412,7 +413,7 @@
       Scene.setCameraMode('guided');
     }
     const stops = (S && S.TOUR_STOPS) || [];
-    tourStopIdx = state.targetLogScale >= 5.5 ? 0 : Math.max(0, Math.min(stops.length - 1, Math.round(state.targetLogScale)));
+    tourStopIdx = state.targetLogScale >= MAX_SCALE - 0.5 ? 0 : Math.max(0, Math.min(stops.length - 1, Math.round(state.targetLogScale)));
     tourPhase = 'hold';
     tourElapsed = 0;
     state.targetLogScale = tourStopIdx;
@@ -596,7 +597,7 @@
       } else if (ev.ctrlKey || ev.metaKey) {
         stopTour();
         const delta = Math.sign(ev.deltaY) * Math.min(0.32, Math.abs(ev.deltaY) * 0.0045);
-        state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + delta));
+        state.targetLogScale = Math.max(0, Math.min(MAX_SCALE, state.targetLogScale + delta));
         persistLocalAndCloud();
       } else {
         Scene.orbitBy(-ev.deltaX * 0.45, -ev.deltaY * 0.35);
@@ -622,7 +623,7 @@
         } else {
           stopTour();
           const diff = (pinchDist - nd) * 0.008;
-          state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + diff));
+          state.targetLogScale = Math.max(0, Math.min(MAX_SCALE, state.targetLogScale + diff));
         }
         pinchDist = nd;
       }
@@ -822,7 +823,7 @@
         Scene.resetCamera();
       } else if (low === 'c') {
         if (el.compareModal.classList.contains('hidden')) openCompareModal(); else closeCompareModal();
-      } else if (ev.key >= '1' && ev.key <= '7') {
+      } else if (ev.key >= '1' && ev.key <= '9') {
         stopTour();
         jumpToScale(Number(ev.key) - 1, true);
       }

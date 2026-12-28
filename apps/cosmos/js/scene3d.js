@@ -14,10 +14,10 @@
 window.COSMOS_SCENE3D = (function () {
   'use strict';
 
-  const LAYER_COUNT = 7;
+  const LAYER_COUNT = 9;
   const SCALE_EXP = 1.55;
   const UNI_EXP = 0.88;
-  const HANDOFF_LOG_SCALE = 5.62;
+  const HANDOFF_LOG_SCALE = 7.62;
   const OUR_UNI_BASE_R = 24.5 / Math.pow(10, UNI_EXP);
 
   let canvas = null;
@@ -496,9 +496,72 @@ window.COSMOS_SCENE3D = (function () {
     });
   }
 
-  // 12,000 estrellas de fondo en sectores espaciales con frustum culling
+  function makeGalaxyTexture(morph) {
+    const key = `gal_${morph}`;
+    if (texCache[key]) return texCache[key];
+    const size = 128;
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    const img = g.createImageData(size, size); const d = img.data;
+    const mid = size / 2;
+
+    const palette = {
+      spiral_blue: [[255, 250, 224], [147, 197, 253], [59, 130, 246]],
+      spiral_gold: [[255, 252, 232], [253, 224, 71], [234, 88, 12]],
+      spiral_cyan: [[255, 255, 255], [103, 232, 249], [99, 102, 241]],
+      elliptical: [[255, 250, 235], [254, 215, 170], [217, 119, 6]],
+      ring: [[255, 248, 220], [56, 189, 248], [167, 139, 250]],
+      edge_on: [[255, 250, 230], [252, 211, 77], [244, 114, 182]],
+    }[morph] || [[255, 255, 255], [125, 211, 252], [99, 102, 241]];
+
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const dx = (x - mid) / mid;
+        const dy = (y - mid) / mid;
+        const r = Math.hypot(dx, dy);
+        if (r > 1) continue;
+        const ang = Math.atan2(dy, dx);
+        let intensity = 0;
+        let colorT = r;
+
+        if (morph === 'elliptical') {
+          intensity = Math.pow(1 - r, 2.2) * 1.1;
+        } else if (morph === 'edge_on') {
+          const disc = Math.exp(-(dy * dy) / 0.012) * Math.pow(Math.max(0, 1 - Math.abs(dx)), 1.4);
+          const bulge = Math.exp(-(dx * dx) / 0.04 - (dy * dy) / 0.03) * 1.1;
+          const dust = Math.abs(dy) < 0.035 ? 0.35 : 1;
+          intensity = (disc + bulge) * dust;
+          colorT = clamp(Math.abs(dx) * 1.05, 0, 1);
+        } else if (morph === 'ring') {
+          const core = Math.exp(-(r * r) / 0.025) * 1.1;
+          const ring = Math.exp(-Math.pow((r - 0.68) / 0.11, 2)) * (0.75 + 0.25 * Math.sin(ang * 14));
+          intensity = core + ring;
+          colorT = clamp(r * 1.1, 0, 1);
+        } else {
+          const arms = morph === 'spiral_gold' ? 2 : 3;
+          const spin = r * 6.8;
+          const wave = Math.pow(Math.cos(ang * arms + spin) * 0.5 + 0.5, 1.8);
+          const core = Math.exp(-(r * r) / 0.045) * 1.25;
+          const disk = Math.pow(1 - r, 1.65) * (0.28 + 0.92 * wave);
+          intensity = core + disk;
+          colorT = clamp(r * 1.15 - (1 - wave) * 0.1, 0, 1);
+        }
+
+        const [cr, cg, cb] = lerpColorRgb(palette, colorT);
+        const alpha = clamp(intensity * (1 - Math.pow(r, 3.0)), 0, 1);
+        const idx = (y * size + x) * 4;
+        d[idx] = cr; d[idx + 1] = cg; d[idx + 2] = cb; d[idx + 3] = Math.round(alpha * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    texCache[key] = tex;
+    return tex;
+  }
+
+  // 16,000 estrellas de fondo en sectores espaciales con frustum culling
   function buildBackgroundStars() {
-    const count = 12000;
+    const count = 16000;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const rand = seededRandom(4242);
@@ -507,7 +570,7 @@ window.COSMOS_SCENE3D = (function () {
       new THREE.Color('#ddd6fe'), new THREE.Color('#fed7aa'),
     ];
     for (let i = 0; i < count; i += 1) {
-      const r = 700 + rand() * 2100;
+      const r = 700 + rand() * 2400;
       const th = rand() * Math.PI * 2;
       const ph = Math.acos(2 * rand() - 1);
       pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
@@ -554,7 +617,7 @@ window.COSMOS_SCENE3D = (function () {
     return { group, data: { earth, clouds, moonPivot, moon } };
   }
 
-  // Capa 1: Sistema Solar (3k asteroides, 6k Kuiper, 6 enanos, Cometa Halley, 20 lunas)
+  // Capa 1: Sistema Solar (4k asteroides, 1.4k Troyanos, 8k Kuiper, 6 enanos, Cometa Halley, 20 lunas)
   function buildLayerSolarSystem() {
     const group = new THREE.Group();
     const defs = (window.COSMOS_SCALES && window.COSMOS_SCALES.SOLAR_PLANETS) || [];
@@ -606,9 +669,8 @@ window.COSMOS_SCENE3D = (function () {
       registerPickable(mesh, { layer: 1, id: 'lm_' + pd.id, name: pd.name, subtitle: `${pd.auLabel} · ${pd.moons.length} ${pd.moons.length === 1 ? 'luna' : 'lunas'} mayores`, fact: pd.fact, color: pd.color, inspectDist: Math.max(3.2, pd.size * 5.8), getObject: () => planetRoot }, true);
     });
 
-    // 3,000 asteroides en el Cinturón Principal (chunked culling)
     const rand = seededRandom(101);
-    const astCount = 3000;
+    const astCount = 4000;
     const astPos = new Float32Array(astCount * 3);
     for (let i = 0; i < astCount; i += 1) {
       const a = rand() * Math.PI * 2; const r = 13.7 + rand() * 2.5;
@@ -617,8 +679,23 @@ window.COSMOS_SCENE3D = (function () {
     const belt = buildChunkedPointCloud(astPos, null, { color: 0xcbd5e1, size: 0.18, transparent: true, opacity: 0.58, depthWrite: false }, 3, 280, 1);
     group.add(belt);
 
-    // 6,000 objetos helados en el Cinturón de Kuiper (chunked culling)
-    const kCount = 6000;
+    // 1,400 Troyanos de Júpiter (L4 y L5 a ±60°)
+    const trojanCount = 1400;
+    const tPos = new Float32Array(trojanCount * 3);
+    const tCol = new Float32Array(trojanCount * 3);
+    const trA = new THREE.Color('#fcd34d'); const trB = new THREE.Color('#cbd5e1');
+    for (let i = 0; i < trojanCount; i += 1) {
+      const side = i % 2 === 0 ? Math.PI / 3 : -Math.PI / 3;
+      const a = 0.9 + side + (rand() - 0.5) * 0.45;
+      const r = 17.6 + (rand() - 0.5) * 1.9;
+      tPos[i * 3] = Math.cos(a) * r; tPos[i * 3 + 1] = (rand() - 0.5) * 1.1; tPos[i * 3 + 2] = Math.sin(a) * r;
+      const c = rand() > 0.4 ? trA : trB;
+      tCol[i * 3] = c.r; tCol[i * 3 + 1] = c.g; tCol[i * 3 + 2] = c.b;
+    }
+    const trojans = buildChunkedPointCloud(tPos, tCol, { size: 0.17, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }, 2, 280, 1);
+    group.add(trojans);
+
+    const kCount = 8000;
     const kPos = new Float32Array(kCount * 3);
     const kCol = new Float32Array(kCount * 3);
     const iceA = new THREE.Color('#93c5fd'); const iceB = new THREE.Color('#cbd5e1');
@@ -631,7 +708,6 @@ window.COSMOS_SCENE3D = (function () {
     const kuiper = buildChunkedPointCloud(kPos, kCol, { size: 0.2, vertexColors: true, transparent: true, opacity: 0.54, depthWrite: false }, 3, 420, 1);
     group.add(kuiper);
 
-    // 6 Planetas enanos
     const dwarfEntries = [];
     dwarfs.forEach((dw) => {
       const orb = makeOrbitRing(dw.r, 0x93c5fd, 0.16); orb.rotation.x = dw.inc || 0; group.add(orb);
@@ -652,7 +728,6 @@ window.COSMOS_SCENE3D = (function () {
       registerPickable(mesh, { layer: 1, id: 'lm_' + dw.id, name: dw.name, subtitle: dw.auLabel, fact: dw.fact, color: dw.color, inspectDist: 2.2, getObject: () => root }, dw.id === 'pluto' || dw.id === 'ceres' || dw.id === 'sedna');
     });
 
-    // Cometa Halley en órbita elíptica inclinada con cola brillante
     const halleyGroup = new THREE.Group();
     const halleyCore = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
     const halleyTail = new THREE.Mesh(
@@ -668,18 +743,17 @@ window.COSMOS_SCENE3D = (function () {
     landmarks.push({ layer: 1, id: 'lm_kuiper', name: 'Cinturón de Kuiper', subtitle: '30–50 UA · Objetos helados', fact: 'Segundo gran cinturón de cuerpos menores más allá de Neptuno.', color: '#93c5fd', inspectDist: 32, getObject: () => kuiperAnchor });
 
     registerMaterialFade(group);
-    return { group, data: { sun, planets, belt, kuiper, dwarfs: dwarfEntries, halleyGroup, earthLocalPos } };
+    return { group, data: { sun, planets, belt, trojans, kuiper, dwarfs: dwarfEntries, halleyGroup, earthLocalPos } };
   }
 
-  // Capa 2: Vecindario Estelar (6.5k Oort en octantes, 36 estrellas reales, 12k fondo local)
+  // Capa 2: Vecindario Estelar (8k Oort en octantes, 40 estrellas reales, 18k fondo local)
   function buildLayerInterstellar() {
     const group = new THREE.Group();
     const stars = (window.COSMOS_SCALES && window.COSMOS_SCALES.NEARBY_STARS) || [];
     const lyScale = (window.COSMOS_SCALES && window.COSMOS_SCALES.LY_SCALE) || 1.35;
     const rand = seededRandom(202);
 
-    // 6,500 partículas heladas en 8 octantes espaciales (cero wireframe)
-    const oortCount = 6500;
+    const oortCount = 8000;
     const oortPos = new Float32Array(oortCount * 3);
     const oortCol = new Float32Array(oortCount * 3);
     const oortA = new THREE.Color('#38bdf8'); const oortB = new THREE.Color('#0284c7'); const oortC = new THREE.Color('#bae6fd');
@@ -705,7 +779,7 @@ window.COSMOS_SCENE3D = (function () {
 
     const rayPts = [];
     const companionPivots = [];
-    const prominentLabels = ['sol', 'proxima', 'barnard', 'sirius', 'epsilon_eri', 'procyon', 'tau_ceti', 'altair', 'vega', 'fomalhaut', 'pollux', 'arcturus', 'trappist1', 'betelgeuse', 'rigel', 'antares', 'deneb'];
+    const prominentLabels = ['sol', 'proxima', 'barnard', 'sirius', 'epsilon_eri', 'procyon', 'tau_ceti', 'altair', 'vega', 'fomalhaut', 'pollux', 'arcturus', 'trappist1', 'betelgeuse', 'rigel', 'antares', 'deneb', 'alnilam'];
 
     stars.forEach((st) => {
       const p = new THREE.Vector3(st.pos[0], st.pos[1], st.pos[2]);
@@ -721,7 +795,7 @@ window.COSMOS_SCENE3D = (function () {
         dRing.rotation.x = Math.PI / 2.4; dRing.material.userData.baseOpacity = 0.32; stGroup.add(dRing);
       }
       if (st.distLy > 0 && st.distLy < 60) rayPts.push(new THREE.Vector3(0, 0, 0), p);
-      registerCullable(stGroup, rad * 5 + 2.0, 380, 2, false);
+      registerCullable(stGroup, rad * 5 + 2.0, 400, 2, false);
 
       registerPickable(core, {
         layer: 2, id: 'lm_st_' + st.id, name: st.name,
@@ -748,30 +822,29 @@ window.COSMOS_SCENE3D = (function () {
     rayMat.userData.baseOpacity = 0.14; rayMat.userData.isGuide = true;
     group.add(new THREE.LineSegments(rayGeo, rayMat));
 
-    // 12,000 estrellas de la burbuja local en sectores espaciales
-    const dustCount = 12000;
+    const dustCount = 18000;
     const dustPos = new Float32Array(dustCount * 3);
     const dustCol = new Float32Array(dustCount * 3);
     const cols = [new THREE.Color('#67e8f9'), new THREE.Color('#e0f2fe'), new THREE.Color('#fde68a'), new THREE.Color('#c4b5fd'), new THREE.Color('#fed7aa')];
     for (let i = 0; i < dustCount; i += 1) {
-      const r = 6 + Math.pow(rand(), 0.7) * 145; const a = rand() * Math.PI * 2; const h = (rand() - 0.5) * 85;
+      const r = 6 + Math.pow(rand(), 0.7) * 155; const a = rand() * Math.PI * 2; const h = (rand() - 0.5) * 90;
       dustPos[i * 3] = Math.cos(a) * r; dustPos[i * 3 + 1] = h; dustPos[i * 3 + 2] = Math.sin(a) * r;
       const c = cols[Math.floor(rand() * cols.length)]; const br = 0.34 + rand() * 0.62;
       dustCol[i * 3] = c.r * br; dustCol[i * 3 + 1] = c.g * br; dustCol[i * 3 + 2] = c.b * br;
     }
-    group.add(buildChunkedPointCloud(dustPos, dustCol, { size: 0.42, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 360, 2));
+    group.add(buildChunkedPointCloud(dustPos, dustCol, { size: 0.42, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 380, 2));
 
     registerMaterialFade(group);
     return { group, data: { oortCloud, companionPivots } };
   }
 
-  // Capa 3: Vía Láctea (45,000 estrellas en sectores) + Sagitario A* + 14 hitos
+  // Capa 3: Vía Láctea (60,000 estrellas en sectores) + Sagitario A* + 14 hitos
   function buildLayerMilkyWay() {
     const group = new THREE.Group();
     const spinGroup = new THREE.Group();
     group.add(spinGroup);
 
-    const count = 45000;
+    const count = 60000;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const rand = seededRandom(303);
@@ -802,8 +875,8 @@ window.COSMOS_SCENE3D = (function () {
     }
     spinGroup.add(buildChunkedPointCloud(pos, col, { size: 0.48, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 280, 3));
 
-    for (let i = 0; i < 40; i += 1) {
-      const a = (i / 40) * Math.PI * 2; const r = 4.5 + (i % 5) * 4.2;
+    for (let i = 0; i < 50; i += 1) {
+      const a = (i / 50) * Math.PI * 2; const r = 4.5 + (i % 5) * 4.2;
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeExponentialGlowTexture(i % 3 === 0 ? '#f472b6' : '#60a5fa', 2.8, 0.24), transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }));
       spr.position.set(Math.cos(a) * r, (rand() - 0.5) * 0.9, Math.sin(a) * r); spr.scale.set(9.2, 5.8, 1); spr.material.userData.baseOpacity = 0.48;
       spinGroup.add(spr);
@@ -812,7 +885,6 @@ window.COSMOS_SCENE3D = (function () {
     const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeExponentialGlowTexture('#fde68a', 2.8, 0.78), transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false }));
     coreGlow.scale.set(13.5, 10.2, 1); coreGlow.material.userData.baseOpacity = 0.86; spinGroup.add(coreGlow);
 
-    // Sagitario A* (Gargantua)
     const bhGroup = new THREE.Group(); spinGroup.add(bhGroup);
     const bhShadow = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 24), new THREE.MeshBasicMaterial({ color: 0x000000 })); bhGroup.add(bhShadow);
     const photonRing = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.028, 16, 64), new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.98 }));
@@ -864,7 +936,97 @@ window.COSMOS_SCENE3D = (function () {
     return { group, data: { spinGroup, solGalLocal, solRing, bhGroup, accDisk, lensRing, s2Pivot } };
   }
 
-  // Capa 4: Grupo Local y Laniakea (55,000 galaxias en sectores, 360 ríos, 22 estructuras)
+  // Capa 4: Campo Profundo (Hubble / JWST) — 200 galaxias 3D + 35,000 lejanas
+  function buildLayerDeepField() {
+    const group = new THREE.Group();
+    const heroGals = (window.COSMOS_SCALES && window.COSMOS_SCALES.DEEP_FIELD_GALAXIES) || [];
+    const rand = seededRandom(4444);
+    const morphs = ['spiral_blue', 'spiral_gold', 'spiral_cyan', 'elliptical', 'ring', 'edge_on'];
+    const sharedPlane = new THREE.PlaneGeometry(1, 1);
+    const sharedHitGeo = new THREE.SphereGeometry(0.5, 10, 8);
+    const morphMats = {};
+    morphs.forEach((m) => {
+      morphMats[m] = new THREE.MeshBasicMaterial({
+        map: makeGalaxyTexture(m), side: THREE.DoubleSide,
+        transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      morphMats[m].userData.baseOpacity = 0.92;
+    });
+    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    hitMat.userData.baseOpacity = 0;
+
+    const galaxyPlanes = [];
+    const majorLabels = ['df_mw', 'df_m31', 'df_m51', 'df_m104', 'df_cartwheel', 'df_hoag', 'df_m87', 'df_ic1101', 'df_antennae', 'df_jades'];
+
+    const placeGalaxy = (id, name, morph, pos, size, color, subtitle, fact, showLabel, rot) => {
+      const gWrap = new THREE.Group();
+      gWrap.position.set(pos[0], pos[1], pos[2]);
+      gWrap.rotation.set(rot[0], rot[1], rot[2]);
+
+      const plane = new THREE.Mesh(sharedPlane, morphMats[morph] || morphMats.spiral_blue);
+      plane.scale.set(size, size, 1);
+      gWrap.add(plane);
+
+      const hit = new THREE.Mesh(sharedHitGeo, hitMat);
+      hit.scale.setScalar(Math.max(1.2, size * 0.9));
+      gWrap.add(hit);
+
+      group.add(gWrap);
+      galaxyPlanes.push(gWrap);
+      registerCullable(gWrap, size * 0.8 + 1.5, 480, 4, false);
+      registerPickable(hit, {
+        layer: 4, id, name, subtitle, fact, color,
+        inspectDist: Math.max(6, size * 2.4), getObject: () => gWrap,
+      }, showLabel);
+    };
+
+    heroGals.forEach((g) => {
+      placeGalaxy(
+        g.id, g.name, g.morph, g.pos, g.size, g.color,
+        g.distMly === 0 ? 'Referencia local · Espiral barrada' : `${g.distMly.toLocaleString('es-MX')}M AL · ${g.morph.replace('_', ' ')}`,
+        g.fact, majorLabels.includes(g.id),
+        [(rand() - 0.5) * Math.PI, (rand() - 0.5) * Math.PI, rand() * Math.PI]
+      );
+    });
+
+    const paletteHex = { spiral_blue: '#60a5fa', spiral_gold: '#fbbf24', spiral_cyan: '#67e8f9', elliptical: '#fed7aa', ring: '#38bdf8', edge_on: '#f472b6' };
+    for (let i = 0; i < 180; i += 1) {
+      const m = morphs[i % morphs.length];
+      const r = 14 + Math.pow(rand(), 0.65) * 148;
+      const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
+      const pos = [r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)];
+      const sz = 2.2 + rand() * 5.2;
+      const zVal = (0.04 + (r / 150) * 6.5).toFixed(2);
+      const dMly = Math.round(r * 72);
+      placeGalaxy(
+        `df_hudf_${i + 1}`, `HUDF-${String(i + 1).padStart(3, '0')}`, m, pos, sz,
+        paletteHex[m] || '#93c5fd', `Corrimiento al rojo z ≈ ${zVal} · ~${dMly.toLocaleString('es-MX')}M AL`,
+        `Galaxia ${m.replace('_', ' ')} del campo profundo estilo Hubble / JWST.`, false,
+        [rand() * Math.PI, rand() * Math.PI, rand() * Math.PI]
+      );
+    }
+
+    const farCount = 35000;
+    const fPos = new Float32Array(farCount * 3);
+    const fCol = new Float32Array(farCount * 3);
+    const dfCols = [new THREE.Color('#60a5fa'), new THREE.Color('#fde68a'), new THREE.Color('#fb7185'), new THREE.Color('#c084fc'), new THREE.Color('#67e8f9'), new THREE.Color('#ef4444')];
+    for (let i = 0; i < farCount; i += 1) {
+      const r = 18 + Math.pow(rand(), 0.62) * 210;
+      const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
+      fPos[i * 3] = r * Math.sin(ph) * Math.cos(th); fPos[i * 3 + 1] = r * Math.cos(ph); fPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+      const c = dfCols[i % dfCols.length]; const br = 0.35 + rand() * 0.65;
+      fCol[i * 3] = c.r * br; fCol[i * 3 + 1] = c.g * br; fCol[i * 3 + 2] = c.b * br;
+    }
+    group.add(buildChunkedPointCloud(fPos, fCol, {
+      size: 0.68, map: makeSoftDotTexture(), vertexColors: true,
+      transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false,
+    }, 3, 520, 4));
+
+    registerMaterialFade(group);
+    return { group, data: { galaxyPlanes } };
+  }
+
+  // Capa 5: Grupo Local y Laniakea (70,000 galaxias en sectores, 420 ríos, 24 estructuras)
   function buildLayerLocalGroup() {
     const group = new THREE.Group();
     const gals = (window.COSMOS_SCALES && window.COSMOS_SCALES.LOCAL_GALAXIES) || [];
@@ -872,7 +1034,7 @@ window.COSMOS_SCENE3D = (function () {
     const attractor = new THREE.Vector3(14.5, -1.2, -3.5);
     const mwNode = gals.find((g) => g.id === 'mw');
     const mwLanPos = mwNode ? new THREE.Vector3(mwNode.pos[0], mwNode.pos[1], mwNode.pos[2]) : new THREE.Vector3(-15.5, 2.4, 11.2);
-    const majorLabels = ['mw', 'andromeda', 'virgo', 'fornax', 'hydra_centaurus', 'great_attractor', 'pavo_indus', 'shapley', 'perseus_pisces', 'coma', 'norma_cluster', 'centaurus_a'];
+    const majorLabels = ['mw', 'andromeda', 'virgo', 'fornax', 'hydra_centaurus', 'great_attractor', 'pavo_indus', 'shapley', 'perseus_pisces', 'coma', 'norma_cluster', 'centaurus_a', 'vela'];
 
     const discs = [];
     gals.forEach((gal) => {
@@ -881,7 +1043,7 @@ window.COSMOS_SCENE3D = (function () {
       mini.rotation.set((rand() - 0.5) * 0.7, rand() * Math.PI, (rand() - 0.5) * 0.7);
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeExponentialGlowTexture(gal.color, 3.0, gal.spiral ? 0.9 : 0.72), transparent: true, opacity: gal.spiral ? 0.85 : 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
       const gs = gal.spiral ? gal.size * 2.1 : gal.size * 2.6; spr.scale.set(gs, gs * (gal.spiral ? 0.68 : 0.9), 1); spr.material.userData.baseOpacity = gal.spiral ? 0.85 : 0.65; mini.add(spr);
-      const coreN = gal.spiral ? 160 : 260;
+      const coreN = gal.spiral ? 180 : 280;
       const gPos = new Float32Array(coreN * 3);
       for (let i = 0; i < coreN; i += 1) {
         const r = Math.pow(rand(), 0.7) * gal.size * (gal.spiral ? 0.95 : 1.5);
@@ -893,13 +1055,13 @@ window.COSMOS_SCENE3D = (function () {
       const hit = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.8, gal.size * 0.6), 12, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
       hit.material.userData.baseOpacity = 0; mini.add(hit);
       group.add(mini); discs.push(mini);
-      registerCullable(mini, gal.size * 3.2 + 2.0, 460, 4, false);
-      registerPickable(hit, { layer: 4, id: 'lm_gal_' + gal.id, name: gal.name, subtitle: gal.distMly === 0 ? 'Borde del lóbulo de Virgo' : `${gal.distMly}M AL · ${gal.type}`, fact: gal.fact, color: gal.color, inspectDist: Math.max(8, gal.size * 4.5), getObject: () => mini }, majorLabels.includes(gal.id));
+      registerCullable(mini, gal.size * 3.2 + 2.0, 480, 5, false);
+      registerPickable(hit, { layer: 5, id: 'lm_gal_' + gal.id, name: gal.name, subtitle: gal.distMly === 0 ? 'Borde del lóbulo de Virgo' : `${gal.distMly}M AL · ${gal.type}`, fact: gal.fact, color: gal.color, inspectDist: Math.max(8, gal.size * 4.5), getObject: () => mini }, majorLabels.includes(gal.id));
     });
 
     const flowPts = []; const flowCurves = [];
     const anchors = gals.filter((g) => g.id !== 'great_attractor');
-    for (let i = 0; i < 360; i += 1) {
+    for (let i = 0; i < 420; i += 1) {
       const src = anchors[i % anchors.length];
       const target = src.id === 'shapley' ? new THREE.Vector3(30.5, 6.2, -12.5) : attractor;
       const start = new THREE.Vector3(src.pos[0], src.pos[1], src.pos[2]).add(new THREE.Vector3((rand() - 0.5) * 16, (rand() - 0.5) * 12, (rand() - 0.5) * 16));
@@ -913,7 +1075,7 @@ window.COSMOS_SCENE3D = (function () {
     flowMat.userData.baseOpacity = 0.17; flowMat.userData.isGuide = true;
     group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(flowPts), flowMat));
 
-    const galCount = 55000;
+    const galCount = 70000;
     const galPos = new Float32Array(galCount * 3);
     const galCol = new Float32Array(galCount * 3);
     const pal = [new THREE.Color('#f472b6'), new THREE.Color('#fbbf24'), new THREE.Color('#38bdf8'), new THREE.Color('#a78bfa'), new THREE.Color('#fde68a'), new THREE.Color('#fb923c')];
@@ -933,26 +1095,115 @@ window.COSMOS_SCENE3D = (function () {
       galPos[i3] = p.x; galPos[i3 + 1] = p.y; galPos[i3 + 2] = p.z;
       const b = 0.34 + rand() * 0.64; galCol[i3] = c.r * b; galCol[i3 + 1] = c.g * b; galCol[i3 + 2] = c.b * b;
     }
-    group.add(buildChunkedPointCloud(galPos, galCol, { size: 0.32, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 460, 4));
+    group.add(buildChunkedPointCloud(galPos, galCol, { size: 0.32, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 480, 5));
 
     registerMaterialFade(group);
     return { group, data: { discs, mwLanPos } };
   }
 
-  // Capa 5: Universo Observable (40,000 puntos orgánicos en sectores + Esfera Plasma CMB)
+  // Capa 6: La Red Cósmica (Illustris / Millennium — 220 nodos, 650 filamentos, 80,000 partículas)
+  function buildLayerCosmicWeb() {
+    const group = new THREE.Group();
+    const cwNodesData = (window.COSMOS_SCALES && window.COSMOS_SCALES.COSMIC_WEB_NODES) || [];
+    const rand = seededRandom(6666);
+
+    const nodeCount = 220;
+    const nodes = [];
+    for (let i = 0; i < nodeCount; i += 1) {
+      const r = 4.0 + Math.pow(rand(), 0.56) * 42.0;
+      const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
+      nodes.push(new THREE.Vector3(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)));
+    }
+
+    const bridges = [];
+    for (let i = 0; i < 650; i += 1) {
+      const a = nodes[i % nodeCount];
+      let b = nodes[(i * 11 + 5) % nodeCount];
+      let bestD = Infinity;
+      for (let k = 0; k < 18; k += 1) {
+        const cand = nodes[Math.floor(rand() * nodeCount)];
+        const d = a.distanceTo(cand);
+        if (d > 4.0 && d < bestD) { bestD = d; b = cand; }
+      }
+      const mid = a.clone().lerp(b, 0.5).add(new THREE.Vector3((rand() - 0.5) * 6.5, (rand() - 0.5) * 6.5, (rand() - 0.5) * 6.5));
+      bridges.push(new THREE.QuadraticBezierCurve3(a, mid, b));
+    }
+
+    const webCount = 80000;
+    const wPos = new Float32Array(webCount * 3);
+    const wCol = new Float32Array(webCount * 3);
+    const cCore = new THREE.Color('#fffbeb');
+    const cGold = new THREE.Color('#fbbf24');
+    const cMag = new THREE.Color('#e879f9');
+    const cCyan = new THREE.Color('#38bdf8');
+    for (let i = 0; i < webCount; i += 1) {
+      let pt; let c;
+      if (i < webCount * 0.78) {
+        const cv = bridges[i % bridges.length];
+        const t = rand();
+        pt = cv.getPoint(t);
+        const endProx = Math.abs(t - 0.5) * 2;
+        const spread = 0.25 + (1 - endProx) * 1.45;
+        pt.x += (rand() - 0.5) * spread; pt.y += (rand() - 0.5) * spread; pt.z += (rand() - 0.5) * spread;
+        c = endProx > 0.75 ? cCore : endProx > 0.45 ? cGold : (i % 2 === 0 ? cMag : cCyan);
+      } else {
+        const nd = nodes[i % nodes.length];
+        const rad = Math.pow(rand(), 0.75) * 3.8;
+        const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
+        pt = new THREE.Vector3(nd.x + rad * Math.sin(ph) * Math.cos(th), nd.y + rad * Math.cos(ph), nd.z + rad * Math.sin(ph) * Math.sin(th));
+        c = rad < 1.2 ? cCore : cGold;
+      }
+      wPos[i * 3] = pt.x; wPos[i * 3 + 1] = pt.y; wPos[i * 3 + 2] = pt.z;
+      const br = 0.34 + rand() * 0.66;
+      wCol[i * 3] = c.r * br; wCol[i * 3 + 1] = c.g * br; wCol[i * 3 + 2] = c.b * br;
+    }
+    group.add(buildChunkedPointCloud(wPos, wCol, {
+      size: 0.44, map: makeSoftDotTexture(), vertexColors: true,
+      transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false,
+    }, 3, 460, 6));
+
+    for (let i = 0; i < 48; i += 1) {
+      const nd = nodes[i];
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: makeExponentialGlowTexture(i % 2 === 0 ? '#fbbf24' : '#c084fc', 2.8, 0.35),
+        transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      spr.position.copy(nd); spr.scale.set(6.8, 6.8, 1); spr.material.userData.baseOpacity = 0.55;
+      group.add(spr);
+      registerCullable(spr, 3.8, 420, 6, false);
+    }
+
+    cwNodesData.forEach((cn) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(cn.id === 'cw_laniakea' ? 0.55 : 0.44, 14, 10),
+        new THREE.MeshBasicMaterial({ color: cn.color })
+      );
+      m.position.set(cn.pos[0], cn.pos[1], cn.pos[2]);
+      group.add(m);
+      registerPickable(m, {
+        layer: 6, id: cn.id, name: cn.name, subtitle: cn.sub,
+        fact: cn.fact, color: cn.color, inspectDist: 14, getObject: () => m,
+      }, Boolean(cn.show));
+    });
+
+    registerMaterialFade(group);
+    return { group, data: {} };
+  }
+
+  // Capa 7: Universo Observable (18,000 puntos interiores que se desvanecen + Esfera Plasma CMB)
   function buildLayerObservableUniverse() {
     const group = new THREE.Group();
     const rand = seededRandom(505);
     const webGroup = new THREE.Group(); group.add(webGroup);
 
-    const nodeCount = 150; const nodes = [];
+    const nodeCount = 120; const nodes = [];
     for (let i = 0; i < nodeCount; i += 1) {
       const r = 2.0 + Math.pow(rand(), 0.58) * 19.5;
       const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
       nodes.push(new THREE.Vector3(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)));
     }
     const bridges = [];
-    for (let i = 0; i < 420; i += 1) {
+    for (let i = 0; i < 320; i += 1) {
       const a = nodes[i % nodeCount]; let b = nodes[(i * 7 + 3) % nodeCount]; let bestD = Infinity;
       for (let k = 0; k < 14; k += 1) {
         const cand = nodes[Math.floor(rand() * nodeCount)]; const d = a.distanceTo(cand);
@@ -962,7 +1213,7 @@ window.COSMOS_SCENE3D = (function () {
       bridges.push(new THREE.QuadraticBezierCurve3(a, mid, b));
     }
 
-    const webCount = 40000;
+    const webCount = 18000;
     const wPos = new Float32Array(webCount * 3);
     const wCol = new Float32Array(webCount * 3);
     const wcA = new THREE.Color('#38bdf8'); const wcB = new THREE.Color('#fde68a');
@@ -976,38 +1227,28 @@ window.COSMOS_SCENE3D = (function () {
       const mc = i % 5 === 0 ? wcB : i % 3 === 0 ? wcC : i % 4 === 0 ? wcD : wcA;
       const br = 0.4 + rand() * 0.6; wCol[i * 3] = mc.r * br; wCol[i * 3 + 1] = mc.g * br; wCol[i * 3 + 2] = mc.b * br;
     }
-    webGroup.add(buildChunkedPointCloud(wPos, wCol, { size: 0.4, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 280, 5));
+    webGroup.add(buildChunkedPointCloud(wPos, wCol, { size: 0.4, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 280, 7));
 
-    const webLandmarks = [
-      { id: 'lm_here', name: 'Aquí estamos', sub: 'Laniakea · Centro de observación', pos: [0, 0, 0], color: '#ffffff', fact: 'Todo observador se encuentra en el centro de su propio horizonte observable.', show: true },
-      { id: 'lm_herc_wall', name: 'Gran Muralla Hércules-Corona', sub: 'Mayor estructura conocida · ~10B AL', pos: [11.5, 6.2, -5.8], color: '#fde68a', fact: 'Agrupación colosal de galaxias detectada por estallidos de rayos gamma.', show: false },
-      { id: 'lm_bootes', name: 'Vacío de Bootes', sub: 'Supervacío · ~330M AL', pos: [-9.8, 3.2, 6.4], color: '#38bdf8', fact: 'Una de las regiones más vacías conocidas del universo observable.', show: false },
-      { id: 'lm_sloan', name: 'Gran Muralla Sloan', sub: 'Filamento · ~1,370M AL', pos: [-6.5, -7.8, -9.2], color: '#f472b6', fact: 'Colosal pared de galaxias con más de mil millones de años luz de longitud.', show: false },
-      { id: 'lm_eridanus', name: 'Supervacío de Erídano', sub: 'Punto frío del CMB · ~1.8B AL', pos: [8.4, -8.8, 7.6], color: '#60a5fa', fact: 'Anomalía fría en la radiación cósmica de fondo.' },
-      { id: 'lm_giant_arc', name: 'El Arco Gigante', sub: 'Media luna cósmica · ~3.3B AL', pos: [-12.2, 8.6, -4.5], color: '#c084fc', fact: 'Enorme arco de galaxias que desafía la homogeneidad a gran escala.' },
-    ];
-    webLandmarks.forEach((wl) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(wl.id === 'lm_here' ? 0.42 : 0.34, 14, 10), new THREE.MeshBasicMaterial({ color: wl.color }));
-      m.position.set(wl.pos[0], wl.pos[1], wl.pos[2]); webGroup.add(m);
-      registerPickable(m, { layer: 5, id: wl.id, name: wl.name, subtitle: wl.sub, fact: wl.fact, color: wl.color, inspectDist: 10, getObject: () => m }, Boolean(wl.show));
-    });
+    const hereDot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    webGroup.add(hereDot);
+    registerPickable(hereDot, { layer: 7, id: 'lm_here', name: 'Aquí estamos', subtitle: 'Red Cósmica · Centro observable', fact: 'Todo observador se ve en el centro de su propia esfera de luz.', color: '#ffffff', inspectDist: 10, getObject: () => hereDot }, true);
 
     const cmbTex = makeCmbPlasmaTexture(0, true);
-    const cmbBack = new THREE.Mesh(new THREE.SphereGeometry(24.5, 48, 36), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.BackSide, transparent: true, opacity: 0.84, depthWrite: false }));
-    cmbBack.material.userData.baseOpacity = 0.84; group.add(cmbBack);
-    const cmbFront = new THREE.Mesh(new THREE.SphereGeometry(24.5, 48, 36), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.FrontSide, transparent: true, opacity: 0.28, depthWrite: false }));
-    cmbFront.material.userData.baseOpacity = 0.28; cmbFront.material.userData.isCmbFront = true; group.add(cmbFront);
+    const cmbBack = new THREE.Mesh(new THREE.SphereGeometry(24.5, 48, 36), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.BackSide, transparent: true, opacity: 0.86, depthWrite: false }));
+    cmbBack.material.userData.baseOpacity = 0.86; group.add(cmbBack);
+    const cmbFront = new THREE.Mesh(new THREE.SphereGeometry(24.5, 48, 36), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.FrontSide, transparent: true, opacity: 0.3, depthWrite: false }));
+    cmbFront.material.userData.baseOpacity = 0.3; cmbFront.material.userData.isCmbFront = true; group.add(cmbFront);
     const cmbCorona = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeExponentialGlowTexture('#fb923c', 3.0, 0.36), transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false }));
     cmbCorona.scale.set(66, 66, 1); cmbCorona.material.userData.baseOpacity = 0.52; group.add(cmbCorona);
 
     const cmbAnchor = new THREE.Object3D(); cmbAnchor.position.set(17.5, 11.2, 13.0); group.add(cmbAnchor);
-    landmarks.push({ layer: 5, id: 'lm_cmb', name: 'Horizonte CMB', subtitle: 'Esfera de plasma · ~93B AL', fact: 'Fluctuaciones cuánticas de temperatura tras el Big Bang.', color: '#fb923c', inspectDist: 42, getObject: () => cmbAnchor });
+    landmarks.push({ layer: 7, id: 'lm_cmb', name: 'Horizonte CMB', subtitle: 'Esfera de plasma · ~93B AL', fact: 'Fluctuaciones cuánticas de temperatura tras el Big Bang.', color: '#fb923c', inspectDist: 42, getObject: () => cmbAnchor });
 
     registerMaterialFade(group);
     return { group, data: { webGroup, cmbBack, cmbFront, cmbCorona } };
   }
 
-  // Capa 6: Multiverso MASIVO (220 héroes + 900 medios + 24,000 lejanos en sectores)
+  // Capa 8: Multiverso COLOSAL (300 héroes + 1,200 medios + 36,000 lejanos en 27 sectores)
   function buildLayerMultiverse() {
     const group = new THREE.Group();
     const rand = seededRandom(606);
@@ -1037,7 +1278,7 @@ window.COSMOS_SCENE3D = (function () {
         const lVal = (0.2 + ((idxLabel * 53) % 24) * 0.1).toFixed(1);
         const ageVal = (6 + ((idxLabel * 17) % 28)).toFixed(0);
         registerPickable(sphere, {
-          layer: 6, id: isOurs ? 'lm_our_uni' : `lm_uni_${idxLabel}`,
+          layer: 8, id: isOurs ? 'lm_our_uni' : `lm_uni_${idxLabel}`,
           name: isOurs ? 'Nuestro Universo' : `Universo #${idxLabel}`,
           subtitle: isOurs ? 'Planck CMB · 93B AL' : `${pMat.name} · ${curvatures[idxLabel % 3]}`,
           fact: isOurs ? 'Nuestro universo observable flotando en el vacío cuántico inflacionario.' : `Parámetros hipotéticos: G ≈ ${gVal}×, Λ ≈ ${lVal}×, edad ~${ageVal}B años.`,
@@ -1047,22 +1288,21 @@ window.COSMOS_SCENE3D = (function () {
 
       group.add(bGroup); placed.push({ pos: pos.clone(), rad });
       bubbles.push({ group: bGroup, sphere, basePos: pos.clone(), baseRad: rad, phase: rand() * Math.PI * 2, rotSpeed: (rand() - 0.5) * 0.12, isOurs });
-      if (!isOurs) registerCullable(bGroup, rad * 2.2, isHero ? 560 : 980, 6, false);
+      if (!isOurs) registerCullable(bGroup, rad * 2.2, isHero ? 640 : 1120, 8, false);
       return bGroup;
     };
 
     ourUniGroup = addBubble(new THREE.Vector3(0, 0, 0), OUR_UNI_BASE_R, 0, true, true, 0);
 
-    // 220 héroes bien separados (18..220 u, minSurfaceGap >= 7.2)
     let minGap = Infinity; let attempts = 0;
-    while (placed.length < 220 && attempts < 35000) {
+    while (placed.length < 300 && attempts < 45000) {
       attempts += 1;
-      const rad = 2.0 + rand() * 2.4; const dist = 18 + Math.pow(rand(), 0.72) * 202;
+      const rad = 2.0 + rand() * 2.5; const dist = 18 + Math.pow(rand(), 0.72) * 237;
       const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
       const pos = new THREE.Vector3(dist * Math.sin(ph) * Math.cos(th), dist * Math.cos(ph), dist * Math.sin(ph) * Math.sin(th));
       let ok = true;
       for (let j = 0; j < placed.length; j += 1) {
-        if (pos.distanceTo(placed[j].pos) < (rad + placed[j].rad) * 1.9 + 7.2) { ok = false; break; }
+        if (pos.distanceTo(placed[j].pos) < (rad + placed[j].rad) * 1.85 + 6.8) { ok = false; break; }
       }
       if (!ok) continue;
       for (let j = 0; j < placed.length; j += 1) {
@@ -1073,34 +1313,32 @@ window.COSMOS_SCENE3D = (function () {
     }
     const heroCount = placed.length;
 
-    // 900 medios (185..720 u)
     let midCount = 0; attempts = 0;
-    while (midCount < 900 && attempts < 24000) {
+    while (midCount < 1200 && attempts < 30000) {
       attempts += 1;
-      const rad = 2.4 + rand() * 4.1; const dist = 185 + rand() * 535;
+      const rad = 2.4 + rand() * 4.2; const dist = 210 + rand() * 650;
       const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
       const pos = new THREE.Vector3(dist * Math.sin(ph) * Math.cos(th), dist * Math.cos(ph), dist * Math.sin(ph) * Math.sin(th));
       let ok = true;
       for (let j = 0; j < placed.length; j += 1) {
-        if (pos.distanceTo(placed[j].pos) < (rad + placed[j].rad) * 1.65 + 5.0) { ok = false; break; }
+        if (pos.distanceTo(placed[j].pos) < (rad + placed[j].rad) * 1.6 + 4.8) { ok = false; break; }
       }
       if (!ok) continue;
       addBubble(pos, rad, 1 + (midCount % (paletteMats.length - 1)), false, false, heroCount + midCount);
       midCount += 1;
     }
 
-    // 24,000 universos en el horizonte lejano en 27 sectores espaciales
-    const farCount = 24000;
+    const farCount = 36000;
     const fPos = new Float32Array(farCount * 3);
     const fCol = new Float32Array(farCount * 3);
     for (let i = 0; i < farCount; i += 1) {
-      const dist = 480 + Math.pow(rand(), 0.78) * 1920;
+      const dist = 560 + Math.pow(rand(), 0.78) * 2240;
       const th = rand() * Math.PI * 2; const ph = Math.acos(2 * rand() - 1);
       fPos[i * 3] = dist * Math.sin(ph) * Math.cos(th); fPos[i * 3 + 1] = dist * Math.cos(ph); fPos[i * 3 + 2] = dist * Math.sin(ph) * Math.sin(th);
       const pc = new THREE.Color(PLASMA_PALETTES[i % PLASMA_PALETTES.length].glow);
       const br = 0.44 + rand() * 0.56; fCol[i * 3] = pc.r * br; fCol[i * 3 + 1] = pc.g * br; fCol[i * 3 + 2] = pc.b * br;
     }
-    group.add(buildChunkedPointCloud(fPos, fCol, { size: 7.8, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.76, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 2800, 6));
+    group.add(buildChunkedPointCloud(fPos, fCol, { size: 8.2, map: makeSoftDotTexture(), vertexColors: true, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }, 3, 3400, 8));
 
     multiverseStats = { heroCount, midCount, farCount, minSurfaceGap: Number.isFinite(minGap) ? Number(minGap.toFixed(2)) : 0 };
     registerMaterialFade(group);
@@ -1115,7 +1353,7 @@ window.COSMOS_SCENE3D = (function () {
     renderer.setClearColor(0x02050c, 1);
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.08, 5500);
+    camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.08, 6500);
     raycaster = new THREE.Raycaster();
     frustum = new THREE.Frustum();
     projScreenMatrix = new THREE.Matrix4();
@@ -1133,8 +1371,15 @@ window.COSMOS_SCENE3D = (function () {
     selectionRing.visible = false; scene.add(selectionRing);
 
     [
-      buildLayerEarthMoon, buildLayerSolarSystem, buildLayerInterstellar,
-      buildLayerMilkyWay, buildLayerLocalGroup, buildLayerObservableUniverse, buildLayerMultiverse,
+      buildLayerEarthMoon,
+      buildLayerSolarSystem,
+      buildLayerInterstellar,
+      buildLayerMilkyWay,
+      buildLayerDeepField,
+      buildLayerLocalGroup,
+      buildLayerCosmicWeb,
+      buildLayerObservableUniverse,
+      buildLayerMultiverse,
     ].forEach((fn) => {
       const built = fn(); scene.add(built.group); layers.push(built.group); layerData.push(built.data);
     });
@@ -1395,6 +1640,7 @@ window.COSMOS_SCENE3D = (function () {
     if (d1) {
       d1.sun.rotation.y = simTime * 0.14 * rotation;
       d1.belt.rotation.y = simTime * 0.07 * rotation;
+      if (d1.trojans) d1.trojans.rotation.y = simTime * 0.42 * 0.32 * rotation;
       d1.kuiper.rotation.y = simTime * 0.022 * rotation;
       if (d1.halleyGroup) {
         const ha = simTime * 0.28 * rotation + 1.2;
@@ -1437,21 +1683,21 @@ window.COSMOS_SCENE3D = (function () {
       solGalRot.copy(d3.solGalLocal).applyAxisAngle(new THREE.Vector3(0, 1, 0), d3.spinGroup.rotation.y);
     }
 
-    const d4 = layerData[4];
-    if (d4) d4.discs.forEach((disc, i) => { disc.rotation.y += dt * (playing ? 0.07 * rotation * speed : 0) * (i % 2 === 0 ? 1 : -1); });
-
     const d5 = layerData[5];
-    if (d5) {
+    if (d5) d5.discs.forEach((disc, i) => { disc.rotation.y += dt * (playing ? 0.07 * rotation * speed : 0) * (i % 2 === 0 ? 1 : -1); });
+
+    const d7 = layerData[7];
+    if (d7) {
       const pulse = 1 + (expansion - 1) * 0.12 + Math.sin(simTime * 0.35) * 0.012;
-      d5.cmbBack.scale.setScalar(pulse); d5.cmbFront.scale.setScalar(pulse);
-      d5.cmbBack.rotation.y = simTime * 0.012 * rotation; d5.cmbFront.rotation.y = simTime * 0.012 * rotation;
-      d5.webGroup.visible = (1 - smoothstep(5.05, 5.38, logScale)) > 0.02;
+      d7.cmbBack.scale.setScalar(pulse); d7.cmbFront.scale.setScalar(pulse);
+      d7.cmbBack.rotation.y = simTime * 0.012 * rotation; d7.cmbFront.rotation.y = simTime * 0.012 * rotation;
+      d7.webGroup.visible = (1 - smoothstep(7.05, 7.38, logScale)) > 0.02;
     }
 
-    const d6 = layerData[6];
-    if (d6) {
+    const d8 = layerData[8];
+    if (d8) {
       const stretch = 1 + (expansion - 1) * 0.2 + (darkEnergy - 1) * 0.22;
-      d6.bubbles.forEach((b) => {
+      d8.bubbles.forEach((b) => {
         if (b.isOurs) { b.sphere.rotation.y = simTime * 0.012 * rotation; return; }
         const drift = Math.sin(simTime * 0.35 + b.phase) * 0.03 * darkEnergy;
         b.group.position.copy(b.basePos).multiplyScalar(Math.max(0.78, stretch + drift));
@@ -1462,15 +1708,15 @@ window.COSMOS_SCENE3D = (function () {
 
     const scales = [];
     for (let i = 0; i < LAYER_COUNT; i += 1) {
-      if (i === 5 && logScale >= 5) scales[i] = clamp(Math.pow(10, (5 - logScale) * UNI_EXP), 0.001, 420);
-      else if (i === 6) scales[i] = clamp(Math.pow(10, (6 - logScale) * UNI_EXP), 0.001, 420);
+      if (i === 7 && logScale >= 7) scales[i] = clamp(Math.pow(10, (7 - logScale) * UNI_EXP), 0.001, 420);
+      else if (i === 8) scales[i] = clamp(Math.pow(10, (8 - logScale) * UNI_EXP), 0.001, 420);
       else scales[i] = clamp(Math.pow(10, (i - logScale) * SCALE_EXP), 0.001, 420);
       layers[i].position.set(0, 0, 0);
     }
 
     if (d1 && logScale < 1.1) { const t01 = smoothstep(0.08, 0.88, logScale); layers[1].position.copy(d1.earthLocalPos).multiplyScalar(-(1 - t01) * scales[1]); layers[0].position.copy(d1.earthLocalPos).multiplyScalar(t01 * scales[1]); }
     if (d3 && logScale > 1.7 && logScale < 3.2) { const t23 = smoothstep(2.08, 2.92, logScale); layers[3].position.copy(solGalRot).multiplyScalar(-(1 - t23) * scales[3]); layers[2].position.copy(solGalRot).multiplyScalar(t23 * scales[3]); }
-    if (d4 && logScale > 2.7 && logScale < 4.2) { const t34 = smoothstep(3.08, 3.92, logScale); layers[4].position.copy(d4.mwLanPos).multiplyScalar(-(1 - t34) * scales[4]); layers[3].position.copy(d4.mwLanPos).multiplyScalar(t34 * scales[4]); }
+    if (d5 && logScale > 3.7 && logScale < 5.2) { const t45 = smoothstep(4.08, 4.92, logScale); layers[5].position.copy(d5.mwLanPos).multiplyScalar(-(1 - t45) * scales[5]); layers[4].position.copy(d5.mwLanPos).multiplyScalar(t45 * scales[5]); }
 
     const fades = [
       1 - smoothstep(0.18, 0.72, logScale),
@@ -1478,16 +1724,18 @@ window.COSMOS_SCENE3D = (function () {
       smoothstep(1.22, 1.88, logScale) * (1 - smoothstep(2.12, 2.75, logScale)),
       smoothstep(2.18, 2.78, logScale) * (1 - smoothstep(3.22, 3.85, logScale)),
       smoothstep(3.18, 3.78, logScale) * (1 - smoothstep(4.22, 4.85, logScale)),
-      logScale < HANDOFF_LOG_SCALE ? smoothstep(4.2, 4.82, logScale) : 0,
-      smoothstep(5.22, 5.75, logScale),
+      smoothstep(4.18, 4.78, logScale) * (1 - smoothstep(5.22, 5.85, logScale)),
+      smoothstep(5.18, 5.78, logScale) * (1 - smoothstep(6.22, 6.85, logScale)),
+      logScale < HANDOFF_LOG_SCALE ? smoothstep(6.2, 6.82, logScale) : 0,
+      smoothstep(7.22, 7.75, logScale),
     ];
-    const cmbFrontOpacity = 0.22 + smoothstep(4.95, 5.42, logScale) * 0.76;
+    const cmbFrontOpacity = 0.22 + smoothstep(6.95, 7.42, logScale) * 0.76;
 
     for (let i = 0; i < LAYER_COUNT; i += 1) {
-      layers[i].scale.setScalar(clamp(scales[i] * (i >= 4 && i < 6 ? 1 + (expansion - 1) * 0.06 : 1), 0.001, 420));
-      applyLayerFade(layers[i], fades[i], i === 5 ? { cmbFront: cmbFrontOpacity } : undefined);
+      layers[i].scale.setScalar(clamp(scales[i] * (i >= 5 && i < 8 ? 1 + (expansion - 1) * 0.06 : 1), 0.001, 420));
+      applyLayerFade(layers[i], fades[i], i === 7 ? { cmbFront: cmbFrontOpacity } : undefined);
     }
-    if (d6 && d6.ourUniGroup) d6.ourUniGroup.visible = logScale >= HANDOFF_LOG_SCALE;
+    if (d8 && d8.ourUniGroup) d8.ourUniGroup.visible = logScale >= HANDOFF_LOG_SCALE;
     if (bgStars) bgStars.rotation.y = simTime * 0.003 * rotation + logScale * 0.14;
 
     updateCamera();
@@ -1529,9 +1777,9 @@ window.COSMOS_SCENE3D = (function () {
   function getMultiverseLayoutStats() { return { ...multiverseStats }; }
   function getRenderStats() { return { ...renderStats, multiverse: { ...multiverseStats } }; }
   function getHandoffState() {
-    const l5Vis = Boolean(layers[5] && layers[5].visible);
-    const l6OurVis = Boolean(layerData[6] && layerData[6].ourUniGroup && layerData[6].ourUniGroup.visible && layers[6] && layers[6].visible);
-    return { layer5Visible: l5Vis, layer6OurUniVisible: l6OurVis, doubleSphere: l5Vis && l6OurVis };
+    const l7Vis = Boolean(layers[7] && layers[7].visible);
+    const l8OurVis = Boolean(layerData[8] && layerData[8].ourUniGroup && layerData[8].ourUniGroup.visible && layers[8] && layers[8].visible);
+    return { layer7Visible: l7Vis, layer8OurUniVisible: l8OurVis, doubleSphere: l7Vis && l8OurVis };
   }
 
   return {

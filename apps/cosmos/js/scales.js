@@ -1,12 +1,10 @@
 /**
  * =========================================================================
  * SANDBOX CÓSMICO MULTIESCALA · DATOS Y ESCALAS (window.COSMOS_SCALES)
- * - 7 escalas logarítmicas continuas: Tierra-Luna → Multiverso
- * - Sistema Solar: 8 planetas, 4 anillos, 20 lunas, 6 planetas enanos
- *   (Ceres, Plutón/Caronte, Haumea, Makemake, Eris, Sedna) y Cometa Halley
- * - 36 estrellas reales cercanas y notables con clases espectrales
- * - 22 estructuras reales de Laniakea y cúmulos vecinos
- * - Presets de encuadre ideal y paradas del Tour Cósmico documental
+ * - 9 escalas logarítmicas continuas:
+ *   0 Tierra-Luna · 1 Sistema Solar · 2 Estrellas · 3 Vía Láctea
+ *   4 Campo Profundo (Hubble/JWST) · 5 Laniakea · 6 La Red Cósmica
+ *   7 Universo Observable · 8 Multiverso
  * =========================================================================
  */
 window.COSMOS_SCALES = (function () {
@@ -26,72 +24,89 @@ window.COSMOS_SCALES = (function () {
     },
     {
       id: 'solar_system', index: 1, shortName: 'Sistema Solar', name: 'Sistema Solar',
-      subtitle: '8 planetas, 20 lunas, 4 anillos, 6 enanos, Halley y 2 cinturones',
+      subtitle: '8 planetas, 20 lunas, 4 anillos, 6 enanos, Troyanos y Kuiper',
       logMetersMin: 12.8, logMetersMax: 13.5, diameterLabel: '~100 UA', diameterMeters: 1.5e13,
       unitHint: 'Neptuno a 30.1 UA · Cinturón de Kuiper hasta ~50 UA',
       color: '#fbbf24', accent: 'from-amber-400 to-orange-500',
-      fact: 'Los cuatro planetas gigantes (Júpiter, Saturno, Urano y Neptuno) poseen sistemas de anillos y múltiples lunas.',
+      fact: 'Además del Cinturón Principal y Kuiper, Júpiter arrastra dos nubes de asteroides Troyanos en L4 y L5.',
     },
     {
       id: 'interstellar', index: 2, shortName: 'Estrellas', name: 'Vecindario Estelar',
-      subtitle: '36 estrellas reales, Nube de Oort y sistemas planetarios',
+      subtitle: '40 estrellas reales, Nube de Oort y sistemas planetarios',
       logMetersMin: 17.5, logMetersMax: 18.2, diameterLabel: '~90 AL', diameterMeters: 90 * METERS_PER_LY,
       unitHint: 'Próxima Centauri está a 4.24 años luz del Sol',
       color: '#67e8f9', accent: 'from-cyan-300 to-indigo-400',
-      fact: 'Solo se renderizan los sectores espaciales dentro del cono de visión de tu cámara al voltear.',
+      fact: 'Incluye las 3 estrellas del Cinturón de Orión, TRAPPIST-1 con 7 exoplanetas y Sirio con Sirio B.',
     },
     {
       id: 'milky_way', index: 3, shortName: 'Vía Láctea', name: 'Galaxia Vía Láctea',
-      subtitle: 'Espiral barrada · 45,000 estrellas + Sagitario A* explorable',
+      subtitle: 'Espiral barrada · 60,000 estrellas + Sagitario A* explorable',
       logMetersMin: 20.8, logMetersMax: 21.3, diameterLabel: '~105,700 AL', diameterMeters: 105700 * METERS_PER_LY,
       unitHint: 'El Sol orbita a ~26,700 AL de Sagitario A*',
       color: '#a78bfa', accent: 'from-indigo-400 to-violet-400',
       fact: 'Selecciona Sagitario A* y pulsa Entrar / Enfocar para acercarte al disco de acreción y a la estrella S2.',
     },
     {
-      id: 'local_group', index: 4, shortName: 'Laniakea', name: 'Grupo Local y Laniakea',
-      subtitle: 'Red de 55,000 galaxias, 360 ríos y 22 estructuras',
-      logMetersMin: 22.8, logMetersMax: 23.7, diameterLabel: '~520M AL', diameterMeters: 5.2e8 * METERS_PER_LY,
-      unitHint: 'La Vía Láctea y Andrómeda viven en el borde del lóbulo de Virgo',
+      id: 'deep_field', index: 4, shortName: 'Galaxias', name: 'Campo Profundo (Hubble / JWST)',
+      subtitle: '200 galaxias 3D espirales, elípticas y en anillo + 35,000 lejanas',
+      logMetersMin: 22.8, logMetersMax: 23.8, diameterLabel: '~35M AL', diameterMeters: 3.5e7 * METERS_PER_LY,
+      unitHint: 'Inspirado en el Hubble Ultra Deep Field y JWST',
+      color: '#38bdf8', accent: 'from-sky-400 to-fuchsia-400',
+      fact: 'En una fracción diminuta del cielo del tamaño de un grano de arena, el Hubble reveló más de 10,000 galaxias.',
+    },
+    {
+      id: 'local_group', index: 5, shortName: 'Laniakea', name: 'Grupo Local y Laniakea',
+      subtitle: 'Red de 70,000 galaxias, 420 ríos y 24 estructuras reales',
+      logMetersMin: 24.4, logMetersMax: 24.9, diameterLabel: '~520M AL', diameterMeters: 5.2e8 * METERS_PER_LY,
+      unitHint: 'La Vía Láctea vive en el borde del lóbulo de Virgo',
       color: '#f472b6', accent: 'from-violet-400 to-fuchsia-400',
       fact: 'Laniakea se define como una cuenca gravitacional: ríos de galaxias convergen hacia Hidra-Centauro y Norma.',
     },
     {
-      id: 'observable_universe', index: 5, shortName: 'Universo', name: 'Universo Observable',
-      subtitle: 'Red cósmica orgánica de 40,000 puntos dentro del plasma CMB',
-      logMetersMin: 26.8, logMetersMax: 27.1, diameterLabel: '~93,000M AL', diameterMeters: 9.3e10 * METERS_PER_LY,
-      unitHint: 'Horizonte CMB (380,000 años tras el Big Bang)',
-      color: '#34d399', accent: 'from-emerald-400 to-cyan-400',
-      fact: 'Al alejarte, la red cósmica se desvanece suavemente y da paso a la cáscara completa de plasma Planck CMB.',
+      id: 'cosmic_web', index: 6, shortName: 'Red Cósmica', name: 'La Red Cósmica',
+      subtitle: 'Telaraña 3D de 80,000 partículas, 650 filamentos y supervacíos',
+      logMetersMin: 25.8, logMetersMax: 26.5, diameterLabel: '~12,000M AL', diameterMeters: 1.2e10 * METERS_PER_LY,
+      unitHint: 'Materia oscura y gas tejiendo la arquitectura del cosmos',
+      color: '#fbbf24', accent: 'from-amber-400 via-fuchsia-400 to-cyan-400',
+      fact: 'A gran escala el universo parece una espuma cósmica: nodos densos unidos por filamentos rodeando enormes vacíos.',
     },
     {
-      id: 'multiverse', index: 6, shortName: 'Multiverso', name: 'Multiverso (Inflación Eterna)',
-      subtitle: 'Más de 25,000 universos burbuja separados en el vacío',
+      id: 'observable_universe', index: 7, shortName: 'Universo', name: 'Universo Observable',
+      subtitle: 'Horizonte esférico de plasma primordial (Planck CMB)',
+      logMetersMin: 26.8, logMetersMax: 27.1, diameterLabel: '~93,000M AL', diameterMeters: 9.3e10 * METERS_PER_LY,
+      unitHint: 'Radiación cósmica de fondo (380,000 años tras el Big Bang)',
+      color: '#34d399', accent: 'from-emerald-400 to-cyan-400',
+      fact: 'Al alejarte, la red cósmica interior se funde suavemente y revela la cáscara completa de plasma Planck CMB.',
+    },
+    {
+      id: 'multiverse', index: 8, shortName: 'Multiverso', name: 'Multiverso (Inflación Eterna)',
+      subtitle: '37,500 universos burbuja de plasma separados en el vacío',
       logMetersMin: 28.6, logMetersMax: 30.0, diameterLabel: '>10²⁹ m (hipotético)', diameterMeters: 1.0e29,
-      unitHint: '220 universos héroes seleccionables + 900 medios + 24,000 lejanos',
+      unitHint: '300 universos héroes seleccionables + 1,200 medios + 36,000 lejanos',
       color: '#fb7185', accent: 'from-fuchsia-400 via-amber-300 to-cyan-300',
-      fact: 'En inflación eterna, los universos burbuja se multiplican sin fin, separados por abismos en expansión.',
+      fact: 'En inflación eterna, los universos burbuja se multiplican sin fin separados por abismos en expansión.',
     },
   ];
 
-  // Encuadre ideal por escala para saltos 1–7 y Tour Cósmico (sin verse encimado ni muy zoomeado)
+  // Encuadre ideal por escala para saltos 1–9 y Tour Cósmico
   const IDEAL_CAMERA_BY_SCALE = [
     { distance: 32, pitch: 0.28 }, // 0: Tierra-Luna
     { distance: 64, pitch: 0.52 }, // 1: Sistema Solar
     { distance: 56, pitch: 0.35 }, // 2: Estrellas
     { distance: 54, pitch: 0.62 }, // 3: Vía Láctea
-    { distance: 68, pitch: 0.44 }, // 4: Laniakea
-    { distance: 64, pitch: 0.28 }, // 5: Universo Observable
-    { distance: 82, pitch: 0.25 }, // 6: Multiverso
+    { distance: 64, pitch: 0.30 }, // 4: Campo Profundo
+    { distance: 72, pitch: 0.44 }, // 5: Laniakea
+    { distance: 74, pitch: 0.36 }, // 6: Red Cósmica
+    { distance: 64, pitch: 0.28 }, // 7: Universo Observable
+    { distance: 86, pitch: 0.25 }, // 8: Multiverso
   ];
 
-  // Paradas cinematográficas del Tour Cósmico (~60 s en total)
   const TOUR_STOPS = SCALES.map((sc, i) => ({
     scaleIndex: i,
     name: sc.name,
     holdSec: 5.5,
-    travelSec: 4.2,
-    yawDrift: 0.14,
+    travelSec: 4.0,
+    yawDrift: 0.13,
     distance: IDEAL_CAMERA_BY_SCALE[i].distance,
     pitch: IDEAL_CAMERA_BY_SCALE[i].pitch,
   }));
@@ -186,7 +201,7 @@ window.COSMOS_SCALES = (function () {
     { id: 'sedna', name: 'Sedna', r: 45.2, size: 0.14, color: '#dc2626', speed: 0.015, angle: 5.5, inc: 0.21, auLabel: '76–937 UA · Nube Interior', fact: 'Uno de los objetos rojizos más lejanos conocidos; tarda ~11,400 años en orbitar el Sol.' },
   ];
 
-  // 36 Estrellas reales cercanas y notables (1 AL = 1.35 u)
+  // 40 Estrellas reales (1 AL = 1.35 u)
   const LY_SCALE = 1.35;
   const NEARBY_STARS = [
     { id: 'sol', name: 'Sol (Sistema Solar)', spectral: 'G', type: 'Enana amarilla (G2V)', distLy: 0, pos: [0, 0, 0], color: '#fef08a', size: 0.55, tempK: 5778, fact: 'Nuestra estrella anfitriona en el centro de la esfera de la Nube de Oort.' },
@@ -241,7 +256,6 @@ window.COSMOS_SCALES = (function () {
         { name: 'h', r: 1.42, size: 0.03, color: '#cbd5e1', speed: 0.9, phase: 0.8 },
       ],
     },
-    // 12 estrellas brillantes de referencia en el entorno extendido
     { id: 'capella', name: 'Capella', spectral: 'G', type: 'Cuádruple gigante (G8III)', distLy: 42.9, pos: [28.0 * LY_SCALE, 19.5 * LY_SCALE, -26.0 * LY_SCALE], color: '#fde047', size: 1.08, tempK: 4970, fact: 'Sistema estelar cuádruple dominado por dos brillantes gigantes amarillas.' },
     { id: 'castor', name: 'Cástor', spectral: 'A', type: 'Sistema séxtuple (A1V)', distLy: 51.0, pos: [-31.0 * LY_SCALE, 14.0 * LY_SCALE, -38.0 * LY_SCALE], color: '#dbeafe', size: 0.94, tempK: 10286, fact: 'Impresionante sistema de seis estrellas ligadas gravitacionalmente en Géminis.' },
     { id: 'aldebaran', name: 'Aldebarán', spectral: 'M_GIANT', type: 'Gigante roja (K5III)', distLy: 65.3, pos: [42.0 * LY_SCALE, -12.0 * LY_SCALE, 48.0 * LY_SCALE], color: '#fb923c', size: 1.28, tempK: 3910, fact: 'Ojo brillante de Tauro; unas 44 veces el diámetro solar.' },
@@ -250,13 +264,41 @@ window.COSMOS_SCALES = (function () {
     { id: 'spica', name: 'Spica', spectral: 'B', type: 'Binaria azul (B1III-IV)', distLy: 250, pos: [-66.0 * LY_SCALE, -22.0 * LY_SCALE, -54.0 * LY_SCALE], color: '#60a5fa', size: 1.2, tempK: 25300, fact: 'Dos gigantes azules tan próximas que se deforman en gotas por gravedad.' },
     { id: 'bellatrix', name: 'Bellatrix', spectral: 'B', type: 'Gigante azul (B2III)', distLy: 250, pos: [68.0 * LY_SCALE, 26.0 * LY_SCALE, 44.0 * LY_SCALE], color: '#93c5fd', size: 1.16, tempK: 22000, fact: 'Una de las estrellas azules calientes más luminosas del hombro de Orión.' },
     { id: 'canopus', name: 'Canopus', spectral: 'F', type: 'Supergigante blanca (A9II)', distLy: 310, pos: [-54.0 * LY_SCALE, -46.0 * LY_SCALE, 60.0 * LY_SCALE], color: '#fef9c3', size: 1.38, tempK: 7400, fact: 'Segunda estrella más brillante del cielo nocturno tras Sirio.' },
+    { id: 'mira', name: 'Mira (Omicron Ceti)', spectral: 'M_GIANT', type: 'Gigante roja pulsante', distLy: 300, pos: [52.0 * LY_SCALE, 34.0 * LY_SCALE, -64.0 * LY_SCALE], color: '#ef4444', size: 1.45, tempK: 3000, fact: 'Estrella variable pulsante que deja una estela de polvo de 13 años luz.' },
     { id: 'betelgeuse', name: 'Betelgeuse', spectral: 'M_GIANT', type: 'Supergigante roja (M1-M2)', distLy: 548, pos: [74.0 * LY_SCALE, -14.0 * LY_SCALE, -62.0 * LY_SCALE], color: '#ef4444', size: 1.65, tempK: 3600, fact: 'Si reemplazara al Sol, engulliría las órbitas de Mercurio, Venus, Tierra y Marte.' },
     { id: 'antares', name: 'Antares', spectral: 'M_GIANT', type: 'Supergigante roja (M1.5Iab)', distLy: 550, pos: [-78.0 * LY_SCALE, 18.0 * LY_SCALE, -68.0 * LY_SCALE], color: '#dc2626', size: 1.62, tempK: 3660, fact: 'Corazón de Escorpio; rival roja de Marte en brillo y color.' },
     { id: 'rigel', name: 'Rigel', spectral: 'B', type: 'Supergigante azul (B8Ia)', distLy: 863, pos: [82.0 * LY_SCALE, 42.0 * LY_SCALE, -52.0 * LY_SCALE], color: '#60a5fa', size: 1.56, tempK: 12100, fact: 'Alrededor de 120,000 veces más luminosa que nuestro Sol.' },
+    { id: 'mintaka', name: 'Mintaka (δ Orionis)', spectral: 'B', type: 'Cinturón de Orión · Múltiple', distLy: 1200, pos: [38.0 * LY_SCALE, -48.0 * LY_SCALE, -72.0 * LY_SCALE], color: '#93c5fd', size: 1.32, tempK: 29500, fact: 'Estrella occidental del Cinturón de Orión, casi exactamente en el ecuador celeste.' },
+    { id: 'alnitak', name: 'Alnitak (ζ Orionis)', spectral: 'B', type: 'Cinturón de Orión · Triple', distLy: 1260, pos: [46.0 * LY_SCALE, -52.0 * LY_SCALE, -68.0 * LY_SCALE], color: '#60a5fa', size: 1.38, tempK: 29500, fact: 'Estrella oriental del Cinturón de Orión; ilumina la Nebulosa de la Flama y Cabeza de Caballo.' },
+    { id: 'alnilam', name: 'Alnilam (ε Orionis)', spectral: 'B', type: 'Cinturón de Orión · B0Ia', distLy: 2000, pos: [42.0 * LY_SCALE, -50.0 * LY_SCALE, -70.0 * LY_SCALE], color: '#bae6fd', size: 1.52, tempK: 27500, fact: 'Supergigante azul central del Cinturón de Orión; ~500,000 veces más luminosa que el Sol.' },
     { id: 'deneb', name: 'Deneb', spectral: 'A', type: 'Supergigante blanca (A2Ia)', distLy: 2615, pos: [-84.0 * LY_SCALE, 52.0 * LY_SCALE, 58.0 * LY_SCALE], color: '#e0f2fe', size: 1.6, tempK: 8525, fact: 'Una de las estrellas más lejanas visibles a simple vista (~200,000 L☉).' },
   ];
 
-  // 22 estructuras reales de Laniakea y supercúmulos vecinos
+  // 20 Galaxias icónicas del Campo Profundo (Hubble / JWST)
+  const DEEP_FIELD_GALAXIES = [
+    { id: 'df_mw', name: 'Vía Láctea', morph: 'spiral_cyan', pos: [0, 0, 0], size: 5.5, distMly: 0, color: '#67e8f9', fact: 'Nuestra galaxia espiral barrada en el corazón del campo profundo local.' },
+    { id: 'df_m31', name: 'Andrómeda (M31)', morph: 'spiral_gold', pos: [14, 5, -12], size: 7.2, distMly: 2.54, color: '#fde68a', fact: 'La galaxia espiral gigante más cercana a la Vía Láctea.' },
+    { id: 'df_m33', name: 'Triángulo (M33)', morph: 'spiral_blue', pos: [20, 2, -6], size: 4.2, distMly: 2.73, color: '#60a5fa', fact: 'Tercera mayor integrante del Grupo Local, rica en estrellas azules jóvenes.' },
+    { id: 'df_m51', name: 'Remolino (M51)', morph: 'spiral_blue', pos: [-18, 9, -15], size: 5.8, distMly: 23.5, color: '#c084fc', fact: 'Icónica espiral de gran diseño en interacción gravitacional con NGC 5195.' },
+    { id: 'df_m101', name: 'Molinete (M101)', morph: 'spiral_cyan', pos: [-26, -7, 14], size: 6.4, distMly: 21, color: '#7dd3fc', fact: 'Espiral asimétrica casi de frente de ~170,000 años luz de diámetro.' },
+    { id: 'df_m104', name: 'Sombrero (M104)', morph: 'edge_on', pos: [11, -12, 22], size: 6.2, distMly: 31, color: '#fcd34d', fact: 'Célebre por su grueso anillo de polvo oscuro y enorme bulbo luminoso.' },
+    { id: 'df_m81', name: 'Galaxia de Bode (M81)', morph: 'spiral_gold', pos: [-14, 18, 12], size: 5.6, distMly: 12, color: '#fbbf24', fact: 'Espiral clásica con brazos bien definidos en la Osa Mayor.' },
+    { id: 'df_m82', name: 'Cigarro (M82)', morph: 'edge_on', pos: [-17, 21, 14], size: 4.1, distMly: 12, color: '#fb7185', fact: 'Galaxia con estallido estelar intenso y supervientos rojos.' },
+    { id: 'df_m64', name: 'Ojo Negro (M64)', morph: 'spiral_gold', pos: [28, 14, 10], size: 5.0, distMly: 17, color: '#fb923c', fact: 'Sus regiones internas y externas rotan en direcciones opuestas.' },
+    { id: 'df_m63', name: 'Girasol (M63)', morph: 'spiral_blue', pos: [-32, 4, -22], size: 5.2, distMly: 29, color: '#93c5fd', fact: 'Espiral floculenta repleta de jóvenes cúmulos azules.' },
+    { id: 'df_ngc1300', name: 'NGC 1300', morph: 'spiral_gold', pos: [34, -15, -24], size: 6.8, distMly: 61, color: '#fde047', fact: 'Ejemplo clásico de galaxia espiral barrada observada por Hubble.' },
+    { id: 'df_antennae', name: 'Galaxias Antenas', morph: 'spiral_blue', pos: [4, 24, -28], size: 5.9, distMly: 45, color: '#f472b6', fact: 'Par de galaxias en plena fusión formando millones de nuevas estrellas.' },
+    { id: 'df_cartwheel', name: 'Rueda de Carro', morph: 'ring', pos: [-38, -18, 8], size: 6.5, distMly: 500, color: '#38bdf8', fact: 'Espectacular galaxia anular modelada por una colisión frontal cósmica.' },
+    { id: 'df_hoag', name: 'Objeto de Hoag', morph: 'ring', pos: [40, 22, 18], size: 5.2, distMly: 600, color: '#bae6fd', fact: 'Galaxia anular casi perfectamente simétrica descubierta en 1950.' },
+    { id: 'df_cena', name: 'Centaurus A', morph: 'edge_on', pos: [-8, -22, -16], size: 6.0, distMly: 13.7, color: '#fb7185', fact: 'Radiogalaxia activa con chorros de plasma originados en su agujero negro.' },
+    { id: 'df_m87', name: 'Virgo A (M87)', morph: 'elliptical', pos: [24, -4, 34], size: 8.2, distMly: 53.5, color: '#fed7aa', fact: 'Elíptica gigante cuyo agujero negro (6.5B M☉) fue fotografiado por el EHT.' },
+    { id: 'df_ic1101', name: 'IC 1101', morph: 'elliptical', pos: [-46, 12, -32], size: 9.8, distMly: 1045, color: '#fde68a', fact: 'Una de las galaxias elípticas más gigantescas conocidas (~4M AL).' },
+    { id: 'df_ngc4565', name: 'Galaxia Aguja (NGC 4565)', morph: 'edge_on', pos: [18, 28, 26], size: 6.6, distMly: 40, color: '#f5d08a', fact: 'Espiral vista exactamente de canto con una nítida banda de polvo.' },
+    { id: 'df_gnz11', name: 'GN-z11', morph: 'elliptical', pos: [-28, -32, 42], size: 3.8, distMly: 13400, color: '#ef4444', fact: 'Galaxia primordial ultra-distante observada apenas 400M años tras el Big Bang.' },
+    { id: 'df_jades', name: 'JADES-GS-z14-0', morph: 'elliptical', pos: [52, -26, -42], size: 3.6, distMly: 13500, color: '#dc2626', fact: 'Una de las galaxias más antiguas y lejanas confirmadas por el JWST.' },
+  ];
+
+  // 24 estructuras reales de Laniakea
   const LOCAL_GALAXIES = [
     { id: 'mw', name: 'Vía Láctea (Grupo Local)', type: 'Borde del lóbulo de Virgo', distMly: 0, pos: [-15.5, 2.4, 11.2], color: '#67e8f9', size: 1.7, spiral: true, fact: 'Nuestro Grupo Local reside en la periferia de la cuenca gravitacional de Laniakea.' },
     { id: 'lmc', name: 'Gran Nube de Magallanes', type: 'Galaxia satélite', distMly: 0.16, pos: [-16.6, 1.3, 12.1], color: '#bae6fd', size: 0.85, fact: 'Mayor galaxia satélite de la Vía Láctea, rica en formación estelar.' },
@@ -277,9 +319,25 @@ window.COSMOS_SCALES = (function () {
     { id: 'great_attractor', name: 'Gran Atractor (Norma)', type: 'Centro dinámico de Laniakea', distMly: 250, pos: [14.5, -1.2, -3.5], color: '#fb923c', size: 4.1, fact: 'Cuenca central hacia donde fluyen ~100,000 galaxias dentro de Laniakea.' },
     { id: 'pavo_indus', name: 'Pavo-Indus', type: 'Lóbulo austral de Laniakea', distMly: 200, pos: [11.8, -8.5, 11.4], color: '#38bdf8', size: 2.8, fact: 'Una de las tres grandes ramas que integran la red de Laniakea.' },
     { id: 'southern', name: 'Supercúmulo Austral', type: 'Filamento de Laniakea', distMly: 185, pos: [-3.5, -9.2, -13.6], color: '#c084fc', size: 2.4, fact: 'Cadena de galaxias que fluye desde el hemisferio galáctico sur.' },
+    { id: 'vela', name: 'Supercúmulo de Vela', type: 'Megaestructura tras el plano galáctico', distMly: 800, pos: [22.0, -10.5, -18.0], color: '#f43f5e', size: 3.5, fact: 'Supercúmulo inmenso descubierto en 2016 que también atrae a nuestra galaxia.' },
+    { id: 'leo_cluster', name: 'Cúmulo de Leo (Abell 1367)', type: 'Muro CfA2', distMly: 330, pos: [-2.5, 13.8, 6.2], color: '#fde047', size: 2.4, fact: 'Cúmulo joven y activo vinculado gravitacionalmente con el Cúmulo de Coma.' },
     { id: 'shapley', name: 'Concentración de Shapley', type: 'Supercúmulo vecino (más allá)', distMly: 650, pos: [30.5, 6.2, -12.5], color: '#fb7185', size: 4.4, fact: 'Más masivo que el Gran Atractor; influye en el movimiento de toda Laniakea.' },
     { id: 'perseus_pisces', name: 'Perseo-Piscis', type: 'Cuenca vecina opuesta', distMly: 240, pos: [-26.5, 7.5, -16.8], color: '#34d399', size: 3.3, fact: 'Muro gigante separado de Laniakea por un gran vacío cósmico.' },
     { id: 'coma', name: 'Cúmulo de Coma', type: 'Gran Muralla CfA2', distMly: 321, pos: [-6.8, 16.2, -8.5], color: '#fde047', size: 3.1, fact: 'Más de 1,000 galaxias densamente unidas; clave en el descubrimiento de la materia oscura.' },
+  ];
+
+  // 10 macroestructuras famosas de la Red Cósmica
+  const COSMIC_WEB_NODES = [
+    { id: 'cw_laniakea', name: 'Laniakea (Aquí estamos)', sub: 'Cuenca local · ~520M AL', pos: [0, 0, 0], color: '#67e8f9', fact: 'Nuestra ubicación dentro de la telaraña de filamentos de materia oscura.', show: true },
+    { id: 'cw_hercules', name: 'Gran Muralla Hércules-Corona', sub: 'Mayor estructura conocida · ~10B AL', pos: [22, 11, -14], color: '#fde047', fact: 'Colosal concentración de materia detectada por estallidos de rayos gamma.', show: true },
+    { id: 'cw_sloan', name: 'Gran Muralla Sloan', sub: 'Filamento · ~1,370M AL', pos: [-16, -9, -18], color: '#f472b6', fact: 'Pared continua de galaxias más de tres veces más larga que la Gran Muralla CfA2.', show: true },
+    { id: 'cw_pisces', name: 'Filamento Piscis-Cetus', sub: 'Complejo de supercúmulos · ~1B AL', pos: [-24, 14, 12], color: '#38bdf8', fact: 'Uno de los mayores complejos de supercúmulos conocidos del universo local.', show: true },
+    { id: 'cw_arc', name: 'El Arco Gigante', sub: 'Arco galáctico · ~3.3B AL', pos: [-10, 22, -20], color: '#c084fc', fact: 'Estructura en media luna que abarca 1/15 del radio del universo observable.', show: true },
+    { id: 'cw_southpole', name: 'Muro del Polo Sur', sub: 'Mega-muro · ~1,370M AL', pos: [14, -20, 16], color: '#fb923c', fact: 'Gigantesco arco de galaxias detrás de la zona de evitación galáctica.', show: false },
+    { id: 'cw_bootes', name: 'Vacío de Bootes', sub: 'Supervacío · ~330M AL', pos: [8, 16, 18], color: '#60a5fa', fact: 'Región casi vacía donde apenas se han encontrado ~60 galaxias.', show: true },
+    { id: 'cw_eridanus', name: 'Supervacío de Erídano', sub: 'Punto frío cósmico · ~1.8B AL', pos: [-22, -16, 20], color: '#34d399', fact: 'Enorme vacío correlacionado con la anomalía fría del fondo cósmico.', show: false },
+    { id: 'cw_horologium', name: 'Supercúmulo de Horologium', sub: 'Nodo denso · ~550M AL', pos: [28, -4, -6], color: '#fbbf24', fact: 'Más de 5,000 grupos de galaxias (~10^17 masas solares).', show: false },
+    { id: 'cw_corbor', name: 'Supercúmulo Corona Boreal', sub: 'Nodo masivo · ~950M AL', pos: [-6, 8, -28], color: '#fb7185', fact: 'Uno de los supercúmulos más densos y prominentes del cielo boreal.', show: false },
   ];
 
   // 18 objetos reales e hipotéticos para el comparador de escalas
@@ -403,7 +461,9 @@ window.COSMOS_SCALES = (function () {
     DWARF_PLANETS,
     LY_SCALE,
     NEARBY_STARS,
+    DEEP_FIELD_GALAXIES,
     LOCAL_GALAXIES,
+    COSMIC_WEB_NODES,
     COMPARE_OBJECTS,
     METERS_PER_LY,
     METERS_PER_AU,
