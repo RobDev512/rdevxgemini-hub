@@ -451,8 +451,9 @@
         if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
         if (typeof parsed.treeShowDeps === 'boolean') state.treeShowDeps = parsed.treeShowDeps;
         if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
-        ensureWorkspacesLoaded(parsed);
+        const healed = ensureWorkspacesLoaded(parsed);
         UIAudio.setEnabled(state.soundEnabled);
+        if (healed) saveState(false);
         return;
       } catch (_) {}
     }
@@ -967,6 +968,7 @@
     const incoming = parsed && Array.isArray(parsed.workspaces) ? parsed.workspaces : [];
     const list = [];
     const seen = new Set();
+    let healed = false;
     incoming.forEach((rawWs) => {
       const clean = sanitizeWorkspace(rawWs);
       if (clean && !seen.has(clean.id) && list.length < MAX_WORKSPACES) {
@@ -980,6 +982,11 @@
     } else {
       const mainWs = list.find((w) => w.id === 'ws_main');
       if (mainWs) {
+        if (!Array.isArray(mainWs.projects) || mainWs.projects.length === 0) {
+          mainWs.projects = (parsed && Array.isArray(parsed.projects) && parsed.projects.length) ? parsed.projects : cloneDeep(DEFAULT_PROJECTS);
+          mainWs.hubTitle = DEFAULT_HUB_TITLE;
+          healed = true;
+        }
         normalizeBuiltInProjects(mainWs.projects);
       }
     }
@@ -993,6 +1000,7 @@
     state.savedFilters = sanitizeSavedFilters(active.savedFilters);
     state.activityLog = sanitizeActivityLog(active.activityLog);
     seedInitialActivityIfEmpty();
+    return healed;
   }
 
   function getActiveWorkspace() {
@@ -1001,7 +1009,7 @@
 
   function syncActiveWorkspaceSnapshot() {
     if (state.sharedProfileView) return;
-    const ws = getActiveWorkspace();
+    const ws = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
     if (!ws) return;
     ws.hubTitle = state.hubTitle;
     ws.projects = state.projects;
@@ -1010,11 +1018,13 @@
     ws.updatedAt = Date.now();
   }
 
-  function switchWorkspace(wsId) {
+  function switchWorkspace(wsId, opts) {
     if (state.sharedProfileView) return false;
     const target = state.workspaces.find((w) => w.id === wsId || w.slug === wsId);
     if (!target) return false;
-    syncActiveWorkspaceSnapshot();
+    const skipSync = !!(opts && opts.skipSync);
+    const markUnsaved = !!(opts && opts.markUnsaved);
+    if (!skipSync) syncActiveWorkspaceSnapshot();
     state.activeWorkspaceId = target.id;
     state.hubTitle = target.hubTitle || target.name || DEFAULT_HUB_TITLE;
     state.projects = Array.isArray(target.projects) ? target.projects : [];
@@ -1029,9 +1039,12 @@
     if (el.filterCategory) el.filterCategory.value = 'all';
     if (el.filterPriority) el.filterPriority.value = 'all';
     state.liveStatusById = {};
-    saveState(false);
+    saveState(markUnsaved);
     renderAll();
     renderWorkspaceModal();
+    if (typeof fetch === 'function' && state.projects.some((p) => p && p.status === 'published' && p.url)) {
+      checkLiveStatus(false);
+    }
     return true;
   }
 
@@ -1098,9 +1111,11 @@
     if (!wsId || wsId === 'ws_main') return { ok: false, reason: 'protected' };
     const idx = state.workspaces.findIndex((w) => w.id === wsId);
     if (idx === -1) return { ok: false, reason: 'not_found' };
+    const wasActive = state.activeWorkspaceId === wsId;
     state.workspaces.splice(idx, 1);
-    if (state.activeWorkspaceId === wsId) {
-      switchWorkspace('ws_main');
+    state.confirmDeleteWsId = null;
+    if (wasActive) {
+      switchWorkspace('ws_main', { skipSync: true, markUnsaved: true });
     } else {
       saveState(true);
       renderWorkspaceBar();
@@ -4144,14 +4159,15 @@
         if (resp && resp.ok && !resp.empty && (Array.isArray(resp.workspaces) || (Array.isArray(resp.projects) && resp.projects.length > 0))) {
             if (state.sharedProfileView) return;
             if (Array.isArray(resp.workspaces) && resp.workspaces.length > 0) {
-              ensureWorkspacesLoaded({
+              const healed = ensureWorkspacesLoaded({
                 workspaces: resp.workspaces,
                 activeWorkspaceId: state.activeWorkspaceId || resp.activeWorkspaceId || 'ws_main',
+                projects: resp.projects,
               });
               const norm = normalizeBuiltInProjects(state.projects);
               if (el.hubTitle) el.hubTitle.textContent = state.hubTitle;
-              saveState(norm.changed && isPmgAdmin());
-              if (!norm.changed) setUnsavedIndicator(false);
+              saveState((norm.changed || healed) && isPmgAdmin());
+              if (!norm.changed && !healed) setUnsavedIndicator(false);
               renderAll();
               return;
             }
