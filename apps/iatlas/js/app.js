@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * IATLAS v1.2 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
+ * IATLAS v1.3 · LÓGICA PRINCIPAL Y MOTOR DE AUTO-ACTUALIZACIÓN EN VIVO
  * - Lee las 25 plataformas desde window.IATLAS_DATA y herramientas desde window.IATLAS_TOOLS
+ * - Favoritos, notas personales y etiquetas propias por plataforma (localStorage + Sheets)
  * - Auto-hidrata nombres de modelos, alineaciones, fechas, ventanas de contexto,
  *   textos, podio, recomendador y flujos directo desde OpenRouter (sin editar código)
  * - Conserva checklist (atlas_ia_owned_v5), logos SVG, comparador y Fuentes/JSON
@@ -38,6 +39,16 @@
   const OWNED_KEY = 'atlas_ia_owned_v5';
   const LEGACY_OWNED_KEYS = ['atlas_ia_owned_v4', 'atlas_ia_owned_v3', 'atlas_ia_owned_v2'];
   const DEFAULT_OWNED = ['chatgpt', 'claude', 'gemini', 'muse'];
+  const FAVORITES_KEY = 'atlas_ia_favorites_v1';
+  const USER_META_KEY = 'atlas_ia_user_meta_v1';
+  const PRESET_USER_TAGS = ['Diario', 'Trabajo', 'Estudio', 'Código', 'Creativo', 'API', 'Local', 'Probar'];
+
+  const SVG_STAR_OUTLINE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+  const SVG_STAR_FILLED = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+  const SVG_STAR_XS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+  const SVG_NOTE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const SVG_TAG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>';
+  const SVG_CLOSE_SM = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
   const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v3';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
@@ -265,6 +276,183 @@
     return DEFAULT_OWNED.slice();
   }
 
+  function sanitizeFavoriteIds(ids) {
+    if (!Array.isArray(ids)) return [];
+    const validSet = new Set(platforms.map(function (t) { return t.id; }));
+    const seen = new Set();
+    const out = [];
+    ids.forEach(function (rawId) {
+      const id = rawId === 'mistral' ? 'lechat' : rawId;
+      if (validSet.has(id) && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    });
+    return out;
+  }
+
+  function loadFavoriteIds() {
+    return sanitizeFavoriteIds(safeReadJson(FAVORITES_KEY));
+  }
+
+  function sanitizeTagText(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^#+/, '')
+      .trim()
+      .slice(0, 28);
+  }
+
+  function sanitizeUserMeta(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const validSet = new Set(platforms.map(function (t) { return t.id; }));
+    const out = {};
+    Object.keys(raw).forEach(function (rawKey) {
+      const id = rawKey === 'mistral' ? 'lechat' : rawKey;
+      if (!validSet.has(id)) return;
+      const entry = raw[rawKey];
+      if (!entry || typeof entry !== 'object') return;
+      const note = String(entry.note == null ? '' : entry.note).replace(/\r\n/g, '\n').trim().slice(0, 600);
+      const seenLower = new Set();
+      const tags = [];
+      if (Array.isArray(entry.tags)) {
+        entry.tags.forEach(function (t) {
+          const clean = sanitizeTagText(t);
+          const low = clean.toLowerCase();
+          if (clean && !seenLower.has(low) && tags.length < 10) {
+            seenLower.add(low);
+            tags.push(clean);
+          }
+        });
+      }
+      if (note || tags.length > 0) {
+        out[id] = {
+          note: note,
+          tags: tags,
+          updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : Date.now()
+        };
+      }
+    });
+    return out;
+  }
+
+  function loadUserMeta() {
+    return sanitizeUserMeta(safeReadJson(USER_META_KEY));
+  }
+
+  function getUserMeta(id) {
+    const entry = state.userMeta && state.userMeta[id];
+    if (!entry) return { note: '', tags: [], updatedAt: 0 };
+    return {
+      note: entry.note || '',
+      tags: Array.isArray(entry.tags) ? entry.tags.slice() : [],
+      updatedAt: entry.updatedAt || 0
+    };
+  }
+
+  function getAllCustomTags() {
+    const map = new Map();
+    Object.keys(state.userMeta || {}).forEach(function (id) {
+      const entry = state.userMeta[id];
+      if (!entry || !Array.isArray(entry.tags)) return;
+      entry.tags.forEach(function (tag) {
+        const low = tag.toLowerCase();
+        const prev = map.get(low);
+        if (prev) prev.count += 1;
+        else map.set(low, { tag: tag, count: 1 });
+      });
+    });
+    return Array.from(map.values()).sort(function (a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.tag.localeCompare(b.tag, 'es');
+    });
+  }
+
+  function notifyUserDataChanged() {
+    try { window.dispatchEvent(new CustomEvent('iatlas:updated', { detail: { source: 'user-meta' } })); } catch (_) {}
+  }
+
+  function saveFavorites() {
+    safeWriteJson(FAVORITES_KEY, state.favoriteIds);
+    notifyUserDataChanged();
+    triggerIAtlasCloudAutoSave();
+  }
+
+  function saveUserMeta() {
+    safeWriteJson(USER_META_KEY, state.userMeta);
+    notifyUserDataChanged();
+    triggerIAtlasCloudAutoSave();
+  }
+
+  function toggleFavorite(id) {
+    if (!platforms.some(function (t) { return t.id === id; })) return false;
+    const idx = state.favoriteIds.indexOf(id);
+    const added = idx === -1;
+    if (added) state.favoriteIds.push(id);
+    else state.favoriteIds.splice(idx, 1);
+    saveFavorites();
+    return added;
+  }
+
+  function addUserTags(id, rawText) {
+    if (!platforms.some(function (t) { return t.id === id; })) return 0;
+    const parts = String(rawText == null ? '' : rawText).split(',');
+    const meta = getUserMeta(id);
+    const seenLower = new Set(meta.tags.map(function (t) { return t.toLowerCase(); }));
+    let added = 0;
+    parts.forEach(function (p) {
+      const clean = sanitizeTagText(p);
+      const low = clean.toLowerCase();
+      if (clean && !seenLower.has(low) && meta.tags.length < 10) {
+        seenLower.add(low);
+        meta.tags.push(clean);
+        added += 1;
+      }
+    });
+    if (added > 0) {
+      state.userMeta[id] = { note: meta.note, tags: meta.tags, updatedAt: Date.now() };
+      saveUserMeta();
+    }
+    return added;
+  }
+
+  function removeUserTag(id, tagToRemove) {
+    const meta = getUserMeta(id);
+    const targetLow = String(tagToRemove || '').toLowerCase();
+    const nextTags = meta.tags.filter(function (t) { return t.toLowerCase() !== targetLow; });
+    if (nextTags.length === meta.tags.length) return false;
+    if (meta.note || nextTags.length > 0) {
+      state.userMeta[id] = { note: meta.note, tags: nextTags, updatedAt: Date.now() };
+    } else {
+      delete state.userMeta[id];
+    }
+    if (state.customTag && state.customTag.toLowerCase() === targetLow) {
+      const stillExists = getAllCustomTags().some(function (x) { return x.tag.toLowerCase() === targetLow; });
+      if (!stillExists) state.customTag = '';
+    }
+    saveUserMeta();
+    return true;
+  }
+
+  function saveUserNote(id, rawNote) {
+    if (!platforms.some(function (t) { return t.id === id; })) return false;
+    const clean = String(rawNote == null ? '' : rawNote).replace(/\r\n/g, '\n').trim().slice(0, 600);
+    const meta = getUserMeta(id);
+    if (clean || meta.tags.length > 0) {
+      state.userMeta[id] = { note: clean, tags: meta.tags, updatedAt: Date.now() };
+    } else {
+      delete state.userMeta[id];
+    }
+    saveUserMeta();
+    return true;
+  }
+
+  function clearUserNote(id) {
+    return saveUserNote(id, '');
+  }
+
   function loadSourcesConfig() {
     const cfg = safeReadJson(SOURCES_CONFIG_KEY);
     return {
@@ -286,6 +474,7 @@
     search: '',
     category: 'Todas',
     status: 'all',
+    customTag: '',
     price: 'Todos',
     onlyDesktop: false,
     sort: 'aa-desc',
@@ -293,6 +482,8 @@
     activeRecId: null,
     toolCategory: 'all',
     ownedIds: loadOwnedIds(),
+    favoriteIds: loadFavoriteIds(),
+    userMeta: loadUserMeta(),
     compareIds: [],
     sourcesCfg: loadSourcesConfig(),
     liveCache: loadLiveCache(),
@@ -307,6 +498,8 @@
   const el = {
     appVersionText: document.getElementById('app-version-text'),
     headerOwnedPill: document.getElementById('header-owned-pill'),
+    headerFavPill: document.getElementById('header-fav-pill'),
+    headerFavCount: document.getElementById('header-fav-count'),
     syncStatusBadge: document.getElementById('sync-status-badge'),
     syncStatusMeta: document.getElementById('sync-status-meta'),
     radarToggleBtn: document.getElementById('radar-toggle-btn'),
@@ -338,6 +531,8 @@
     categoryChips: document.getElementById('category-chips'),
     priceChips: document.getElementById('price-chips'),
     desktopFilterBtn: document.getElementById('desktop-filter-btn'),
+    userTagsFilterBlock: document.getElementById('user-tags-filter-block'),
+    userTagsChips: document.getElementById('user-tags-chips'),
     resultsCounter: document.getElementById('results-counter'),
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
     cardsGrid: document.getElementById('cards-grid'),
@@ -888,22 +1083,41 @@
   function renderCollection() {
     const total = platforms.length;
     const ownedCount = state.ownedIds.length;
+    const favCount = state.favoriteIds.length;
+    const notesCount = platforms.filter(function (t) {
+      const m = getUserMeta(t.id);
+      return Boolean(m.note || m.tags.length > 0);
+    }).length;
     const pct = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
     el.headerOwnedPill.textContent = ownedCount + ' / ' + total + ' en tu lista';
+    if (el.headerFavCount) {
+      el.headerFavCount.textContent = favCount + (favCount === 1 ? ' favorita' : ' favoritas');
+    }
+    if (el.headerFavPill) {
+      const activeFav = state.status === 'favorites';
+      el.headerFavPill.classList.toggle('is-active', activeFav);
+      el.headerFavPill.setAttribute('aria-pressed', String(activeFav));
+      const starSvg = el.headerFavPill.querySelector('svg');
+      if (starSvg) starSvg.setAttribute('fill', favCount > 0 || activeFav ? 'currentColor' : 'none');
+    }
+
     el.progressPercent.textContent = pct + '%';
     el.progressHeadline.textContent = 'Tienes ' + ownedCount + ' de ' + total + ' IAs';
     el.progressBarFill.style.width = pct + '%';
 
     const statusOptions = [
-      { id: 'all', label: 'Todas (' + total + ')' },
-      { id: 'owned', label: '✓ Las que tengo (' + ownedCount + ')' },
-      { id: 'discover', label: '○ Por descubrir (' + (total - ownedCount) + ')' }
+      { id: 'all', label: 'Todas (' + total + ')', cls: ' active-emerald', icon: '' },
+      { id: 'owned', label: '✓ Las que tengo (' + ownedCount + ')', cls: ' active-emerald', icon: '' },
+      { id: 'favorites', label: 'Favoritas (' + favCount + ')', cls: ' active-amber', icon: (state.status === 'favorites' || favCount > 0 ? SVG_STAR_XS : SVG_STAR_OUTLINE) },
+      { id: 'notes', label: 'Con notas (' + notesCount + ')', cls: ' active-violet', icon: SVG_NOTE },
+      { id: 'discover', label: '○ Por descubrir (' + (total - ownedCount) + ')', cls: ' active-emerald', icon: '' }
     ];
 
     el.statusFilterChips.innerHTML = statusOptions.map(function (opt) {
-      const activeCls = state.status === opt.id ? ' active-emerald' : '';
-      return '<button type="button" class="chip' + activeCls + '" data-status="' + opt.id + '">' + escapeHtml(opt.label) + '</button>';
+      const activeCls = state.status === opt.id ? opt.cls : '';
+      return '<button type="button" class="chip' + activeCls + '" data-status="' + opt.id + '">' +
+        (opt.icon ? opt.icon + ' ' : '') + escapeHtml(opt.label) + '</button>';
     }).join('');
   }
 
@@ -958,6 +1172,7 @@
               '<div class="podium-info">' +
                 '<div class="podium-name-wrap">' +
                   '<span class="podium-name">' + escapeHtml(tool.name) + '</span>' +
+                  (state.favoriteIds.includes(tool.id) ? '<span class="podium-fav-star" title="Favorita">' + SVG_STAR_XS + '</span>' : '') +
                   (isOwned ? '<span class="badge badge-tuya">✓</span>' : '') +
                 '</div>' +
                 '<div class="podium-model">' + (tool.liveSynced ? '🟢 ' : '') + escapeHtml(tool.model) + '</div>' +
@@ -992,6 +1207,7 @@
               '<div class="podium-3d-row">' +
                 '<div class="podium-name-wrap">' +
                   '<span class="podium-name">' + escapeHtml(tool.name) + '</span>' +
+                  (state.favoriteIds.includes(tool.id) ? '<span class="podium-fav-star" title="Favorita">' + SVG_STAR_XS + '</span>' : '') +
                   (isOwned ? '<span class="badge badge-tuya">✓</span>' : '') +
                 '</div>' +
               '</div>' +
@@ -1048,6 +1264,24 @@
       el.desktopFilterBtn.className = 'chip' + (state.onlyDesktop ? ' active-violet' : '');
       el.desktopFilterBtn.setAttribute('aria-pressed', String(state.onlyDesktop));
     }
+
+    if (el.userTagsFilterBlock && el.userTagsChips) {
+      const allTags = getAllCustomTags();
+      if (state.customTag && !allTags.some(function (t) { return t.tag.toLowerCase() === state.customTag.toLowerCase(); })) {
+        state.customTag = '';
+      }
+      if (allTags.length === 0) {
+        el.userTagsFilterBlock.classList.add('hidden');
+        el.userTagsChips.innerHTML = '';
+      } else {
+        el.userTagsFilterBlock.classList.remove('hidden');
+        el.userTagsChips.innerHTML = allTags.map(function (entry) {
+          const isAct = state.customTag && state.customTag.toLowerCase() === entry.tag.toLowerCase();
+          return '<button type="button" class="user-tag-chip' + (isAct ? ' is-active' : '') + '" data-filter-tag="' + escapeHtml(entry.tag) + '">' +
+            SVG_TAG + '<span>' + escapeHtml(entry.tag) + '</span><span class="user-tag-count">' + entry.count + '</span></button>';
+        }).join('');
+      }
+    }
   }
 
   function getFilteredPlatforms() {
@@ -1055,8 +1289,15 @@
     const activeRec = RECOMMENDATIONS.find(function (r) { return r.id === state.activeRecId; });
 
     const list = platforms.filter(function (tool) {
+      const meta = getUserMeta(tool.id);
       if (state.status === 'owned' && !state.ownedIds.includes(tool.id)) return false;
       if (state.status === 'discover' && state.ownedIds.includes(tool.id)) return false;
+      if (state.status === 'favorites' && !state.favoriteIds.includes(tool.id)) return false;
+      if (state.status === 'notes' && !meta.note && meta.tags.length === 0) return false;
+      if (state.customTag) {
+        const targetTag = state.customTag.toLowerCase();
+        if (!meta.tags.some(function (t) { return t.toLowerCase() === targetTag; })) return false;
+      }
       if (state.category !== 'Todas' && tool.category !== state.category) return false;
       if (state.onlyDesktop && !tool.desktopApp) return false;
       if (state.price !== 'Todos') {
@@ -1080,7 +1321,9 @@
           tool.rankBadge || '',
           tool.extraBadge || '',
           tool.pricingType,
-          tool.priceText
+          tool.priceText,
+          meta.note || '',
+          meta.tags.join(' ')
         ].join(' ').toLowerCase();
         if (!haystack.includes(q)) return false;
       }
@@ -1101,6 +1344,15 @@
       if (state.sort === 'elo-desc') {
         const aVal = typeof a.lmArena === 'number' ? a.lmArena : -1;
         const bVal = typeof b.lmArena === 'number' ? b.lmArena : -1;
+        if (bVal !== aVal) return bVal - aVal;
+        return a.name.localeCompare(b.name);
+      }
+      if (state.sort === 'fav-first') {
+        const aFav = state.favoriteIds.includes(a.id) ? 1 : 0;
+        const bFav = state.favoriteIds.includes(b.id) ? 1 : 0;
+        if (bFav !== aFav) return bFav - aFav;
+        const aVal = typeof a.aaExact === 'number' ? a.aaExact : -1;
+        const bVal = typeof b.aaExact === 'number' ? b.aaExact : -1;
         if (bVal !== aVal) return bVal - aVal;
         return a.name.localeCompare(b.name);
       }
@@ -1125,6 +1377,7 @@
       state.search.trim() ||
       state.category !== 'Todas' ||
       state.status !== 'all' ||
+      state.customTag ||
       state.price !== 'Todos' ||
       state.onlyDesktop ||
       state.activeRecId
@@ -1144,6 +1397,9 @@
 
     el.cardsGrid.innerHTML = list.map(function (tool) {
       const isOwned = state.ownedIds.includes(tool.id);
+      const isFav = state.favoriteIds.includes(tool.id);
+      const meta = getUserMeta(tool.id);
+      const hasMeta = Boolean(meta.note || meta.tags.length > 0);
       const isCompared = state.compareIds.includes(tool.id);
       const catStyles = CAT_CLASS_MAP[tool.category] || { card: 'cat-asistentes', badge: 'badge-cat-asistentes', accent: 'cyan' };
       const accessCls = ACCESS_CLASS_MAP[tool.pricingType] || 'badge-access-freemium';
@@ -1175,8 +1431,19 @@
           '</div>';
       }
 
+      const userTagsHtml = meta.tags.length > 0
+        ? '<div class="card-user-tags">' + meta.tags.map(function (tag) {
+            const act = state.customTag && state.customTag.toLowerCase() === tag.toLowerCase();
+            return '<button type="button" class="user-tag-chip' + (act ? ' is-active' : '') + '" data-filter-tag="' + escapeHtml(tag) + '">' + SVG_TAG + '<span>' + escapeHtml(tag) + '</span></button>';
+          }).join('') + '</div>'
+        : '';
+
+      const userNoteHtml = meta.note
+        ? '<div class="card-user-note" title="' + escapeHtml(meta.note) + '">' + SVG_NOTE + '<span>' + escapeHtml(meta.note) + '</span></div>'
+        : '';
+
       return (
-        '<article class="ai-card ' + catStyles.card + (isOwned ? ' is-owned' : '') + (state.activeRecId ? ' is-highlighted' : '') + '" data-card-id="' + escapeHtml(tool.id) + '">' +
+        '<article class="ai-card ' + catStyles.card + (isOwned ? ' is-owned' : '') + (isFav ? ' is-favorite' : '') + (state.activeRecId ? ' is-highlighted' : '') + '" data-card-id="' + escapeHtml(tool.id) + '">' +
           '<div>' +
             '<div class="card-head">' +
               getLogoHtml(tool, '') +
@@ -1187,6 +1454,9 @@
                 '</div>' +
                 '<div class="card-company">' + escapeHtml(tool.company) + ' · <strong style="color:#e2e8f0;">' + escapeHtml(tool.model) + '</strong></div>' +
               '</div>' +
+              '<button type="button" class="btn-fav-star' + (isFav ? ' is-fav' : '') + '" data-toggle-fav="' + escapeHtml(tool.id) + '" aria-pressed="' + String(isFav) + '" title="' + (isFav ? 'Quitar de favoritos' : 'Añadir a favoritos') + '" aria-label="' + (isFav ? 'Quitar de favoritos' : 'Añadir a favoritos') + '">' +
+                (isFav ? SVG_STAR_FILLED : SVG_STAR_OUTLINE) +
+              '</button>' +
             '</div>' +
 
             '<div class="card-badges-row">' +
@@ -1199,14 +1469,19 @@
 
             '<p class="card-desc">' + escapeHtml(tool.summary) + '</p>' +
             metricsHtml +
+            userTagsHtml +
+            userNoteHtml +
           '</div>' +
 
-          '<div class="card-actions">' +
+          '<div class="card-actions has-notes-btn">' +
             '<button type="button" class="btn-card' + (isOwned ? ' owned-active' : '') + '" data-toggle-owned="' + escapeHtml(tool.id) + '">' +
               (isOwned ? 'Ya la tengo ✓' : 'Marcar') +
             '</button>' +
             '<button type="button" class="btn-card' + (isCompared ? ' compare-active' : '') + '" data-toggle-compare="' + escapeHtml(tool.id) + '">' +
               (isCompared ? '✓ Comparando' : '+ Comparar') +
+            '</button>' +
+            '<button type="button" class="btn-card btn-card-icon' + (hasMeta ? ' has-meta' : '') + '" data-open-notes="' + escapeHtml(tool.id) + '" title="Notas y etiquetas personales" aria-label="Notas y etiquetas personales">' +
+              SVG_NOTE +
             '</button>' +
           '</div>' +
         '</article>'
@@ -1342,12 +1617,68 @@
   // =========================================================================
   // 8. MODALES (FICHA DETALLADA, COMPARADOR Y FUENTES / JSON)
   // =========================================================================
-  function openDetailModal(toolId) {
+  function refreshDetailUserMeta(toolId) {
+    const tagsListEl = document.getElementById('detail-tags-list');
+    const suggestEl = document.getElementById('detail-tags-suggestions');
+    const noteCountEl = document.getElementById('detail-note-count');
+    const noteInputEl = document.getElementById('detail-note-input');
+    const favFooterBtn = document.getElementById('detail-fav-footer-btn');
+    const meta = getUserMeta(toolId);
+
+    if (tagsListEl) {
+      if (meta.tags.length === 0) {
+        tagsListEl.innerHTML = '<span style="font-size:0.73rem;color:#94a3b8;">Aún sin etiquetas propias.</span>';
+      } else {
+        tagsListEl.innerHTML = meta.tags.map(function (tag) {
+          return '<span class="user-tag-removable">' +
+            '<span>' + escapeHtml(tag) + '</span>' +
+            '<button type="button" class="user-tag-remove-btn" data-detail-remove-tag="' + escapeHtml(tag) + '" aria-label="Quitar etiqueta ' + escapeHtml(tag) + '">' + SVG_CLOSE_SM + '</button>' +
+          '</span>';
+        }).join('');
+      }
+    }
+
+    if (suggestEl) {
+      const currentLow = new Set(meta.tags.map(function (t) { return t.toLowerCase(); }));
+      const combined = [];
+      const seen = new Set();
+      getAllCustomTags().map(function (e) { return e.tag; }).concat(PRESET_USER_TAGS).forEach(function (tag) {
+        const low = tag.toLowerCase();
+        if (!currentLow.has(low) && !seen.has(low) && combined.length < 8) {
+          seen.add(low);
+          combined.push(tag);
+        }
+      });
+      if (combined.length === 0) {
+        suggestEl.innerHTML = '';
+      } else {
+        suggestEl.innerHTML = '<span style="font-size:0.67rem;color:#94a3b8;font-weight:700;">Sugerencias:</span>' +
+          combined.map(function (tag) {
+            return '<button type="button" class="tag-suggest-btn" data-detail-add-suggest="' + escapeHtml(tag) + '">+ ' + escapeHtml(tag) + '</button>';
+          }).join('');
+      }
+    }
+
+    if (noteCountEl && noteInputEl) {
+      noteCountEl.textContent = noteInputEl.value.length + ' / 600';
+    }
+
+    if (favFooterBtn) {
+      const isFavNow = state.favoriteIds.includes(toolId);
+      favFooterBtn.className = 'btn-card' + (isFavNow ? ' fav-active' : '');
+      favFooterBtn.innerHTML = (isFavNow ? SVG_STAR_FILLED + '<span>Favorita</span>' : SVG_STAR_OUTLINE + '<span>Favorita</span>');
+      favFooterBtn.setAttribute('aria-pressed', String(isFavNow));
+    }
+  }
+
+  function openDetailModal(toolId, opts) {
     const tool = platforms.find(function (t) { return t.id === toolId; });
     if (!tool) return;
 
     const isOwned = state.ownedIds.includes(tool.id);
+    const isFav = state.favoriteIds.includes(tool.id);
     const isCompared = state.compareIds.includes(tool.id);
+    const meta = getUserMeta(tool.id);
     const catStyles = CAT_CLASS_MAP[tool.category] || { badge: 'badge-cat-asistentes', accent: 'cyan' };
     const accessCls = ACCESS_CLASS_MAP[tool.pricingType] || 'badge-access-freemium';
     const liveInfo = (state.liveCache && state.liveCache.byToolId) ? state.liveCache.byToolId[tool.id] : null;
@@ -1422,6 +1753,27 @@
           : ''
         ) +
 
+        '<div id="detail-user-meta-box" class="user-meta-box">' +
+          '<div class="user-meta-head">' +
+            '<h4>' + SVG_NOTE + '<span>Notas personales y etiquetas propias</span></h4>' +
+            '<span id="detail-note-status" class="note-saved-pill" style="font-size:0.7rem;"></span>' +
+          '</div>' +
+          '<div id="detail-tags-list" class="user-meta-tags-list"></div>' +
+          '<div class="tag-input-row">' +
+            '<input id="detail-tag-input" type="text" maxlength="28" class="field-input" placeholder="Añadir etiqueta (Enter o coma, ej. Trabajo, Código)..." autocomplete="off" />' +
+            '<button type="button" id="detail-tag-add-btn" class="btn-secondary" style="white-space:nowrap;">Añadir</button>' +
+          '</div>' +
+          '<div id="detail-tags-suggestions" class="tag-suggest-row"></div>' +
+          '<textarea id="detail-note-input" maxlength="600" rows="3" class="note-textarea" placeholder="Escribe tus notas privadas sobre ' + escapeHtml(tool.name) + ' (ej. mejores prompts, precios, límites, para qué la usas)...">' + escapeHtml(meta.note) + '</textarea>' +
+          '<div class="note-actions-row">' +
+            '<span id="detail-note-count" class="note-meta-info">' + meta.note.length + ' / 600</span>' +
+            '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<button type="button" id="detail-note-clear-btn" class="btn-ghost" style="padding:7px 11px;font-size:0.74rem;">Limpiar</button>' +
+              '<button type="button" id="detail-note-save-btn" class="btn-primary" style="padding:7px 13px;font-size:0.76rem;">Guardar nota</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
         '<div class="detail-grid">' +
           '<div class="list-box"><h4 class="pros-title">✓ Puntos fuertes</h4><ul>' +
             tool.pros.map(function (p) { return '<li>' + escapeHtml(p) + '</li>'; }).join('') +
@@ -1433,6 +1785,9 @@
 
         '<div class="modal-footer">' +
           '<div class="modal-footer-left">' +
+            '<button type="button" id="detail-fav-footer-btn" class="btn-card' + (isFav ? ' fav-active' : '') + '" data-toggle-fav="' + escapeHtml(tool.id) + '" aria-pressed="' + String(isFav) + '">' +
+              (isFav ? SVG_STAR_FILLED + '<span>Favorita</span>' : SVG_STAR_OUTLINE + '<span>Favorita</span>') +
+            '</button>' +
             '<button type="button" class="btn-card' + (isOwned ? ' owned-active' : '') + '" data-toggle-owned="' + escapeHtml(tool.id) + '" data-refresh-detail="' + escapeHtml(tool.id) + '">' +
               (isOwned ? 'Ya la tengo ✓' : 'Marcar') +
             '</button>' +
@@ -1445,7 +1800,118 @@
       '</div>';
 
     attachFaviconFallbacks(el.detailModalContent);
+    refreshDetailUserMeta(tool.id);
+
+    const tagInputEl = document.getElementById('detail-tag-input');
+    const tagAddBtn = document.getElementById('detail-tag-add-btn');
+    const noteInputEl = document.getElementById('detail-note-input');
+    const noteCountEl = document.getElementById('detail-note-count');
+    const noteSaveBtn = document.getElementById('detail-note-save-btn');
+    const noteClearBtn = document.getElementById('detail-note-clear-btn');
+    const noteStatusEl = document.getElementById('detail-note-status');
+    const userMetaBox = document.getElementById('detail-user-meta-box');
+
+    function flashDetailStatus(msg) {
+      if (!noteStatusEl) return;
+      noteStatusEl.textContent = msg;
+      setTimeout(function () {
+        if (noteStatusEl && noteStatusEl.textContent === msg) noteStatusEl.textContent = '';
+      }, 2200);
+    }
+
+    function submitDetailTagInput() {
+      if (!tagInputEl) return;
+      const raw = tagInputEl.value;
+      if (!raw.trim()) return;
+      const added = addUserTags(tool.id, raw);
+      tagInputEl.value = '';
+      if (added > 0) {
+        refreshDetailUserMeta(tool.id);
+        renderCollection();
+        renderFilterChips();
+        renderCards();
+        flashDetailStatus(added === 1 ? 'Etiqueta añadida' : added + ' etiquetas añadidas');
+      } else {
+        flashDetailStatus('Ya existe o límite (10)');
+      }
+      tagInputEl.focus();
+    }
+
+    if (tagAddBtn) tagAddBtn.addEventListener('click', submitDetailTagInput);
+    if (tagInputEl) {
+      tagInputEl.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ',') {
+          ev.preventDefault();
+          submitDetailTagInput();
+        }
+      });
+    }
+
+    if (userMetaBox) {
+      userMetaBox.addEventListener('click', function (ev) {
+        const rmBtn = ev.target.closest('[data-detail-remove-tag]');
+        if (rmBtn) {
+          removeUserTag(tool.id, rmBtn.dataset.detailRemoveTag);
+          refreshDetailUserMeta(tool.id);
+          renderCollection();
+          renderFilterChips();
+          renderCards();
+          flashDetailStatus('Etiqueta quitada');
+          return;
+        }
+        const sgBtn = ev.target.closest('[data-detail-add-suggest]');
+        if (sgBtn) {
+          const added = addUserTags(tool.id, sgBtn.dataset.detailAddSuggest);
+          if (added > 0) {
+            refreshDetailUserMeta(tool.id);
+            renderCollection();
+            renderFilterChips();
+            renderCards();
+            flashDetailStatus('Etiqueta añadida');
+          }
+        }
+      });
+    }
+
+    if (noteInputEl && noteCountEl) {
+      noteInputEl.addEventListener('input', function () {
+        noteCountEl.textContent = noteInputEl.value.length + ' / 600';
+      });
+    }
+
+    if (noteSaveBtn && noteInputEl) {
+      noteSaveBtn.addEventListener('click', function () {
+        saveUserNote(tool.id, noteInputEl.value);
+        noteInputEl.value = getUserMeta(tool.id).note;
+        refreshDetailUserMeta(tool.id);
+        renderCollection();
+        renderFilterChips();
+        renderCards();
+        flashDetailStatus('Nota guardada');
+        showToast('Nota personal guardada.');
+      });
+    }
+
+    if (noteClearBtn && noteInputEl) {
+      noteClearBtn.addEventListener('click', function () {
+        clearUserNote(tool.id);
+        noteInputEl.value = '';
+        refreshDetailUserMeta(tool.id);
+        renderCollection();
+        renderFilterChips();
+        renderCards();
+        flashDetailStatus('Nota eliminada');
+      });
+    }
+
     el.detailModal.classList.remove('hidden');
+
+    if (opts && opts.focusNotes && userMetaBox) {
+      setTimeout(function () {
+        try { userMetaBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+        if (noteInputEl) noteInputEl.focus();
+      }, 60);
+    }
   }
 
   function openCompareModal() {
@@ -1490,6 +1956,14 @@
             row('Acceso / Precio', function (t) { return escapeHtml(t.pricingType + ' · ' + t.priceText); }) +
             row('Fecha / Formatos', function (t) { return escapeHtml(t.formats3d || t.releaseDate); }) +
             row('En tu lista', function (t) { return state.ownedIds.includes(t.id) ? '<span style="color:#6ee7b7;font-weight:700;">✓ Sí</span>' : 'No'; }) +
+            row('Favorita', function (t) { return state.favoriteIds.includes(t.id) ? '<span style="color:#facc15;font-weight:700;display:inline-flex;align-items:center;gap:4px;">' + SVG_STAR_XS + ' Sí</span>' : 'No'; }) +
+            row('Etiquetas y nota', function (t) {
+              const m = getUserMeta(t.id);
+              if (!m.note && m.tags.length === 0) return '—';
+              const tagHtml = m.tags.map(function (tg) { return '<span class="user-tag-chip" style="margin:0 4px 4px 0;">' + escapeHtml(tg) + '</span>'; }).join('');
+              const noteShort = m.note ? '<div style="font-size:0.74rem;color:#cbd5e1;margin-top:3px;">' + escapeHtml(m.note.length > 90 ? m.note.slice(0, 90) + '…' : m.note) + '</div>' : '';
+              return (tagHtml ? '<div>' + tagHtml + '</div>' : '') + noteShort;
+            }) +
           '</tbody>' +
         '</table>' +
       '</div>';
@@ -1511,6 +1985,8 @@
         version: APP_VERSION + ' · ' + APP_RELEASE_NAME,
         dataSnapshot: state.latestSyncDateLabel,
         exportedAt: new Date().toISOString(),
+        favoriteIds: state.favoriteIds.slice(),
+        userMeta: deepClone(state.userMeta),
         platforms: platforms
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1544,6 +2020,7 @@
     state.search = '';
     state.category = 'Todas';
     state.status = 'all';
+    state.customTag = '';
     state.price = 'Todos';
     state.onlyDesktop = false;
     state.activeRecId = null;
@@ -1551,11 +2028,26 @@
     renderAll();
   }
 
-  // Puente limpio para que el Mapa 2D/3D pueda abrir fichas o saltar a herramientas
+  // Puente limpio para que el Mapa 2D/3D y pruebas accedan al estado vivo
   window.IATLAS_API = {
     openDetail: openDetailModal,
     jumpToTool: jumpToToolCard,
-    getPlatforms: function () { return platforms; }
+    getPlatforms: function () { return platforms; },
+    isFavorite: function (id) { return state.favoriteIds.includes(id); },
+    getUserMeta: getUserMeta,
+    toggleFavorite: toggleFavorite,
+    addUserTags: addUserTags,
+    removeUserTag: removeUserTag,
+    saveUserNote: saveUserNote,
+    getAllCustomTags: getAllCustomTags,
+    getState: function () {
+      return {
+        favoriteIds: state.favoriteIds.slice(),
+        userMeta: deepClone(state.userMeta),
+        status: state.status,
+        customTag: state.customTag
+      };
+    }
   };
 
   // =========================================================================
@@ -1639,6 +2131,14 @@
             safeWriteJson(CUSTOM_CATALOG_KEY, platforms);
             state.ownedIds = sanitizeOwnedIds(state.ownedIds);
             safeWriteJson(OWNED_KEY, state.ownedIds);
+            if (Array.isArray(parsed.favoriteIds)) {
+              state.favoriteIds = sanitizeFavoriteIds(parsed.favoriteIds);
+              safeWriteJson(FAVORITES_KEY, state.favoriteIds);
+            }
+            if (parsed.userMeta && typeof parsed.userMeta === 'object') {
+              state.userMeta = sanitizeUserMeta(parsed.userMeta);
+              safeWriteJson(USER_META_KEY, state.userMeta);
+            }
             renderAll();
             triggerIAtlasCloudAutoSave();
             try { window.dispatchEvent(new CustomEvent('iatlas:updated', { detail: { count: platforms.length } })); } catch (_) {}
@@ -1706,6 +2206,17 @@
         state.activeRecId = null;
         renderRecommender();
         renderCards();
+      });
+    }
+
+    if (el.headerFavPill) {
+      el.headerFavPill.addEventListener('click', function () {
+        state.status = state.status === 'favorites' ? 'all' : 'favorites';
+        renderCollection();
+        renderCards();
+        if (state.status === 'favorites' && el.cardsGrid && typeof el.cardsGrid.scrollIntoView === 'function') {
+          el.cardsGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
     }
 
@@ -1795,6 +2306,36 @@
         return;
       }
 
+      const favBtn = e.target.closest('[data-toggle-fav]');
+      if (favBtn) {
+        e.stopPropagation();
+        const id = favBtn.dataset.toggleFav;
+        const added = toggleFavorite(id);
+        renderCollection();
+        renderPodium();
+        renderCards();
+        if (!el.detailModal.classList.contains('hidden')) refreshDetailUserMeta(id);
+        showToast(added ? 'Añadida a favoritas.' : 'Quitada de favoritas.');
+        return;
+      }
+
+      const tagFilterBtn = e.target.closest('[data-filter-tag]');
+      if (tagFilterBtn) {
+        e.stopPropagation();
+        const clickedTag = tagFilterBtn.dataset.filterTag;
+        state.customTag = (state.customTag && state.customTag.toLowerCase() === clickedTag.toLowerCase()) ? '' : clickedTag;
+        renderFilterChips();
+        renderCards();
+        return;
+      }
+
+      const openNotesBtn = e.target.closest('[data-open-notes]');
+      if (openNotesBtn) {
+        e.stopPropagation();
+        openDetailModal(openNotesBtn.dataset.openNotes, { focusNotes: true });
+        return;
+      }
+
       const ownedBtn = e.target.closest('[data-toggle-owned]');
       if (ownedBtn) {
         e.stopPropagation();
@@ -1857,6 +2398,8 @@
     const customCatalog = safeReadJson(CUSTOM_CATALOG_KEY);
     return {
       ownedIds: state.ownedIds.slice(),
+      favoriteIds: state.favoriteIds.slice(),
+      userMeta: deepClone(state.userMeta),
       feedUrl: state.sourcesCfg.feedUrl || '',
       customCatalog: Array.isArray(customCatalog) && customCatalog.length > 0 ? customCatalog : null
     };
@@ -1921,6 +2464,18 @@
         if (Array.isArray(data.ownedIds)) {
           state.ownedIds = sanitizeOwnedIds(data.ownedIds);
           safeWriteJson(OWNED_KEY, state.ownedIds);
+          changed = true;
+        }
+
+        if (Array.isArray(data.favoriteIds)) {
+          state.favoriteIds = sanitizeFavoriteIds(data.favoriteIds);
+          safeWriteJson(FAVORITES_KEY, state.favoriteIds);
+          changed = true;
+        }
+
+        if (data.userMeta && typeof data.userMeta === 'object') {
+          state.userMeta = sanitizeUserMeta(data.userMeta);
+          safeWriteJson(USER_META_KEY, state.userMeta);
           changed = true;
         }
 

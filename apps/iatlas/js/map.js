@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.2 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
+ * IATLAS v1.3 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
  * - Conserva las 25 IAs independientes (Muse y Meta AI estrictamente separados)
  *   sincronizadas con los IDs reales de data.js (github-copilot, ms-copilot, meta-ai)
  * - Rotación libre 360° X/Y/Z (Shift o clic derecho para eje Z), auto-giro y zoom
@@ -620,11 +620,21 @@
         ctx.strokeStyle = node.color;
         ctx.stroke();
 
+        const isFavNode = !node.isTool && window.IATLAS_API && typeof window.IATLAS_API.isFavorite === 'function'
+          ? window.IATLAS_API.isFavorite(node.id)
+          : false;
+
         if (node.isTool) {
           ctx.beginPath();
           ctx.arc(sx, sy, rad + 2.6, 0, Math.PI * 2);
           ctx.lineWidth = 1;
           ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.stroke();
+        } else if (isFavNode) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, rad + 3, 0, Math.PI * 2);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
           ctx.stroke();
         }
 
@@ -715,6 +725,8 @@
         const livePlat = !node.isTool ? getLivePlatform(node.id) : null;
 
         let modelBoxHtml = '';
+        let userMetaHtml = '';
+        let favStarHtml = '';
         let actionBtnHtml = '';
 
         if (node.isTool) {
@@ -727,6 +739,21 @@
               '<button type="button" class="im-action-btn is-tool" data-action-tool="' + escapeHtml(node.id) + '">🧰 Ver tarjeta de herramienta ↓</button>' +
             '</div>';
         } else {
+          const isFav = window.IATLAS_API && typeof window.IATLAS_API.isFavorite === 'function' && window.IATLAS_API.isFavorite(node.id);
+          const uMeta = window.IATLAS_API && typeof window.IATLAS_API.getUserMeta === 'function' ? window.IATLAS_API.getUserMeta(node.id) : { note: '', tags: [] };
+          if (isFav) {
+            favStarHtml = '<span class="im-insp-fav-star" title="Favorita"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>';
+          }
+          if (uMeta && (uMeta.note || (Array.isArray(uMeta.tags) && uMeta.tags.length > 0))) {
+            const tHtml = (uMeta.tags || []).map(function (t) {
+              return '<span class="user-tag-chip">' + escapeHtml(t) + '</span>';
+            }).join('');
+            userMetaHtml =
+              '<div class="im-insp-user-meta">' +
+                (tHtml ? '<div class="card-user-tags" style="margin-top:0;">' + tHtml + '</div>' : '') +
+                (uMeta.note ? '<div class="im-insp-user-note">' + escapeHtml(uMeta.note) + '</div>' : '') +
+              '</div>';
+          }
           const modelLabel = livePlat && livePlat.model ? livePlat.model : 'Modelo activo';
           const liveDot = livePlat && livePlat.liveSynced ? '🟢 ' : '';
           const dateExtra = livePlat && livePlat.releaseDate ? ' · ' + escapeHtml(livePlat.releaseDate) : '';
@@ -745,13 +772,14 @@
             '<div class="im-insp-title">' +
               '<span class="im-insp-badge" style="background:' + escapeHtml(node.color) + '"></span>' +
               '<div>' +
-                '<div class="im-insp-name">' + escapeHtml((node.isTool ? (node.emoji + ' ') : '') + node.name) + '</div>' +
+                '<div class="im-insp-name">' + escapeHtml((node.isTool ? (node.emoji + ' ') : '') + node.name) + favStarHtml + '</div>' +
                 '<div class="im-insp-sub">' + escapeHtml(node.cat) + ' · ' + conns.length + ' ' + (conns.length === 1 ? 'conexión' : 'conexiones') + '</div>' +
               '</div>' +
             '</div>' +
             '<button type="button" class="im-clear-btn" id="im-clear-sel">Ver todas</button>' +
           '</div>' +
           modelBoxHtml +
+          userMetaHtml +
           actionBtnHtml +
           '<div class="im-conn-list">' +
             (conns.length ? conns.map(function (c) {
@@ -873,6 +901,7 @@
     });
 
     canvas.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.12 : -0.12;
       state.zoom = Math.max(0.65, Math.min(2.1, +(state.zoom + delta).toFixed(2)));
@@ -898,7 +927,7 @@
       if (hint) {
         hint.textContent = mode === '2d'
           ? 'Toca un nodo para ver sus conexiones · Arrastra para mover'
-          : 'Arrastra para girar 360° · Clic derecho o Shift: eje Z · Rueda: zoom';
+          : 'Arrastra para girar 360° · Clic derecho o Shift: eje Z · Ctrl+Rueda: zoom';
       }
       renderInspector();
     }

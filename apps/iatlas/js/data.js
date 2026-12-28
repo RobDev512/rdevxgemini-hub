@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.2 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
+ * IATLAS v1.3 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
  * - Conserva las 25 IAs originales (Muse y Meta AI estrictamente separados)
  * - Usa plantillas dinámicas ({{model}}, {{lineup}}, {{context}}, {{releaseDate}})
  *   para que textos, tarjetas, podio y recomendador se actualicen solos con OpenRouter.
@@ -9,8 +9,8 @@
 (function () {
 'use strict';
 
-const APP_VERSION = 'v1.2';
-const APP_RELEASE_NAME = 'Constelación Viva';
+const APP_VERSION = 'v1.3';
+const APP_RELEASE_NAME = 'Atlas Personal';
 const DATA_SNAPSHOT_LABEL = '24 Dic 2026';
 
 const DEFAULT_PLATFORMS = [

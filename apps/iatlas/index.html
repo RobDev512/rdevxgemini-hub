@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IAtlas v1.2 · Constelación Viva — Mapa Vivo de Inteligencias Artificiales</title>
+  <title>IAtlas v1.3 · Atlas Personal — Mapa Vivo de Inteligencias Artificiales</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -83,15 +83,19 @@
             <h1 class="brand-title"><span class="brand-ia">IA</span><span class="brand-tlas">tlas</span></h1>
             <span id="app-version-pill" class="badge-version">
               <span class="badge-version-dot"></span>
-              <span id="app-version-text">v1.2 · Constelación Viva</span>
+              <span id="app-version-text">v1.3 · Atlas Personal</span>
             </span>
           </div>
-          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas independientes · Auto-Sync + Herramientas</p>
+          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Favoritos, Notas y Etiquetas · Auto-Sync</p>
         </div>
       </div>
 
       <div class="header-right-actions">
         <a href="#tools-section" class="header-jump-pill">🧰 Herramientas</a>
+        <button type="button" id="header-fav-pill" class="fav-pill" aria-pressed="false" title="Ver tus plataformas favoritas">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span id="header-fav-count">0 favoritas</span>
+        </button>
         <div class="owned-pill">
           <span class="owned-dot"></span>
           <span id="header-owned-pill">4 / 25 en tu lista</span>
@@ -284,7 +288,7 @@
             name="iatlas-filter-query"
             type="search"
             class="search-input"
-            placeholder="Buscar IA, empresa, modelo, categoría o fortaleza (ej. Opus, Astra, Neon, Muse, Blender, MCP, Open Source)..."
+            placeholder="Buscar IA, empresa, modelo, categoría, etiquetas o notas personales (ej. Opus, Trabajo, MCP)..."
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
@@ -301,6 +305,7 @@
             <option value="aa-desc">Mayor Inteligencia (AA Index)</option>
             <option value="elo-desc">Preferencia Humana (LMArena Elo)</option>
             <option value="owned-first">Tus IAs primero</option>
+            <option value="fav-first">Favoritas primero</option>
             <option value="name-asc">Nombre (A-Z)</option>
           </select>
         </div>
@@ -321,6 +326,11 @@
           <span class="filter-label">Disponibilidad nativa:</span>
           <button type="button" id="desktop-filter-btn" class="chip" aria-pressed="false">💻 Solo App de Escritorio</button>
         </div>
+      </div>
+
+      <div id="user-tags-filter-block" class="filter-block hidden">
+        <span class="filter-label">Mis etiquetas propias:</span>
+        <div id="user-tags-chips" class="chip-row"></div>
       </div>
 
       <div class="results-bar">
@@ -365,7 +375,7 @@
 
     <!-- PIE DE PÁGINA -->
     <footer id="app-footer" class="app-footer">
-      <strong>IAtlas v1.2 · Constelación Viva</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
+      <strong>IAtlas v1.3 · Atlas Personal</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
     </footer>
   </main>
 
@@ -442,7 +452,7 @@
             <span id="iatlas-cloud-status" class="sync-badge local">☁️ Verificando nube...</span>
           </div>
           <p class="field-help" style="margin-bottom:10px;">
-            Sincroniza tu colección personal (<strong>Tu Colección de IAs</strong>), tu URL de Feed JSON opcional y ajustes del catálogo entre dispositivos. Tu <code>aaApiKey</code> privada nunca se sube a la nube.
+            Sincroniza tu colección personal (<strong>Tu Colección de IAs</strong>), <strong>favoritos, notas y etiquetas propias</strong>, tu URL de Feed JSON opcional y ajustes del catálogo entre dispositivos. Tu <code>aaApiKey</code> privada nunca se sube a la nube.
           </p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <button type="button" id="iatlas-modal-cloud-save" class="btn-primary">☁️ Guardar en Sheets</button>

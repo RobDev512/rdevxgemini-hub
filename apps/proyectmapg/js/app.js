@@ -872,6 +872,26 @@
     let changed = false;
     if (!Array.isArray(projects)) return { projects, changed };
 
+    const iatlas = projects.find((p) => p && p.id === 'proj_iatlas');
+    if (iatlas) {
+      const iatlasDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_iatlas')
+        : null;
+      if (iatlasDef && (!iatlas.version || iatlas.version === 'v1.0' || iatlas.version === 'v1.1' || iatlas.version === 'v1.2')) {
+        iatlas.version = iatlasDef.version;
+        iatlas.description = iatlasDef.description;
+        iatlas.tasks = cloneDeep(iatlasDef.tasks);
+        changed = true;
+      }
+      if (Array.isArray(iatlas.versions)) {
+        const v13 = iatlas.versions.find((v) => v && v.ver === 'v1.3');
+        if (v13 && v13.status !== 'done') {
+          v13.status = 'done';
+          changed = true;
+        }
+      }
+    }
+
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];
