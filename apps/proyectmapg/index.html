@@ -184,36 +184,36 @@
        ========================================================================= -->
   <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4 sm:pt-5">
     <div class="glass-card rounded-2xl p-2.5 sm:p-3 flex flex-col gap-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 self-start w-full sm:w-auto overflow-x-auto" role="tablist" aria-label="Modo de visualización">
-          <button id="view-kanban-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md">
+      <div class="pmg-controls-top flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 self-start w-full sm:w-auto overflow-x-auto shrink-0" role="tablist" aria-label="Modo de visualización">
+          <button id="view-kanban-btn" type="button" role="tab" class="flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md">
             <span>📋</span><span>Kanban</span>
           </button>
-          <button id="view-roadmap-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+          <button id="view-roadmap-btn" type="button" role="tab" class="flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 whitespace-nowrap text-slate-400 hover:text-white">
             <span>🗺️</span><span>Roadmap</span>
           </button>
-          <button id="view-grid-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
+          <button id="view-grid-btn" type="button" role="tab" class="flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 whitespace-nowrap text-slate-400 hover:text-white">
             <span>🗂️</span><span>Tarjetas</span>
           </button>
-          <button id="view-tree-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+          <button id="view-tree-btn" type="button" role="tab" class="flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 whitespace-nowrap text-slate-400 hover:text-white">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
             <span>Árbol</span>
           </button>
-          <button id="view-stats-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <button id="view-stats-btn" type="button" role="tab" class="flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 whitespace-nowrap text-slate-400 hover:text-white">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
             <span>Estadísticas</span>
           </button>
         </div>
 
-        <div id="workspace-bar" class="flex flex-wrap items-center gap-2 ml-auto">
+        <div id="workspace-bar" class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap ml-auto shrink-0 min-w-0">
           <select id="workspace-select" aria-label="Espacio de trabajo activo" class="pmg-ws-select">
             <option value="ws_main">Principal</option>
           </select>
-          <button id="btn-manage-workspaces" type="button" class="edit-only inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition shrink-0" title="Administrar espacios y perfil público">
+          <button id="btn-manage-workspaces" type="button" class="edit-only inline-flex items-center justify-center gap-1.5 w-8 h-8 xl:w-auto xl:px-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition shrink-0" title="Administrar espacios y perfil público">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-            <span class="hidden sm:inline">Espacios</span>
+            <span class="hidden xl:inline">Espacios</span>
           </button>
-          <button id="btn-open-profile" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition shrink-0" title="Ver perfil público compartible">
+          <button id="btn-open-profile" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition shrink-0 whitespace-nowrap" title="Ver perfil público compartible">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>Perfil</span>
           </button>

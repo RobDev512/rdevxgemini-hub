@@ -3164,8 +3164,8 @@
     ].filter((v) => v.btn && v.sec).forEach((v) => {
       const active = state.view === v.key;
       v.btn.className = active
-        ? 'flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md'
-        : 'flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white';
+        ? 'flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md'
+        : 'flex-1 sm:flex-none px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 whitespace-nowrap text-slate-400 hover:text-white';
       v.sec.classList.toggle('hidden', !active);
     });
   }
