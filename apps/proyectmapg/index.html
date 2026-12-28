@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>ProyectMapG v1.4 · Hub Central robdev × G</title>
+  <title>ProyectMapG v1.5 · Hub Central robdev × G</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -57,7 +57,7 @@
                 ProyectMapG
               </h1>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-                <span>v1.4</span>
+                <span>v1.5</span>
                 <span class="hidden sm:inline text-slate-300 font-semibold">· RDev × Gemini</span>
               </span>
             </div>
@@ -196,7 +196,7 @@
         </button>
         <button id="view-tree-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white">
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
-          <span>Árbol</span>
+          <span>Árbol</span></button><button id="view-stats-btn" type="button" role="tab" class="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white"><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Estadísticas</span>
         </button>
       </div>
 
@@ -227,6 +227,31 @@
         </select>
       </div>
     </div>
+    <div id="saved-filters-bar" class="mt-2 glass-card rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Vistas rápidas</span>
+        <button type="button" data-special-filter="blocked" class="pmg-filter-pill" aria-pressed="false">
+          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Bloqueados</span>
+        </button>
+        <button type="button" data-special-filter="open_milestones" class="pmg-filter-pill" aria-pressed="false">
+          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+          <span>Hitos pendientes</span>
+        </button>
+        <div id="saved-filters-chips" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 ml-auto">
+        <button id="btn-toggle-save-filter" type="button" class="pmg-filter-pill is-save" title="Guardar los filtros actuales como acceso rápido">
+          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>Guardar filtro</span>
+        </button>
+        <form id="save-filter-form" class="hidden flex items-center gap-1.5">
+          <input id="saved-filter-name" type="text" maxlength="32" placeholder="Nombre del filtro..." autocomplete="off" class="px-2.5 py-1 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-[11px] text-white placeholder:text-slate-500 w-36 sm:w-44" />
+          <button type="submit" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold transition">Guardar</button>
+          <button id="btn-cancel-save-filter" type="button" class="px-2 py-1 rounded-lg text-slate-400 hover:text-white text-[11px] font-bold transition">Cancelar</button>
+        </form>
+      </div>
+    </div>
   </section>
 
   <!-- =========================================================================
@@ -247,6 +272,7 @@
     <section id="view-roadmap" class="hidden max-w-4xl mx-auto relative pl-6 sm:pl-10 space-y-6"></section>
     <section id="view-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></section>
     <section id="view-tree" class="hidden space-y-5"></section>
+    <section id="view-stats" class="hidden space-y-5"></section>
 
     <div id="empty-filter-state" class="hidden py-14 text-center glass-card rounded-3xl mt-2">
       <p class="text-3xl mb-2">🔍</p>
@@ -646,7 +672,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v1.4</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
+    <strong>ProyectMapG</strong> · <span class="text-cyan-400/90 font-semibold">v1.5</span> · RDev × Gemini • Hub · Roadmap, Kanban y Portafolio
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

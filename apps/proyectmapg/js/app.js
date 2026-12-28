@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * PROYECTMAPG v1.4 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
+ * PROYECTMAPG v1.5 · LÓGICA PRINCIPAL (HUB CENTRAL ROBDEV × G)
  * =========================================================================
  */
 (function () {
@@ -44,6 +44,12 @@
     treeScope: 'published',
     treeMode: 'list',
     treeShowDeps: true,
+    specialFilter: 'none',
+    savedFilters: [],
+    activityLog: [],
+    historyGroup: 'all',
+    historySearch: '',
+    confirmClearHistoryArmed: false,
     treeCollapsed: {},
     treeSelectedNode: null,
     search: '',
@@ -87,6 +93,12 @@
     viewRoadmapBtn: document.getElementById('view-roadmap-btn'),
     viewGridBtn: document.getElementById('view-grid-btn'),
     viewTreeBtn: document.getElementById('view-tree-btn'),
+    viewStatsBtn: document.getElementById('view-stats-btn'),
+    savedFiltersChips: document.getElementById('saved-filters-chips'),
+    btnToggleSaveFilter: document.getElementById('btn-toggle-save-filter'),
+    saveFilterForm: document.getElementById('save-filter-form'),
+    savedFilterName: document.getElementById('saved-filter-name'),
+    btnCancelSaveFilter: document.getElementById('btn-cancel-save-filter'),
     searchInput: document.getElementById('search-input'),
     filterCategory: document.getElementById('filter-category'),
     filterPriority: document.getElementById('filter-priority'),
@@ -94,6 +106,7 @@
     viewRoadmap: document.getElementById('view-roadmap'),
     viewGrid: document.getElementById('view-grid'),
     viewTree: document.getElementById('view-tree'),
+    viewStats: document.getElementById('view-stats'),
     emptyFilterState: document.getElementById('empty-filter-state'),
     btnClearFilters: document.getElementById('btn-clear-filters'),
 
@@ -393,7 +406,10 @@
         if (typeof parsed.hubTitle === 'string' && parsed.hubTitle.trim()) state.hubTitle = parsed.hubTitle.trim();
         state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : cloneDeep(DEFAULT_PROJECTS);
         normalizeBuiltInProjects(state.projects);
-        if (['kanban', 'roadmap', 'grid', 'tree'].includes(parsed.view)) state.view = parsed.view;
+        if (['kanban', 'roadmap', 'grid', 'tree', 'stats'].includes(parsed.view)) state.view = parsed.view;
+        if (Array.isArray(parsed.savedFilters)) state.savedFilters = sanitizeSavedFilters(parsed.savedFilters);
+        if (Array.isArray(parsed.activityLog)) state.activityLog = sanitizeActivityLog(parsed.activityLog);
+        seedInitialActivityIfEmpty();
         if (['list', 'diagram'].includes(parsed.treeMode)) state.treeMode = parsed.treeMode;
         if (['published', 'all'].includes(parsed.treeScope)) state.treeScope = parsed.treeScope;
         if (typeof parsed.treeShowDeps === 'boolean') state.treeShowDeps = parsed.treeShowDeps;
@@ -406,6 +422,7 @@
     state.hubTitle = DEFAULT_HUB_TITLE;
     state.projects = cloneDeep(DEFAULT_PROJECTS);
     normalizeBuiltInProjects(state.projects);
+    seedInitialActivityIfEmpty();
     UIAudio.setEnabled(state.soundEnabled);
   }
 
@@ -467,6 +484,8 @@
       treeMode: state.treeMode,
       treeScope: state.treeScope,
       treeShowDeps: state.treeShowDeps,
+      savedFilters: state.savedFilters,
+      activityLog: state.activityLog,
       soundEnabled: state.soundEnabled,
     });
 
@@ -486,7 +505,12 @@
       if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function' && window.RDEV_CLOUD.isAdmin()) {
         window.RDEV_CLOUD.scheduleAutoSave(
           'proyectmapg',
-          () => ({ hubTitle: state.hubTitle, projects: state.projects }),
+          () => ({
+            hubTitle: state.hubTitle,
+            projects: state.projects,
+            savedFilters: state.savedFilters,
+            activityLog: state.activityLog,
+          }),
           {
             onStart: () => {
               if (el.btnSaveLabel) el.btnSaveLabel.textContent = '☁️ Sync...';
@@ -588,7 +612,12 @@
 
         try {
         const resp = await window.PMG_CLOUD.saveCloudState(
-            { hubTitle: state.hubTitle, projects: state.projects }
+            {
+              hubTitle: state.hubTitle,
+              projects: state.projects,
+              savedFilters: state.savedFilters,
+              activityLog: state.activityLog,
+            }
         );
 
         if (resp && resp.ok) {
@@ -617,10 +646,12 @@
   function exportJSON() {
     const payload = {
       app: 'ProyectMapG',
-      version: 'v1.4',
+      version: 'v1.5',
       exportedAt: new Date().toISOString(),
       hubTitle: state.hubTitle,
       projects: state.projects,
+      savedFilters: state.savedFilters,
+      activityLog: state.activityLog,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -648,6 +679,9 @@
           el.hubTitle.textContent = state.hubTitle;
         }
         state.projects = list;
+        if (Array.isArray(parsed.savedFilters)) state.savedFilters = sanitizeSavedFilters(parsed.savedFilters);
+        if (Array.isArray(parsed.activityLog)) state.activityLog = sanitizeActivityLog(parsed.activityLog);
+        recordActivity('import', 'system', 'Respaldo JSON importado', `${list.length} proyectos cargados`, '');
         saveState(true);
         renderAll();
         closeDataModal();
@@ -680,9 +714,519 @@
     }
   }
 
+  const MAX_ACTIVITY_LOG = 80;
+  const MAX_SAVED_FILTERS = 15;
+  const HISTORY_GROUP_META = {
+    all: { label: 'Todos', cls: 'grp-system' },
+    project: { label: 'Proyecto', cls: 'grp-project' },
+    task: { label: 'Tarea', cls: 'grp-task' },
+    version: { label: 'Versión', cls: 'grp-version' },
+    milestone: { label: 'Hito', cls: 'grp-milestone' },
+    dep: { label: 'Dependencia', cls: 'grp-dep' },
+    system: { label: 'Sistema', cls: 'grp-system' },
+  };
+
+  function sanitizeSavedFilters(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    list.forEach((f) => {
+      if (!f || typeof f !== 'object') return;
+      const id = String(f.id || '').trim() || ('flt_' + Date.now() + '_' + out.length);
+      if (seen.has(id)) return;
+      seen.add(id);
+      const spec = (f.specialFilter === 'blocked' || f.specialFilter === 'open_milestones') ? f.specialFilter : 'none';
+      out.push({
+        id,
+        name: String(f.name || 'Filtro').trim().slice(0, 32) || 'Filtro',
+        search: String(f.search || '').slice(0, 80),
+        category: String(f.category || 'all'),
+        priority: String(f.priority || 'all'),
+        specialFilter: spec,
+      });
+    });
+    return out.slice(0, MAX_SAVED_FILTERS);
+  }
+
+  function sanitizeActivityLog(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    list.forEach((ev) => {
+      if (!ev || typeof ev !== 'object' || !ev.title) return;
+      const id = String(ev.id || '').trim() || ('act_' + out.length);
+      if (seen.has(id)) return;
+      seen.add(id);
+      const grp = HISTORY_GROUP_META[ev.group] ? ev.group : 'system';
+      out.push({
+        id,
+        ts: typeof ev.ts === 'number' ? ev.ts : Date.now(),
+        kind: String(ev.kind || 'update'),
+        group: grp,
+        title: String(ev.title).slice(0, 140),
+        detail: String(ev.detail || '').slice(0, 180),
+        projectId: String(ev.projectId || ''),
+      });
+    });
+    out.sort((a, b) => b.ts - a.ts);
+    return out.slice(0, MAX_ACTIVITY_LOG);
+  }
+
+  function seedInitialActivityIfEmpty() {
+    if (Array.isArray(state.activityLog) && state.activityLog.length > 0) return;
+    const now = Date.now();
+    state.activityLog = [
+      { id: 'act_seed_v15', ts: now, kind: 'version', group: 'version', title: 'ProyectMapG v1.5 publicado', detail: 'Estadísticas de productividad, historial de cambios y filtros guardados', projectId: 'proj_proyectmapg' },
+      { id: 'act_seed_v14', ts: now - 3600000, kind: 'version', group: 'version', title: 'ProyectMapG v1.4 completado', detail: 'Dependencias entre proyectos, hitos clave y exportación PNG HD del árbol', projectId: 'proj_proyectmapg' },
+      { id: 'act_seed_ia20', ts: now - 7200000, kind: 'version', group: 'version', title: 'IAtlas v2.0 finalizado', detail: 'Stacks & Flujos exportables y navegación por pestañas', projectId: 'proj_iatlas' },
+    ];
+  }
+
+  function recordActivity(kind, group, title, detail, projectId) {
+    if (!Array.isArray(state.activityLog)) state.activityLog = [];
+    const safeGroup = HISTORY_GROUP_META[group] ? group : 'system';
+    state.activityLog.unshift({
+      id: 'act_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+      ts: Date.now(),
+      kind: String(kind || 'update'),
+      group: safeGroup,
+      title: String(title || 'Cambio registrado').slice(0, 140),
+      detail: String(detail || '').slice(0, 180),
+      projectId: String(projectId || ''),
+    });
+    if (state.activityLog.length > MAX_ACTIVITY_LOG) {
+      state.activityLog = state.activityLog.slice(0, MAX_ACTIVITY_LOG);
+    }
+  }
+
+  function formatActivityTime(ts) {
+    try {
+      const d = new Date(ts);
+      const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()} · ${hh}:${mm}`;
+    } catch (_) {
+      return 'Reciente';
+    }
+  }
+
+  function buildAutoFilterName() {
+    const parts = [];
+    if (state.specialFilter === 'blocked') parts.push('Bloqueados');
+    if (state.specialFilter === 'open_milestones') parts.push('Hitos pendientes');
+    if (state.category !== 'all') parts.push(state.category);
+    if (state.priority !== 'all') parts.push('Prioridad ' + state.priority);
+    if (state.search.trim()) parts.push('"' + state.search.trim().slice(0, 16) + '"');
+    return (parts.join(' · ') || 'Filtro').slice(0, 32);
+  }
+
+  function saveFilterPreset(rawName) {
+    const hasCriteria = Boolean(
+      state.search.trim() ||
+      state.category !== 'all' ||
+      state.priority !== 'all' ||
+      state.specialFilter !== 'none'
+    );
+    if (!hasCriteria) return { ok: false, reason: 'empty' };
+    const name = String(rawName || '').trim().slice(0, 32) || buildAutoFilterName();
+    const preset = {
+      id: 'flt_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      name,
+      search: state.search,
+      category: state.category,
+      priority: state.priority,
+      specialFilter: state.specialFilter,
+    };
+    state.savedFilters.unshift(preset);
+    if (state.savedFilters.length > MAX_SAVED_FILTERS) {
+      state.savedFilters = state.savedFilters.slice(0, MAX_SAVED_FILTERS);
+    }
+    saveState(true);
+    renderSavedFiltersBar();
+    return { ok: true, preset };
+  }
+
+  function applyFilterPreset(id) {
+    const preset = state.savedFilters.find((f) => f.id === id);
+    if (!preset) return false;
+    state.search = preset.search || '';
+    state.category = preset.category || 'all';
+    state.priority = preset.priority || 'all';
+    state.specialFilter = preset.specialFilter || 'none';
+    if (el.searchInput) el.searchInput.value = state.search;
+    if (el.filterCategory) el.filterCategory.value = state.category;
+    if (el.filterPriority) el.filterPriority.value = state.priority;
+    if (state.view === 'stats') state.view = 'kanban';
+    renderAll();
+    return true;
+  }
+
+  function deleteFilterPreset(id) {
+    const prev = state.savedFilters.length;
+    state.savedFilters = state.savedFilters.filter((f) => f.id !== id);
+    if (state.savedFilters.length === prev) return false;
+    saveState(true);
+    renderSavedFiltersBar();
+    return true;
+  }
+
+  function isPresetActive(f) {
+    return (
+      (f.search || '') === state.search &&
+      (f.category || 'all') === state.category &&
+      (f.priority || 'all') === state.priority &&
+      (f.specialFilter || 'none') === state.specialFilter
+    );
+  }
+
+  function renderSavedFiltersBar() {
+    document.querySelectorAll('[data-special-filter]').forEach((btn) => {
+      const val = btn.getAttribute('data-special-filter');
+      const act = state.specialFilter === val;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-pressed', String(act));
+    });
+    if (!el.savedFiltersChips) return;
+    if (!state.savedFilters.length) {
+      el.savedFiltersChips.innerHTML = '';
+      return;
+    }
+    el.savedFiltersChips.innerHTML = state.savedFilters.map((f) => {
+      const act = isPresetActive(f);
+      return `<span class="pmg-filter-chip-wrap${act ? ' is-active' : ''}">
+        <button type="button" data-apply-filter="${escapeHtml(f.id)}" class="hover:text-white transition">${escapeHtml(f.name)}</button>
+        <button type="button" data-del-filter="${escapeHtml(f.id)}" class="pmg-filter-chip-del" title="Eliminar filtro" aria-label="Eliminar filtro">×</button>
+      </span>`;
+    }).join('');
+  }
+
+  function exportActivityLogJson() {
+    const payload = {
+      app: 'ProyectMapG',
+      version: 'v1.5',
+      type: 'activity_log',
+      exportedAt: new Date().toISOString(),
+      count: state.activityLog.length,
+      events: state.activityLog,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `proyectmapg_historial_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    UIAudio.save();
+    showToast(`Historial exportado (${state.activityLog.length} eventos).`);
+  }
+
+  function computeProductivityStats() {
+    const list = Array.isArray(state.projects) ? state.projects : [];
+    const total = list.length;
+    const byStatus = { published: 0, in_progress: 0, pending: 0, ideas: 0 };
+    const byPriority = { alta: 0, media: 0, baja: 0 };
+    const catMap = new Map();
+
+    let tasksDone = 0;
+    let tasksTotal = 0;
+    let msDone = 0;
+    let msInProgress = 0;
+    let msPending = 0;
+    let msTotal = 0;
+    let verDone = 0;
+    let verInProgress = 0;
+    let verPending = 0;
+    let verTotal = 0;
+    let withDeps = 0;
+    let blockedCount = 0;
+    let readyDepsCount = 0;
+    let sumPct = 0;
+    const upcomingMs = [];
+
+    list.forEach((p) => {
+      if (byStatus[p.status] !== undefined) byStatus[p.status] += 1;
+      const pri = byPriority[p.priority] !== undefined ? p.priority : 'media';
+      byPriority[pri] += 1;
+      const pct = getProjectProgress(p);
+      sumPct += pct;
+
+      const cat = p.category || 'Otro';
+      const cEntry = catMap.get(cat) || { category: cat, total: 0, published: 0, sumPct: 0 };
+      cEntry.total += 1;
+      if (p.status === 'published') cEntry.published += 1;
+      cEntry.sumPct += pct;
+      catMap.set(cat, cEntry);
+
+      if (Array.isArray(p.tasks)) {
+        tasksTotal += p.tasks.length;
+        tasksDone += p.tasks.filter((t) => t.done).length;
+      }
+
+      getProjectMilestones(p).forEach((m) => {
+        msTotal += 1;
+        if (m.status === 'done') msDone += 1;
+        else if (m.status === 'in_progress') {
+          msInProgress += 1;
+          upcomingMs.push({ projectId: p.id, projectTitle: p.title, title: m.title, date: m.date, status: m.status });
+        } else {
+          msPending += 1;
+          upcomingMs.push({ projectId: p.id, projectTitle: p.title, title: m.title, date: m.date, status: m.status });
+        }
+      });
+
+      getProjectVersions(p).forEach((v) => {
+        verTotal += 1;
+        if (v.status === 'done') verDone += 1;
+        else if (v.status === 'in_progress') verInProgress += 1;
+        else verPending += 1;
+      });
+
+      const deps = getProjectDependencies(p);
+      if (deps.length > 0) {
+        withDeps += 1;
+        const unmet = deps.filter((d) => d.status !== 'published');
+        if (unmet.length > 0) blockedCount += 1;
+        else readyDepsCount += 1;
+      }
+    });
+
+    upcomingMs.sort((a, b) => (a.status === 'in_progress' ? -1 : 1) - (b.status === 'in_progress' ? -1 : 1));
+
+    const categories = Array.from(catMap.values())
+      .map((c) => ({
+        category: c.category,
+        total: c.total,
+        published: c.published,
+        avgPct: c.total ? Math.round(c.sumPct / c.total) : 0,
+      }))
+      .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category, 'es'));
+
+    const safePct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
+
+    return {
+      total,
+      globalAvgPct: safePct(sumPct, total),
+      publishRatePct: safePct(byStatus.published, total),
+      byStatus,
+      byPriority,
+      tasks: { done: tasksDone, total: tasksTotal, pct: safePct(tasksDone, tasksTotal) },
+      milestones: { done: msDone, inProgress: msInProgress, pending: msPending, total: msTotal, pct: safePct(msDone, msTotal) },
+      versions: { done: verDone, inProgress: verInProgress, pending: verPending, total: verTotal, pct: safePct(verDone, verTotal) },
+      deps: { withDeps, blockedCount, readyDepsCount },
+      categories,
+      upcomingMilestones: upcomingMs.slice(0, 8),
+    };
+  }
+
+  function renderHistoryRowsHtml() {
+    const q = state.historySearch.trim().toLowerCase();
+    const filtered = state.activityLog.filter((ev) => {
+      if (state.historyGroup !== 'all') {
+        if (state.historyGroup === 'meta') {
+          if (ev.group !== 'milestone' && ev.group !== 'dep') return false;
+        } else if (ev.group !== state.historyGroup) return false;
+      }
+      if (q) {
+        const hay = `${ev.title} ${ev.detail}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      return '<p class="text-xs text-slate-500 italic py-6 text-center">No hay eventos registrados con este filtro.</p>';
+    }
+
+    return filtered.map((ev) => {
+      const gm = HISTORY_GROUP_META[ev.group] || HISTORY_GROUP_META.system;
+      const openBtn = ev.projectId && state.projects.some((p) => p.id === ev.projectId)
+        ? `<button type="button" data-open-detail="${escapeHtml(ev.projectId)}" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 text-[10px] font-bold transition shrink-0">Ver</button>`
+        : '';
+      return `<article class="pmg-history-row">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="pmg-history-badge ${gm.cls}">${escapeHtml(gm.label)}</span>
+            <span class="text-[10px] text-slate-400 tabular-nums">${escapeHtml(formatActivityTime(ev.ts))}</span>
+          </div>
+          <p class="text-xs font-bold text-slate-100 break-words">${escapeHtml(ev.title)}</p>
+          ${ev.detail ? `<p class="text-[11px] text-slate-400 break-words">${escapeHtml(ev.detail)}</p>` : ''}
+        </div>
+        ${openBtn}
+      </article>`;
+    }).join('');
+  }
+
+  function renderStatsView() {
+    if (!el.viewStats) return;
+    const s = computeProductivityStats();
+
+    // Donut SVG de distribución por fase
+    const r = 46;
+    const circ = 2 * Math.PI * r;
+    const segDefs = [
+      { key: 'published', label: 'Publicados', color: '#34d399', count: s.byStatus.published },
+      { key: 'in_progress', label: 'En Desarrollo', color: '#22d3ee', count: s.byStatus.in_progress },
+      { key: 'pending', label: 'Pendientes', color: '#818cf8', count: s.byStatus.pending },
+      { key: 'ideas', label: 'Ideas', color: '#e879f9', count: s.byStatus.ideas },
+    ];
+    let offset = 0;
+    const donutArcs = segDefs.map((seg) => {
+      if (!s.total || !seg.count) return '';
+      const dash = (seg.count / s.total) * circ;
+      const svg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" stroke-linecap="butt" />`;
+      offset += dash;
+      return svg;
+    }).join('');
+
+    const grpChips = [
+      { id: 'all', label: 'Todos (' + state.activityLog.length + ')' },
+      { id: 'project', label: 'Proyectos' },
+      { id: 'task', label: 'Tareas' },
+      { id: 'version', label: 'Versiones' },
+      { id: 'meta', label: 'Hitos y Deps' },
+    ];
+
+    el.viewStats.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="pmg-stats-card space-y-2">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">Tasa de publicación</p>
+          <p class="text-2xl font-black text-white tabular-nums">${s.publishRatePct}% <span class="text-xs font-semibold text-slate-400">(${s.byStatus.published}/${s.total})</span></p>
+          <div class="pmg-cat-bar-track"><div class="pmg-cat-bar-fill" style="width:${s.publishRatePct}%;"></div></div>
+        </div>
+        <div class="pmg-stats-card space-y-2">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Tareas completadas</p>
+          <p class="text-2xl font-black text-white tabular-nums">${s.tasks.pct}% <span class="text-xs font-semibold text-slate-400">(${s.tasks.done}/${s.tasks.total})</span></p>
+          <div class="pmg-cat-bar-track"><div class="pmg-cat-bar-fill" style="width:${s.tasks.pct}%;"></div></div>
+        </div>
+        <div class="pmg-stats-card space-y-2">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Hitos cumplidos</p>
+          <p class="text-2xl font-black text-white tabular-nums">${s.milestones.pct}% <span class="text-xs font-semibold text-slate-400">(${s.milestones.done}/${s.milestones.total})</span></p>
+          <div class="pmg-cat-bar-track"><div class="pmg-cat-bar-fill" style="width:${s.milestones.pct}%;"></div></div>
+        </div>
+        <div class="pmg-stats-card space-y-2">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Versiones del árbol</p>
+          <p class="text-2xl font-black text-white tabular-nums">${s.versions.pct}% <span class="text-xs font-semibold text-slate-400">(${s.versions.done}/${s.versions.total})</span></p>
+          <div class="pmg-cat-bar-track"><div class="pmg-cat-bar-fill" style="width:${s.versions.pct}%;"></div></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="pmg-stats-card space-y-3">
+          <h2 class="text-sm font-black text-white">Distribución por fase</h2>
+          <div class="pmg-donut-wrap">
+            <svg width="120" height="120" viewBox="0 0 120 120" class="shrink-0 -rotate-90" aria-hidden="true">
+              <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(51,65,85,0.55)" stroke-width="14" />
+              ${donutArcs}
+              <text x="60" y="64" text-anchor="middle" fill="#f8fafc" font-size="18" font-weight="900" transform="rotate(90 60 60)">${s.total}</text>
+            </svg>
+            <div class="flex-1 min-w-[160px] space-y-2">
+              ${segDefs.map((seg) => {
+                const pct = s.total ? Math.round((seg.count / s.total) * 100) : 0;
+                return `<div class="flex items-center justify-between text-xs gap-3">
+                  <span class="inline-flex items-center gap-2 text-slate-200 font-semibold">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${seg.color};"></span>${seg.label}
+                  </span>
+                  <span class="font-bold text-slate-300 tabular-nums">${seg.count} · ${pct}%</span>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="pmg-stats-card space-y-3">
+          <h2 class="text-sm font-black text-white">Productividad por categoría</h2>
+          <div class="space-y-2.5">
+            ${s.categories.map((c) => `
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs gap-2">
+                  <span class="font-bold text-slate-200">${escapeHtml(c.category)}</span>
+                  <span class="text-slate-400 tabular-nums">${c.published}/${c.total} pub. · <strong class="text-cyan-300">${c.avgPct}%</strong></span>
+                </div>
+                <div class="pmg-cat-bar-track"><div class="pmg-cat-bar-fill" style="width:${c.avgPct}%;"></div></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="pmg-stats-card space-y-3">
+          <h2 class="text-sm font-black text-white">Prioridades y salud de dependencias</h2>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-center">
+              <p class="text-[10px] font-bold text-rose-300 uppercase">Alta</p>
+              <p class="text-lg font-black text-white tabular-nums">${s.byPriority.alta}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-center">
+              <p class="text-[10px] font-bold text-amber-300 uppercase">Media</p>
+              <p class="text-lg font-black text-white tabular-nums">${s.byPriority.media}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/70 text-center">
+              <p class="text-[10px] font-bold text-slate-300 uppercase">Baja</p>
+              <p class="text-lg font-black text-white tabular-nums">${s.byPriority.baja}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div class="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800 text-center">
+              <p class="text-[10px] font-bold text-violet-300 uppercase">Con deps.</p>
+              <p class="text-base font-black text-white tabular-nums">${s.deps.withDeps}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-center">
+              <p class="text-[10px] font-bold text-amber-200 uppercase">Bloqueados</p>
+              <p class="text-base font-black text-white tabular-nums">${s.deps.blockedCount}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-center">
+              <p class="text-[10px] font-bold text-emerald-200 uppercase">Listos</p>
+              <p class="text-base font-black text-white tabular-nums">${s.deps.readyDepsCount}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pmg-stats-card space-y-3">
+          <h2 class="text-sm font-black text-white">Próximos hitos clave</h2>
+          ${s.upcomingMilestones.length ? `<div class="space-y-2">
+            ${s.upcomingMilestones.map((m) => `
+              <button type="button" data-open-detail="${escapeHtml(m.projectId)}" class="w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/75 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-400/45 transition">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-100 truncate">${escapeHtml(m.title)}</p>
+                  <p class="text-[10px] text-slate-400 truncate">${escapeHtml(m.projectTitle)}</p>
+                </div>
+                <span class="pmg-ms-chip${m.status === 'in_progress' ? ' is-in_progress' : ''} shrink-0">${SVG_FLAG_XS}<span>${escapeHtml(m.date || 'Sin fecha')}</span></span>
+              </button>
+            `).join('')}
+          </div>` : '<p class="text-xs text-slate-500 italic py-4">Todos los hitos registrados están completados.</p>'}
+        </div>
+      </div>
+
+      <div class="pmg-stats-card space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-black text-white">Historial automático de cambios</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="stats-history-export" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold transition">Exportar JSON</button>
+            <button type="button" id="stats-history-clear" class="edit-only px-2.5 py-1.5 rounded-lg ${state.confirmClearHistoryArmed ? 'bg-rose-500/25 border-rose-400/60 text-rose-200' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'} border text-[11px] font-bold transition">${state.confirmClearHistoryArmed ? 'Confirmar limpieza' : 'Limpiar historial'}</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5">
+            ${grpChips.map((c) => `<button type="button" data-history-group="${c.id}" class="pmg-filter-pill${state.historyGroup === c.id ? ' is-active' : ''}">${escapeHtml(c.label)}</button>`).join('')}
+          </div>
+          <input id="stats-history-search" type="search" value="${escapeHtml(state.historySearch)}" placeholder="Buscar cambio..." autocomplete="off" class="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500 w-full sm:w-52" />
+        </div>
+        <div id="stats-history-list" class="pmg-history-list custom-scroll">
+          ${renderHistoryRowsHtml()}
+        </div>
+      </div>
+    `;
+  }
+
   function getFilteredProjects() {
     const q = state.search.trim().toLowerCase();
     return state.projects.filter((p) => {
+      if (state.specialFilter === 'blocked' && getUnmetDependencies(p).length === 0) return false;
+      if (state.specialFilter === 'open_milestones' && !getProjectMilestones(p).some((m) => m.status !== 'done')) return false;
       if (state.category !== 'all' && p.category !== state.category) return false;
       if (state.priority !== 'all' && p.priority !== state.priority) return false;
       if (q) {
@@ -1148,7 +1692,7 @@
       const pmgDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_proyectmapg')
         : null;
-      if (pmgDef && (!pmg.version || pmg.version === 'v1.0' || pmg.version === 'v1.1' || pmg.version === 'v1.2' || pmg.version === 'v1.3')) {
+      if (pmgDef && (!pmg.version || pmg.version === 'v1.0' || pmg.version === 'v1.1' || pmg.version === 'v1.2' || pmg.version === 'v1.3' || pmg.version === 'v1.4')) {
         pmg.version = pmgDef.version;
         pmg.description = pmgDef.description;
         pmg.tasks = cloneDeep(pmgDef.tasks);
@@ -1157,9 +1701,16 @@
       if (pmgDef && !Array.isArray(pmg.milestones) && Array.isArray(pmgDef.milestones)) {
         pmg.milestones = cloneDeep(pmgDef.milestones);
         changed = true;
+      } else if (Array.isArray(pmg.milestones)) {
+        const ms4 = pmg.milestones.find((m) => m && m.id === 'ms_pm4');
+        if (ms4 && ms4.status !== 'done') { ms4.status = 'done'; changed = true; }
+        if (pmgDef && !pmg.milestones.some((m) => m && m.id === 'ms_pm5')) {
+          const defMs5 = pmgDef.milestones.find((m) => m && m.id === 'ms_pm5');
+          if (defMs5) { pmg.milestones.push(cloneDeep(defMs5)); changed = true; }
+        }
       }
       if (Array.isArray(pmg.versions)) {
-        ['v1.3', 'v1.4'].forEach((verTag) => {
+        ['v1.3', 'v1.4', 'v1.5'].forEach((verTag) => {
           const vNode = pmg.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';
@@ -1880,7 +2431,8 @@
       { key: 'roadmap', btn: el.viewRoadmapBtn, sec: el.viewRoadmap },
       { key: 'grid', btn: el.viewGridBtn, sec: el.viewGrid },
       { key: 'tree', btn: el.viewTreeBtn, sec: el.viewTree },
-    ].forEach((v) => {
+      { key: 'stats', btn: el.viewStatsBtn, sec: el.viewStats },
+    ].filter((v) => v.btn && v.sec).forEach((v) => {
       const active = state.view === v.key;
       v.btn.className = active
         ? 'flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md'
@@ -1891,7 +2443,16 @@
 
   function renderAll() {
     renderStats();
+    renderSavedFiltersBar();
     updateViewTabsUI();
+    if (state.view === 'stats') {
+      el.emptyFilterState.classList.add('hidden');
+      if (el.viewStats) {
+        el.viewStats.classList.remove('hidden');
+        renderStatsView();
+      }
+      return;
+    }
     const filtered = getFilteredProjects();
     const isEmpty = !filtered.length;
     el.emptyFilterState.classList.toggle('hidden', !isEmpty);
@@ -1913,8 +2474,10 @@
   function moveProjectStatus(id, newStatus) {
     const proj = state.projects.find((p) => p.id === id);
     if (!proj || proj.status === newStatus) return;
+    const prevLabel = (STATUS_META[proj.status] && STATUS_META[proj.status].label) || proj.status;
     proj.status = newStatus;
     if (newStatus === 'published' && (!proj.tasks || !proj.tasks.length)) proj.progress = 100;
+    recordActivity('move', 'project', `Fase actualizada: ${proj.title}`, `${prevLabel} → ${STATUS_META[newStatus].label}`, proj.id);
     saveState(true);
     renderAll();
     UIAudio.move();
@@ -2117,12 +2680,111 @@
     if (el.viewTreeBtn) {
       el.viewTreeBtn.addEventListener('click', () => { state.view = 'tree'; saveState(false); renderAll(); UIAudio.click(); });
     }
+    if (el.viewStatsBtn) {
+      el.viewStatsBtn.addEventListener('click', () => { state.view = 'stats'; saveState(false); renderAll(); UIAudio.click(); });
+    }
+
+    document.querySelectorAll('[data-special-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-special-filter');
+        state.specialFilter = state.specialFilter === val ? 'none' : val;
+        if (state.view === 'stats') state.view = 'kanban';
+        renderAll();
+        UIAudio.click();
+      });
+    });
+
+    if (el.savedFiltersChips) {
+      el.savedFiltersChips.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-del-filter]');
+        if (delBtn) {
+          deleteFilterPreset(delBtn.getAttribute('data-del-filter'));
+          UIAudio.del();
+          return;
+        }
+        const applyBtn = e.target.closest('[data-apply-filter]');
+        if (applyBtn) {
+          applyFilterPreset(applyBtn.getAttribute('data-apply-filter'));
+          UIAudio.click();
+        }
+      });
+    }
+
+    if (el.btnToggleSaveFilter && el.saveFilterForm && el.savedFilterName) {
+      el.btnToggleSaveFilter.addEventListener('click', () => {
+        el.saveFilterForm.classList.remove('hidden');
+        el.btnToggleSaveFilter.classList.add('hidden');
+        el.savedFilterName.value = buildAutoFilterName();
+        el.savedFilterName.focus();
+        el.savedFilterName.select();
+      });
+      if (el.btnCancelSaveFilter) {
+        el.btnCancelSaveFilter.addEventListener('click', () => {
+          el.saveFilterForm.classList.add('hidden');
+          el.btnToggleSaveFilter.classList.remove('hidden');
+        });
+      }
+      el.saveFilterForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = saveFilterPreset(el.savedFilterName.value);
+        if (!res.ok) {
+          showToast('Aplica primero una búsqueda, categoría, prioridad o vista rápida para guardarla.');
+          return;
+        }
+        el.saveFilterForm.classList.add('hidden');
+        el.btnToggleSaveFilter.classList.remove('hidden');
+        UIAudio.save();
+        showToast(`Filtro guardado: "${res.preset.name}".`);
+      });
+    }
+
+    if (el.viewStats) {
+      el.viewStats.addEventListener('click', (e) => {
+        const detailBtn = e.target.closest('[data-open-detail]');
+        if (detailBtn) {
+          UIAudio.click();
+          openDetailModal(detailBtn.getAttribute('data-open-detail'));
+          return;
+        }
+        const grpBtn = e.target.closest('[data-history-group]');
+        if (grpBtn) {
+          state.historyGroup = grpBtn.getAttribute('data-history-group') || 'all';
+          renderStatsView();
+          UIAudio.click();
+          return;
+        }
+        if (e.target.closest('#stats-history-export')) {
+          exportActivityLogJson();
+          return;
+        }
+        if (e.target.closest('#stats-history-clear') && !state.portfolioMode) {
+          if (!state.confirmClearHistoryArmed) {
+            state.confirmClearHistoryArmed = true;
+            renderStatsView();
+            return;
+          }
+          state.confirmClearHistoryArmed = false;
+          state.activityLog = [];
+          saveState(true);
+          renderStatsView();
+          UIAudio.del();
+          showToast('Historial limpiado.');
+        }
+      });
+      el.viewStats.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'stats-history-search') {
+          state.historySearch = e.target.value;
+          const listEl = document.getElementById('stats-history-list');
+          if (listEl) listEl.innerHTML = renderHistoryRowsHtml();
+        }
+      });
+    }
 
     el.searchInput.addEventListener('input', (e) => { state.search = e.target.value; renderAll(); });
     el.filterCategory.addEventListener('change', (e) => { state.category = e.target.value; renderAll(); });
     el.filterPriority.addEventListener('change', (e) => { state.priority = e.target.value; renderAll(); });
     el.btnClearFilters.addEventListener('click', () => {
-      state.search = ''; state.category = 'all'; state.priority = 'all';
+      state.search = ''; state.category = 'all'; state.priority = 'all'; state.specialFilter = 'none';
       el.searchInput.value = ''; el.filterCategory.value = 'all'; el.filterPriority.value = 'all';
       renderAll(); UIAudio.click();
     });
@@ -2310,7 +2972,12 @@
           return;
         }
         const proj = state.projects.find((p) => p.id === state.activeDetailId);
-        if (proj) renderDetailDeps(proj);
+        const depObj = state.projects.find((p) => p.id === depId);
+        if (proj) {
+          recordActivity('add_dep', 'dep', `Dependencia vinculada en ${proj.title}`, `Requiere: ${depObj ? depObj.title : depId}`, proj.id);
+          saveState(true);
+          renderDetailDeps(proj);
+        }
         renderAll();
         UIAudio.check();
         showToast('Dependencia vinculada.');
@@ -2327,9 +2994,14 @@
         if (state.portfolioMode || !state.activeDetailId) return;
         const rmDepBtn = e.target.closest('[data-remove-dep]');
         if (rmDepBtn) {
-          if (removeProjectDependency(state.activeDetailId, rmDepBtn.getAttribute('data-remove-dep'))) {
+          const rmId = rmDepBtn.getAttribute('data-remove-dep');
+          if (removeProjectDependency(state.activeDetailId, rmId)) {
             const proj = state.projects.find((p) => p.id === state.activeDetailId);
-            if (proj) renderDetailDeps(proj);
+            if (proj) {
+              recordActivity('rm_dep', 'dep', `Dependencia quitada en ${proj.title}`, rmId, proj.id);
+              saveState(true);
+              renderDetailDeps(proj);
+            }
             renderAll();
             UIAudio.del();
           }
@@ -2337,9 +3009,13 @@
         }
         const cycleMsBtn = e.target.closest('[data-cycle-ms]');
         if (cycleMsBtn) {
-          cycleMilestoneStatus(state.activeDetailId, cycleMsBtn.getAttribute('data-cycle-ms'));
+          const nextSt = cycleMilestoneStatus(state.activeDetailId, cycleMsBtn.getAttribute('data-cycle-ms'));
           const proj = state.projects.find((p) => p.id === state.activeDetailId);
-          if (proj) renderDetailMilestones(proj);
+          if (proj) {
+            recordActivity('ms_status', 'milestone', `Hito actualizado en ${proj.title}`, `Estado: ${(MILESTONE_STATUS_META[nextSt] && MILESTONE_STATUS_META[nextSt].label) || nextSt}`, proj.id);
+            saveState(true);
+            renderDetailMilestones(proj);
+          }
           renderAll();
           UIAudio.check();
           return;
@@ -2348,7 +3024,11 @@
         if (delMsBtn) {
           removeProjectMilestone(state.activeDetailId, delMsBtn.getAttribute('data-del-ms'));
           const proj = state.projects.find((p) => p.id === state.activeDetailId);
-          if (proj) renderDetailMilestones(proj);
+          if (proj) {
+            recordActivity('ms_del', 'milestone', `Hito eliminado en ${proj.title}`, '', proj.id);
+            saveState(true);
+            renderDetailMilestones(proj);
+          }
           renderAll();
           UIAudio.del();
         }
@@ -2366,7 +3046,11 @@
         if (el.detailMsTitle) el.detailMsTitle.value = '';
         if (el.detailMsDate) el.detailMsDate.value = '';
         const proj = state.projects.find((p) => p.id === state.activeDetailId);
-        if (proj) renderDetailMilestones(proj);
+        if (proj) {
+          recordActivity('ms_add', 'milestone', `Nuevo hito en ${proj.title}`, `${title}${date ? ' · ' + date : ''}`, proj.id);
+          saveState(true);
+          renderDetailMilestones(proj);
+        }
         renderAll();
         UIAudio.check();
         showToast('Hito añadido.');
@@ -2384,6 +3068,7 @@
       const task = proj && proj.tasks && proj.tasks.find((t) => t.id === cb.dataset.toggleTask);
       if (!task) return;
       task.done = cb.checked;
+      recordActivity('task_toggle', 'task', `${cb.checked ? 'Tarea completada' : 'Tarea reabierta'} · ${proj.title}`, task.text, proj.id);
       saveState(true); renderDetailTasks(proj); renderAll(); UIAudio.check();
     });
     el.detailTasksList.addEventListener('click', (e) => {
@@ -2403,6 +3088,7 @@
       if (!Array.isArray(proj.tasks)) proj.tasks = [];
       proj.tasks.push({ id: 't_' + Date.now(), text, done: false });
       el.detailNewTaskInput.value = '';
+      recordActivity('task_add', 'task', `Nueva tarea en ${proj.title}`, text, proj.id);
       saveState(true); renderDetailTasks(proj); renderAll(); UIAudio.check();
     });
     el.detailEditBtn.addEventListener('click', () => { const id = state.activeDetailId; closeDetailModal(); openEditorModal(id); });
@@ -2489,9 +3175,12 @@
       if (id) {
         const existing = state.projects.find((p) => p.id === id);
         if (existing) Object.assign(existing, data);
+        recordActivity('edit', 'project', `Proyecto actualizado: ${title}`, `${data.version} · ${data.category}`, id);
         showToast(`"${title}" actualizado.`);
       } else {
-        state.projects.unshift({ id: 'proj_' + Date.now(), ...data, tasks: [] });
+        const newId = 'proj_' + Date.now();
+        state.projects.unshift({ id: newId, ...data, tasks: [] });
+        recordActivity('create', 'project', `Nuevo proyecto: ${title}`, `${data.version} · ${data.category}`, newId);
         showToast(`"${title}" añadido a ProyectMapG.`);
       }
       saveState(true); closeEditorModal(); renderAll(); UIAudio.save();
@@ -2523,6 +3212,7 @@
             target.notes = notes;
           }
           showToast(`Versión "${ver}" actualizada en ${proj.title}.`);
+          recordActivity('ver_edit', 'version', `Versión ${ver} actualizada · ${proj.title}`, notes, proj.id);
         } else {
           proj.versions.push({
             id: 'v_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -2530,6 +3220,7 @@
             status,
             notes,
           });
+          recordActivity('ver_add', 'version', `Nueva versión ${ver} · ${proj.title}`, notes, proj.id);
           showToast(`Versión "${ver}" añadida a ${proj.title}.`);
         }
         saveState(true);
@@ -2616,7 +3307,10 @@
             el.hubTitle.textContent = state.hubTitle;
             }
             state.projects = resp.projects;
+            if (Array.isArray(resp.savedFilters)) state.savedFilters = sanitizeSavedFilters(resp.savedFilters);
+            if (Array.isArray(resp.activityLog)) state.activityLog = sanitizeActivityLog(resp.activityLog);
             const norm = normalizeBuiltInProjects(state.projects);
+            seedInitialActivityIfEmpty();
             saveState(norm.changed && isPmgAdmin());
             if (!norm.changed) setUnsavedIndicator(false);
             renderAll();
@@ -2735,7 +3429,7 @@
       // Cabecera
       ctx.fillStyle = '#38bdf8';
       ctx.font = '800 15px Inter, system-ui, sans-serif';
-      ctx.fillText('PROYECTMAPG v1.4  ·  ÁRBOL DE VERSIONES Y DEPENDENCIAS', PAD_X, 46);
+      ctx.fillText('PROYECTMAPG v1.5  ·  ÁRBOL DE VERSIONES Y DEPENDENCIAS', PAD_X, 46);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '900 32px Inter, system-ui, sans-serif';
       ctx.fillText(state.hubTitle || 'ProyectMapG', PAD_X, 86);
@@ -2885,7 +3579,7 @@
       // Pie de marca
       ctx.fillStyle = '#64748b';
       ctx.font = '600 13px Inter, system-ui, sans-serif';
-      ctx.fillText('ProyectMapG v1.4 · RDev × Gemini • Hub', PAD_X, logicalH - 22);
+      ctx.fillText('ProyectMapG v1.5 · RDev × Gemini • Hub', PAD_X, logicalH - 22);
 
       try {
         const dataUrl = canvas.toDataURL('image/png');
@@ -2928,6 +3622,13 @@
     getProjectMilestones,
     normalizeBuiltInProjects,
     exportTreePng,
+    computeProductivityStats,
+    recordActivity,
+    saveFilterPreset,
+    applyFilterPreset,
+    deleteFilterPreset,
+    getSavedFilters: () => state.savedFilters,
+    getActivityLog: () => state.activityLog,
     getState: () => state,
   };
 
