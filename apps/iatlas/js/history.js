@@ -460,10 +460,15 @@
 
     const pill = getEl('header-alerts-pill');
     const badge = getEl('header-alerts-badge');
+    const navBadge = getEl('nav-tab-alerts-badge');
     if (pill) pill.classList.toggle('has-unread', count > 0);
     if (badge) {
       badge.textContent = count > 99 ? '99+' : String(count);
       badge.classList.toggle('hidden', count === 0);
+    }
+    if (navBadge) {
+      navBadge.textContent = count > 99 ? '99+' : String(count);
+      navBadge.classList.toggle('hidden', count === 0);
     }
 
     const banner = getEl('launch-alert-banner');

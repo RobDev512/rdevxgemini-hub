@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.5 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
+ * IATLAS v2.0 · MAPA DE INTERCONEXIONES 2D (ANILLOS) Y 3D (ESFERA FIBONACCI)
  * - Conserva las 25 IAs independientes (Muse y Meta AI estrictamente separados)
  *   sincronizadas con los IDs reales de data.js (github-copilot, ms-copilot, meta-ai)
  * - Rotación libre 360° X/Y/Z (Shift o clic derecho para eje Z), auto-giro y zoom
@@ -865,6 +865,16 @@
     // Sincronización reactiva cuando Auto-Sync hidrata modelos en vivo
     window.addEventListener('iatlas:updated', function () {
       renderInspector();
+    });
+
+    // Redimensionar el canvas cuando el usuario cambia a la pestaña Mapa 2D/3D
+    window.addEventListener('iatlas:tabchange', function (e) {
+      if (e && e.detail && e.detail.tab === 'map') {
+        requestAnimationFrame(function () {
+          resize();
+          renderInspector();
+        });
+      }
     });
 
     // Interacción táctil y ratón sobre el Canvas

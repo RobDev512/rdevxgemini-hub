@@ -55,13 +55,13 @@ window.PMG_DATA = {
       id: 'proj_iatlas',
       emoji: '🌐',
       title: 'IAtlas · Ranking y Atlas de IAs',
-      version: 'v1.5',
+      version: 'v2.0',
       status: 'published',
       category: 'Hub / IA',
       priority: 'alta',
       targetDate: 'Dic 2026',
       url: '../iatlas/',
-      description: 'Atlas modular (Radar & Historial) de 25 plataformas de IA + 10 herramientas IA, historial automático y alertas de lanzamientos, precios $/1M con calculadora, orden por inteligencia AA Index, Favoritos, notas y etiquetas, y Mapa 2D/3D.',
+      description: 'Atlas modular (Stacks & Flujos) de 25 IAs + 10 herramientas con navegación por pestañas, asistente recomendador de stacks IA, constructor de flujos exportables (Markdown, JSON, enlace y PNG HD), historial y alertas, precios $/1M, AA Index, Favoritos y Mapa 2D/3D.',
       tags: ['Modular JS', 'Canvas 2D/3D', 'OpenRouter', 'LocalStorage'],
       progress: 100,
       tasks: [
@@ -72,6 +72,7 @@ window.PMG_DATA = {
         { id: 'ia5', text: 'Favoritos, notas personales y etiquetas propias por plataforma con filtro y Auto-Sync (v1.3)', done: true },
         { id: 'ia6', text: 'Comparador de precios $/1M tokens y calculadora de costos mensuales con OpenRouter (v1.4)', done: true },
         { id: 'ia7', text: 'Historial automático de cambios de modelos, alertas de lanzamientos y orden por inteligencia (v1.5)', done: true },
+        { id: 'ia8', text: 'Asistente recomendador de stacks IA, constructor de flujos exportables y navegación por pestañas (v2.0)', done: true },
       ],
     },
     {
@@ -536,7 +537,7 @@ window.PMG_DATA = {
       { id: 'v_ia13', ver: 'v1.3', status: 'done', notes: 'Favoritos con notas personales y etiquetas propias por plataforma' },
       { id: 'v_ia14', ver: 'v1.4', status: 'done', notes: 'Comparador de precios por millón de tokens y calculadora de costos' },
       { id: 'v_ia15', ver: 'v1.5', status: 'done', notes: 'Historial automático de cambios de modelos y alertas de lanzamientos' },
-      { id: 'v_ia20', ver: 'v2.0', status: 'pending', notes: 'Asistente recomendador de stacks IA y flujos de trabajo exportables' },
+      { id: 'v_ia20', ver: 'v2.0', status: 'done', notes: 'Asistente recomendador de stacks IA, flujos de trabajo exportables y vistas por pestañas' },
     ],
     proj_ruleta: [
       { id: 'v_ru10', ver: 'v1.0', status: 'done', notes: 'Primera ruleta interactiva en Canvas con giro básico y lista editable' },

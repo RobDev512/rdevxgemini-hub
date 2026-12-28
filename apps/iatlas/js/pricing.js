@@ -663,8 +663,9 @@
     const api = getApi();
     if (!sel) return;
     const c = sel.calc;
+    const appVer = (window.IATLAS_DATA && window.IATLAS_DATA.APP_VERSION) || 'v2.0';
     const text = [
-      'IAtlas v1.4 · Estimación de costos API',
+      'IAtlas ' + appVer + ' · Estimación de costos API',
       'Modelo: ' + sel.platformName + ' — ' + sel.modelLabel + ' (' + sel.tierLabel + ')',
       'Escenario: ' + formatInt(calcState.inputTokens) + ' in / ' + formatInt(calcState.outputTokens) + ' out · ' + formatInt(calcState.requestsPerDay) + ' req/día × ' + calcState.daysPerMonth + ' días (' + formatInt(c.monthlyRequests) + ' req/mes) · Caché ' + calcState.cachePct + '%',
       'Tarifas (' + calcState.currency + ' / 1M tok): ' + formatRate(sel.inputPerM) + ' entrada · ' + formatRate(sel.outputPerM) + ' salida' + (sel.cachedInputPerM !== null ? ' · ' + formatRate(sel.cachedInputPerM) + ' caché' : ''),
@@ -776,6 +777,10 @@
 
     saveCalcState();
     refresh();
+    const api = getApi();
+    if (api && typeof api.setActiveTab === 'function') {
+      api.setActiveTab('pricing', { preserveScroll: true });
+    }
     const sec = getEl('pricing-section');
     if (sec && typeof sec.scrollIntoView === 'function') {
       sec.scrollIntoView({ behavior: 'smooth', block: 'start' });

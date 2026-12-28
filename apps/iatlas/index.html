@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IAtlas v1.5 · Radar &amp; Historial — Mapa Vivo de Inteligencias Artificiales</title>
+  <title>IAtlas v2.0 · Stacks &amp; Flujos — Mapa Vivo de Inteligencias Artificiales</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -83,10 +83,10 @@
             <h1 class="brand-title"><span class="brand-ia">IA</span><span class="brand-tlas">tlas</span></h1>
             <span id="app-version-pill" class="badge-version">
               <span class="badge-version-dot"></span>
-              <span id="app-version-text">v1.5 · Radar &amp; Historial</span>
+              <span id="app-version-text">v2.0 · Stacks &amp; Flujos</span>
             </span>
           </div>
-          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Costos API $/1M · Radar e Historial</p>
+          <p class="brand-subtitle">Mapa vivo de Inteligencias Artificiales · 25 plataformas · Stacks &amp; Flujos · Costos API · Radar</p>
         </div>
       </div>
 
@@ -96,11 +96,6 @@
           <span>Alertas</span>
           <span id="header-alerts-badge" class="alerts-badge hidden">0</span>
         </a>
-        <a href="#pricing-section" id="header-pricing-pill" class="header-pricing-pill" title="Comparador de precios $/1M y calculadora de costos">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-          <span>Costos API</span>
-        </a>
-        <a href="#tools-section" class="header-jump-pill">🧰 Herramientas</a>
         <button type="button" id="header-fav-pill" class="fav-pill" aria-pressed="false" title="Ver tus plataformas favoritas">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           <span id="header-fav-count">0 favoritas</span>
@@ -147,6 +142,42 @@
     </div>
   </div>
 
+  <!-- BARRA DE NAVEGACIÓN POR PESTAÑAS (UNA SECCIÓN A LA VEZ) -->
+  <nav id="iatlas-view-nav" class="view-tabs-strip" aria-label="Secciones de IAtlas">
+    <div class="container">
+      <div id="iatlas-nav-tabs" class="view-tabs-bar" role="tablist">
+        <button type="button" id="nav-tab-catalog" class="view-tab-btn is-active" role="tab" data-view-tab="catalog" aria-selected="true" aria-controls="view-panel-catalog">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Catálogo</span>
+          <span id="nav-tab-catalog-count" class="view-tab-badge">25</span>
+        </button>
+        <button type="button" id="nav-tab-stacks" class="view-tab-btn" role="tab" data-view-tab="stacks" aria-selected="false" aria-controls="view-panel-stacks">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>Stacks &amp; Flujos</span>
+          <span id="nav-tab-stacks-badge" class="view-tab-badge is-accent">v2.0</span>
+        </button>
+        <button type="button" id="nav-tab-map" class="view-tab-btn" role="tab" data-view-tab="map" aria-selected="false" aria-controls="view-panel-map">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+          <span>Mapa 2D/3D</span>
+        </button>
+        <button type="button" id="nav-tab-pricing" class="view-tab-btn" role="tab" data-view-tab="pricing" aria-selected="false" aria-controls="view-panel-pricing">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>Costos API</span>
+        </button>
+        <button type="button" id="nav-tab-history" class="view-tab-btn" role="tab" data-view-tab="history" aria-selected="false" aria-controls="view-panel-history">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          <span>Radar &amp; Historial</span>
+          <span id="nav-tab-alerts-badge" class="view-tab-badge is-alert hidden">0</span>
+        </button>
+        <button type="button" id="nav-tab-tools" class="view-tab-btn" role="tab" data-view-tab="tools" aria-selected="false" aria-controls="view-panel-tools">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span>Herramientas</span>
+          <span class="view-tab-badge">10</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
   <main class="container main-stack">
     <!-- BANNER DESCARTABLE DE ALERTAS DE LANZAMIENTOS -->
     <section id="launch-alert-banner" class="launch-alert-banner hidden" role="status" aria-live="polite">
@@ -160,6 +191,8 @@
       </div>
     </section>
 
+    <!-- PANEL 1: CATÁLOGO DE 25 PLATAFORMAS -->
+    <div id="view-panel-catalog" class="view-panel" data-view-panel="catalog" role="tabpanel" aria-labelledby="nav-tab-catalog">
     <!-- NOTA DE TRANSPARENCIA DESPLEGABLE -->
     <section class="panel accordion-panel">
       <button type="button" id="transparency-toggle" class="accordion-trigger" aria-expanded="false">
@@ -252,53 +285,6 @@
       <div id="recommender-banner" class="rec-banner hidden"></div>
     </section>
 
-    <!-- MAPA DE INTERCONEXIONES 2D / 3D -->
-    <section class="im-section" id="iatlas-map-section">
-      <div class="im-header">
-        <div class="im-title-wrap">
-          <h2>🌌 Mapa de Interconexiones</h2>
-          <p>Explora cómo se integran las 25 IAs entre sí y activa opcionalmente la órbita dorada de herramientas.</p>
-        </div>
-        <div class="im-mode-switch" role="tablist" aria-label="Vista del mapa">
-          <button type="button" class="im-mode-btn active" id="im-btn-2d">🕸️ Mapa 2D</button>
-          <button type="button" class="im-mode-btn" id="im-btn-3d">🌐 Órbita 3D</button>
-        </div>
-      </div>
-
-      <div class="im-toolbar">
-        <div class="im-filters">
-          <button type="button" class="im-chip active" data-type="multimodel" aria-pressed="true">
-            <span class="im-dot" style="background:#38bdf8"></span>Multi-modelo
-          </button>
-          <button type="button" class="im-chip active" data-type="ecosystem" aria-pressed="true">
-            <span class="im-dot" style="background:#c084fc"></span>Ecosistema
-          </button>
-          <button type="button" class="im-chip active" data-type="workflow" aria-pressed="true">
-            <span class="im-dot" style="background:#fb923c"></span>Flujos / MCP
-          </button>
-          <button type="button" class="im-chip" data-type="tools" aria-pressed="false">
-            <span class="im-dot" style="background:#fbbf24"></span>🧰 Herramientas
-          </button>
-        </div>
-
-        <div class="im-controls">
-          <button type="button" class="im-ctrl-btn" id="im-autorot-btn" style="display:none">⏸ Auto-giro</button>
-          <button type="button" class="im-ctrl-btn" id="im-zoom-in" title="Acercar">＋</button>
-          <button type="button" class="im-ctrl-btn" id="im-zoom-out" title="Alejar">－</button>
-          <button type="button" class="im-ctrl-btn" id="im-reset-btn" title="Centrar vista">⟲</button>
-        </div>
-      </div>
-
-      <div class="im-grid">
-        <div class="im-stage" id="im-stage">
-          <canvas id="im-canvas"></canvas>
-          <div class="im-hint" id="im-hint">Toca un nodo para ver sus conexiones · Arrastra para mover</div>
-        </div>
-
-        <aside class="im-inspector" id="im-inspector"></aside>
-      </div>
-    </section>
-
     <!-- BUSCADOR, FILTROS Y ORDEN -->
     <section class="panel">
       <div class="controls-top">
@@ -370,8 +356,211 @@
       <p>Prueba ajustando tu búsqueda o reiniciando los filtros activos.</p>
       <button type="button" id="empty-reset-btn" class="btn-primary">Mostrar las 25 plataformas</button>
     </section>
+    </div>
 
-    <!-- COMPARADOR DE PRECIOS $/1M TOKENS Y CALCULADORA DE COSTOS -->
+    <!-- PANEL 2: ASISTENTE RECOMENDADOR DE STACKS Y FLUJOS EXPORTABLES (v2.0) -->
+    <div id="view-panel-stacks" class="view-panel hidden" data-view-panel="stacks" role="tabpanel" aria-labelledby="nav-tab-stacks">
+      <section id="stacks-section" class="stacks-section" aria-labelledby="stacks-section-title">
+        <div class="stacks-head">
+          <div>
+            <span class="stacks-kicker">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <span>Estudio de Arquitectura IA · v2.0</span>
+            </span>
+            <h2 id="stacks-section-title" class="pricing-title">Asistente de Stacks IA y Flujos Exportables</h2>
+            <p class="pricing-subtitle">
+              Obtén una combinación óptima de IAs y herramientas según tu objetivo y presupuesto, luego personaliza y exporta tu flujo a Markdown, JSON, enlace o PNG HD.
+            </p>
+          </div>
+
+          <div class="stacks-mode-switch" role="tablist" aria-label="Modo de Stacks y Flujos">
+            <button type="button" id="stacks-mode-wizard" class="stacks-mode-btn is-active" role="tab" aria-selected="true" data-stacks-submode="wizard">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Recomendador de Stacks</span>
+            </button>
+            <button type="button" id="stacks-mode-builder" class="stacks-mode-btn" role="tab" aria-selected="false" data-stacks-submode="builder">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="9" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M9 6h3v6h3M9 18h3v-6"/></svg>
+              <span>Constructor de Flujos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-VISTA 1: ASISTENTE RECOMENDADOR -->
+        <div id="stacks-wizard-view" class="stacks-studio-grid">
+          <div class="calc-card stack-wizard-card">
+            <div class="calc-card-head">
+              <h3>Configura tu perfil</h3>
+              <span class="calc-card-meta">Cálculo instantáneo con datos vivos</span>
+            </div>
+
+            <div class="stack-group">
+              <span class="filter-label">Objetivo principal</span>
+              <div id="stack-goal-pills" class="chip-row"></div>
+            </div>
+
+            <div class="stack-group">
+              <span class="filter-label">Presupuesto mensual</span>
+              <div id="stack-budget-pills" class="chip-row"></div>
+            </div>
+
+            <div class="stack-group">
+              <span class="filter-label">Prioridad</span>
+              <div id="stack-priority-pills" class="chip-row"></div>
+            </div>
+
+            <div class="stack-toggles-box">
+              <label class="history-check-row">
+                <input id="stack-opt-owned" type="checkbox" checked />
+                <span>Priorizar las IAs que ya tengo en mi lista</span>
+              </label>
+              <label class="history-check-row">
+                <input id="stack-opt-desktop" type="checkbox" />
+                <span>Priorizar plataformas con App de Escritorio nativa</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="stack-result-container" class="calc-card stack-result-card"></div>
+        </div>
+
+        <!-- SUB-VISTA 2: CONSTRUCTOR Y BIBLIOTECA DE FLUJOS -->
+        <div id="stacks-builder-view" class="wf-builder-grid hidden">
+          <div class="calc-card wf-editor-card">
+            <div class="calc-card-head">
+              <h3>Editor de flujo de trabajo</h3>
+              <span id="wf-budget-summary" class="calc-card-meta"></span>
+            </div>
+
+            <div class="wf-meta-grid">
+              <div class="field-group">
+                <label for="wf-title-input" class="field-label">Nombre del flujo</label>
+                <input id="wf-title-input" type="text" maxlength="80" class="field-input" placeholder="Ej. Stack Full-Stack con MCP" />
+              </div>
+              <div class="field-group">
+                <label for="wf-goal-select" class="field-label">Perfil</label>
+                <select id="wf-goal-select" class="pricing-select wf-goal-select"></select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="wf-desc-input" class="field-label">Descripción breve</label>
+              <textarea id="wf-desc-input" rows="2" maxlength="260" class="note-textarea" placeholder="Describe qué resuelve este flujo y cómo se conectan las piezas..."></textarea>
+            </div>
+
+            <div class="wf-steps-wrap">
+              <div class="wf-steps-head">
+                <span class="filter-label" style="margin:0;">Pasos del flujo</span>
+                <span id="wf-steps-count" class="calc-hint">0 pasos</span>
+              </div>
+              <div id="wf-steps-list" class="wf-steps-list"></div>
+            </div>
+
+            <div class="wf-add-bar">
+              <select id="wf-add-type" class="pricing-select" aria-label="Tipo de paso">
+                <option value="ai">IA (25)</option>
+                <option value="tool">Herramienta (10)</option>
+              </select>
+              <select id="wf-add-ref" class="pricing-select wf-add-ref" aria-label="Seleccionar plataforma o herramienta"></select>
+              <input id="wf-add-role" type="text" maxlength="48" class="field-input wf-add-role" placeholder="Rol del paso (ej. Arquitectura)" />
+              <button type="button" id="wf-add-btn" class="btn-secondary wf-add-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Añadir paso</span>
+              </button>
+            </div>
+
+            <div class="wf-export-bar">
+              <button type="button" id="wf-save-btn" class="btn-primary wf-action-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>Guardar flujo</span>
+              </button>
+              <button type="button" id="wf-new-btn" class="btn-secondary wf-action-btn">Nuevo vacío</button>
+              <button type="button" id="wf-export-md-btn" class="btn-secondary wf-action-btn">Exportar .md</button>
+              <button type="button" id="wf-copy-md-btn" class="btn-secondary wf-action-btn">Copiar Markdown</button>
+              <button type="button" id="wf-export-json-btn" class="btn-secondary wf-action-btn">Exportar .json</button>
+              <button type="button" id="wf-import-json-btn" class="btn-secondary wf-action-btn">Importar .json</button>
+              <input id="wf-import-json-file" type="file" accept=".json,application/json" class="hidden" />
+              <button type="button" id="wf-share-link-btn" class="btn-secondary wf-action-btn">Copiar enlace</button>
+              <button type="button" id="wf-export-png-btn" class="btn-secondary wf-action-btn">Descargar PNG HD</button>
+            </div>
+          </div>
+
+          <div class="calc-card wf-library-card">
+            <div class="wf-lib-block">
+              <div class="wf-steps-head">
+                <h3 class="history-subhead">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                  <span>Mis flujos guardados</span>
+                </h3>
+                <span id="wf-saved-count" class="calc-hint">0</span>
+              </div>
+              <div id="wf-saved-list" class="wf-library-list"></div>
+            </div>
+
+            <div class="wf-lib-block">
+              <div class="wf-steps-head">
+                <h3 class="history-subhead">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                  <span>Plantillas recomendadas</span>
+                </h3>
+              </div>
+              <div id="wf-templates-list" class="wf-library-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- PANEL 3: MAPA DE INTERCONEXIONES 2D / 3D -->
+    <div id="view-panel-map" class="view-panel hidden" data-view-panel="map" role="tabpanel" aria-labelledby="nav-tab-map">
+    <section class="im-section" id="iatlas-map-section">
+      <div class="im-header">
+        <div class="im-title-wrap">
+          <h2>🌌 Mapa de Interconexiones</h2>
+          <p>Explora cómo se integran las 25 IAs entre sí y activa opcionalmente la órbita dorada de herramientas.</p>
+        </div>
+        <div class="im-mode-switch" role="tablist" aria-label="Vista del mapa">
+          <button type="button" class="im-mode-btn active" id="im-btn-2d">🕸️ Mapa 2D</button>
+          <button type="button" class="im-mode-btn" id="im-btn-3d">🌐 Órbita 3D</button>
+        </div>
+      </div>
+
+      <div class="im-toolbar">
+        <div class="im-filters">
+          <button type="button" class="im-chip active" data-type="multimodel" aria-pressed="true">
+            <span class="im-dot" style="background:#38bdf8"></span>Multi-modelo
+          </button>
+          <button type="button" class="im-chip active" data-type="ecosystem" aria-pressed="true">
+            <span class="im-dot" style="background:#c084fc"></span>Ecosistema
+          </button>
+          <button type="button" class="im-chip active" data-type="workflow" aria-pressed="true">
+            <span class="im-dot" style="background:#fb923c"></span>Flujos / MCP
+          </button>
+          <button type="button" class="im-chip" data-type="tools" aria-pressed="false">
+            <span class="im-dot" style="background:#fbbf24"></span>🧰 Herramientas
+          </button>
+        </div>
+
+        <div class="im-controls">
+          <button type="button" class="im-ctrl-btn" id="im-autorot-btn" style="display:none">⏸ Auto-giro</button>
+          <button type="button" class="im-ctrl-btn" id="im-zoom-in" title="Acercar">＋</button>
+          <button type="button" class="im-ctrl-btn" id="im-zoom-out" title="Alejar">－</button>
+          <button type="button" class="im-ctrl-btn" id="im-reset-btn" title="Centrar vista">⟲</button>
+        </div>
+      </div>
+
+      <div class="im-grid">
+        <div class="im-stage" id="im-stage">
+          <canvas id="im-canvas"></canvas>
+          <div class="im-hint" id="im-hint">Toca un nodo para ver sus conexiones · Arrastra para mover</div>
+        </div>
+
+        <aside class="im-inspector" id="im-inspector"></aside>
+      </div>
+    </section>
+    </div>
+
+    <!-- PANEL 4: COMPARADOR DE PRECIOS $/1M TOKENS Y CALCULADORA DE COSTOS -->
+    <div id="view-panel-pricing" class="view-panel hidden" data-view-panel="pricing" role="tabpanel" aria-labelledby="nav-tab-pricing">
     <section id="pricing-section" class="pricing-section" aria-labelledby="pricing-section-title">
       <div class="pricing-head">
         <div>
@@ -535,8 +724,10 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <!-- HISTORIAL AUTOMÁTICO DE CAMBIOS Y ALERTAS DE LANZAMIENTOS -->
+    <!-- PANEL 5: HISTORIAL AUTOMÁTICO DE CAMBIOS Y ALERTAS DE LANZAMIENTOS -->
+    <div id="view-panel-history" class="view-panel hidden" data-view-panel="history" role="tabpanel" aria-labelledby="nav-tab-history">
     <section id="history-section" class="history-section" aria-labelledby="history-section-title">
       <div class="history-head">
         <div>
@@ -605,8 +796,10 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <!-- SUBSECCIÓN INDEPENDIENTE: HERRAMIENTAS POTENCIADAS POR IA -->
+    <!-- PANEL 6: SUBSECCIÓN INDEPENDIENTE: HERRAMIENTAS POTENCIADAS POR IA -->
+    <div id="view-panel-tools" class="view-panel hidden" data-view-panel="tools" role="tabpanel" aria-labelledby="nav-tab-tools">
     <section id="tools-section" class="tools-subsection" aria-labelledby="tools-section-title">
       <div class="tools-sub-head">
         <div>
@@ -629,10 +822,11 @@
         <div id="workflows-grid" class="workflows-grid"></div>
       </div>
     </section>
+    </div>
 
     <!-- PIE DE PÁGINA -->
     <footer id="app-footer" class="app-footer">
-      <strong>IAtlas v1.5 · Radar &amp; Historial</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
+      <strong>IAtlas v2.0 · Stacks &amp; Flujos</strong> · RDev × Gemini • Hub · 25 IAs + 10 Herramientas
     </footer>
   </main>
 
@@ -753,6 +947,7 @@
   <script src="./js/app.js"></script>
   <script src="./js/pricing.js"></script>
   <script src="./js/history.js"></script>
+  <script src="./js/stacks.js"></script>
   <script src="./js/map.js"></script>
 </body>
 </html>

@@ -877,14 +877,14 @@
       const iatlasDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_iatlas')
         : null;
-      if (iatlasDef && (!iatlas.version || iatlas.version === 'v1.0' || iatlas.version === 'v1.1' || iatlas.version === 'v1.2' || iatlas.version === 'v1.3' || iatlas.version === 'v1.4')) {
+      if (iatlasDef && (!iatlas.version || iatlas.version === 'v1.0' || iatlas.version === 'v1.1' || iatlas.version === 'v1.2' || iatlas.version === 'v1.3' || iatlas.version === 'v1.4' || iatlas.version === 'v1.5')) {
         iatlas.version = iatlasDef.version;
         iatlas.description = iatlasDef.description;
         iatlas.tasks = cloneDeep(iatlasDef.tasks);
         changed = true;
       }
       if (Array.isArray(iatlas.versions)) {
-        ['v1.3', 'v1.4', 'v1.5'].forEach((verTag) => {
+        ['v1.3', 'v1.4', 'v1.5', 'v2.0'].forEach((verTag) => {
           const vNode = iatlas.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

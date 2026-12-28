@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * IATLAS v1.5 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
+ * IATLAS v2.0 · CATÁLOGO BASE DE 25 PLATAFORMAS INDEPENDIENTES
  * - Conserva las 25 IAs originales (Muse y Meta AI estrictamente separados)
  * - Incluye referencias de precios API ($/1M tokens), puntajes AA Index e historial
  * - Usa plantillas dinámicas ({{model}}, {{lineup}}, {{context}}, {{releaseDate}})
@@ -10,8 +10,8 @@
 (function () {
 'use strict';
 
-const APP_VERSION = 'v1.5';
-const APP_RELEASE_NAME = 'Radar & Historial';
+const APP_VERSION = 'v2.0';
+const APP_RELEASE_NAME = 'Stacks & Flujos';
 const DATA_SNAPSHOT_LABEL = '24 Dic 2026';
 
 const DEFAULT_PLATFORMS = [

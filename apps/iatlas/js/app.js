@@ -63,7 +63,28 @@
   const LIVE_CACHE_KEY = 'atlas_ia_live_cache_v8';
   const SOURCES_CONFIG_KEY = 'atlas_ia_sources_cfg_v1';
   const CUSTOM_CATALOG_KEY = 'atlas_ia_custom_catalog_v1';
+  const ACTIVE_TAB_KEY = 'atlas_ia_active_tab_v1';
+  const VALID_TABS = ['catalog', 'stacks', 'map', 'pricing', 'history', 'tools'];
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 horas
+
+  function resolveInitialTab() {
+    try {
+      const h = (window.location && window.location.hash) ? String(window.location.hash).trim() : '';
+      if (h.indexOf('#stack=') === 0) return 'stacks';
+      if (h.indexOf('#tab=') === 0) {
+        const requested = h.slice(5).split('&')[0].toLowerCase();
+        if (VALID_TABS.indexOf(requested) !== -1) return requested;
+      }
+      if (h === '#stacks-section') return 'stacks';
+      if (h === '#iatlas-map-section') return 'map';
+      if (h === '#pricing-section') return 'pricing';
+      if (h === '#history-section') return 'history';
+      if (h === '#tools-section') return 'tools';
+      const saved = localStorage.getItem(ACTIVE_TAB_KEY);
+      if (saved && VALID_TABS.indexOf(saved) !== -1) return saved;
+    } catch (_) {}
+    return 'catalog';
+  }
 
   // =========================================================================
   // 2. UTILIDADES SEGURAS Y PLANTILLAS AUTO-ACTUALIZABLES
@@ -629,6 +650,7 @@
   // 3. ESTADO GLOBAL Y REFERENCIAS AL DOM
   // =========================================================================
   const state = {
+    activeTab: resolveInitialTab(),
     search: '',
     category: 'Todas',
     status: 'all',
@@ -2106,12 +2128,60 @@
   // =========================================================================
   // 7. SUBSECCIÓN INDEPENDIENTE: HERRAMIENTAS POTENCIADAS POR IA + WORKFLOWS
   // =========================================================================
+  function setActiveTab(tabId, opts) {
+    const nextTab = VALID_TABS.indexOf(tabId) !== -1 ? tabId : 'catalog';
+    state.activeTab = nextTab;
+    try { localStorage.setItem(ACTIVE_TAB_KEY, nextTab); } catch (_) {}
+
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-view-panel]').forEach(function (panel) {
+        panel.classList.toggle('hidden', panel.dataset.viewPanel !== nextTab);
+      });
+      document.querySelectorAll('[data-view-tab]').forEach(function (btn) {
+        const isAct = btn.dataset.viewTab === nextTab;
+        btn.classList.toggle('is-active', isAct);
+        btn.setAttribute('aria-selected', String(isAct));
+      });
+    }
+
+    if (!(opts && opts.preserveScroll) && typeof window.scrollTo === 'function') {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
+    }
+
+    try {
+      window.dispatchEvent(new CustomEvent('iatlas:tabchange', { detail: { tab: nextTab } }));
+    } catch (_) {}
+    return nextTab;
+  }
+
+  function addOwnedIds(ids) {
+    if (!Array.isArray(ids) || !ids.length) return 0;
+    const validSet = new Set(platforms.map(function (t) { return t.id; }));
+    let added = 0;
+    ids.forEach(function (rawId) {
+      const id = rawId === 'mistral' ? 'lechat' : rawId;
+      if (validSet.has(id) && !state.ownedIds.includes(id)) {
+        state.ownedIds.push(id);
+        added += 1;
+      }
+    });
+    if (added > 0) {
+      safeWriteJson(OWNED_KEY, state.ownedIds);
+      renderAll();
+      triggerIAtlasCloudAutoSave();
+    }
+    return added;
+  }
+
   function jumpToToolCard(toolId) {
     if (el.detailModal) el.detailModal.classList.add('hidden');
+    setActiveTab('tools', { preserveScroll: true });
     state.toolCategory = 'all';
     renderToolsSubsection();
     const target = document.getElementById(toolId);
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   function renderToolsSubsection() {
@@ -2199,6 +2269,9 @@
               '<p style="font-size:0.77rem;color:var(--text-muted);margin-top:2px;">' + escapeHtml(wf.desc) + '</p>' +
             '</div>' +
             '<div class="workflow-steps">' + stepsHtml + '</div>' +
+            '<div style="display:flex;justify-content:flex-end;margin-top:4px;">' +
+              '<button type="button" class="btn-secondary calc-est-btn" data-open-wf-in-stacks="' + escapeHtml(wf.id) + '">Personalizar en Stacks</button>' +
+            '</div>' +
           '</article>'
         );
       }).join('');
@@ -2794,6 +2867,9 @@
       const historyCloud = window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.getCloudData === 'function'
         ? window.IATLAS_HISTORY.getCloudData()
         : null;
+      const stacksCloud = window.IATLAS_STACKS && typeof window.IATLAS_STACKS.getCloudData === 'function'
+        ? window.IATLAS_STACKS.getCloudData()
+        : null;
       const payload = {
         app: 'IAtlas',
         version: APP_VERSION + ' · ' + APP_RELEASE_NAME,
@@ -2803,6 +2879,7 @@
         userMeta: deepClone(state.userMeta),
         historyEvents: historyCloud ? historyCloud.historyEvents : [],
         alertPrefs: historyCloud ? historyCloud.alertPrefs : null,
+        savedStacks: stacksCloud ? stacksCloud.savedStacks : [],
         platforms: platforms
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2846,6 +2923,10 @@
 
   // Puente limpio para que el Mapa 2D/3D y pruebas accedan al estado vivo
   window.IATLAS_API = {
+    setActiveTab: setActiveTab,
+    getActiveTab: function () { return state.activeTab; },
+    addOwnedIds: addOwnedIds,
+    buildCloudPayload: buildIAtlasCloudPayload,
     openDetail: openDetailModal,
     jumpToTool: jumpToToolCard,
     getPlatforms: function () { return platforms; },
@@ -2975,6 +3056,9 @@
                 alertPrefs: parsed.alertPrefs
               });
             }
+            if (Array.isArray(parsed.savedStacks) && window.IATLAS_STACKS && typeof window.IATLAS_STACKS.applyCloudData === 'function') {
+              window.IATLAS_STACKS.applyCloudData({ savedStacks: parsed.savedStacks });
+            }
             renderAll();
             triggerIAtlasCloudAutoSave();
             try { window.dispatchEvent(new CustomEvent('iatlas:updated', { detail: { count: platforms.length } })); } catch (_) {}
@@ -3048,11 +3132,28 @@
     if (el.headerFavPill) {
       el.headerFavPill.addEventListener('click', function () {
         state.status = state.status === 'favorites' ? 'all' : 'favorites';
+        setActiveTab('catalog', { preserveScroll: true });
         renderCollection();
         renderCards();
         if (state.status === 'favorites' && el.cardsGrid && typeof el.cardsGrid.scrollIntoView === 'function') {
           el.cardsGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+      });
+    }
+
+    const alertsPillEl = document.getElementById('header-alerts-pill');
+    if (alertsPillEl) {
+      alertsPillEl.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        setActiveTab('history');
+      });
+    }
+
+    const alertViewBtnEl = document.getElementById('launch-alert-view-btn');
+    if (alertViewBtnEl) {
+      alertViewBtnEl.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        setActiveTab('history');
       });
     }
 
@@ -3085,10 +3186,44 @@
         if (el.detailModal) el.detailModal.classList.add('hidden');
         if (el.compareModal) el.compareModal.classList.add('hidden');
         if (el.sourcesModal) el.sourcesModal.classList.add('hidden');
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const idx = parseInt(e.key, 10) - 1;
+        if (idx >= 0 && idx < VALID_TABS.length) {
+          e.preventDefault();
+          setActiveTab(VALID_TABS[idx]);
+        }
+      }
+    });
+
+    window.addEventListener('hashchange', function () {
+      const h = (window.location && window.location.hash) ? String(window.location.hash) : '';
+      if (h.indexOf('#stack=') === 0) {
+        setActiveTab('stacks', { preserveScroll: true });
+      } else if (h.indexOf('#tab=') === 0) {
+        const req = h.slice(5).split('&')[0].toLowerCase();
+        if (VALID_TABS.indexOf(req) !== -1) setActiveTab(req);
       }
     });
 
     document.addEventListener('click', function (e) {
+      const viewTabBtn = e.target.closest('[data-view-tab]');
+      if (viewTabBtn) {
+        setActiveTab(viewTabBtn.dataset.viewTab);
+        return;
+      }
+
+      const openWfBtn = e.target.closest('[data-open-wf-in-stacks]');
+      if (openWfBtn) {
+        if (window.IATLAS_STACKS && typeof window.IATLAS_STACKS.loadWorkflowFromTools === 'function') {
+          window.IATLAS_STACKS.loadWorkflowFromTools(openWfBtn.dataset.openWfInStacks);
+        } else {
+          setActiveTab('stacks');
+        }
+        return;
+      }
+
       const podiumTab = e.target.closest('[data-podium-tab]');
       if (podiumTab) {
         state.podiumTab = podiumTab.dataset.podiumTab;
@@ -3269,6 +3404,9 @@
     const historyCloud = window.IATLAS_HISTORY && typeof window.IATLAS_HISTORY.getCloudData === 'function'
       ? window.IATLAS_HISTORY.getCloudData()
       : null;
+    const stacksCloud = window.IATLAS_STACKS && typeof window.IATLAS_STACKS.getCloudData === 'function'
+      ? window.IATLAS_STACKS.getCloudData()
+      : null;
     return {
       ownedIds: state.ownedIds.slice(),
       favoriteIds: state.favoriteIds.slice(),
@@ -3276,7 +3414,8 @@
       feedUrl: state.sourcesCfg.feedUrl || '',
       customCatalog: Array.isArray(customCatalog) && customCatalog.length > 0 ? customCatalog : null,
       historyEvents: historyCloud && Array.isArray(historyCloud.historyEvents) ? historyCloud.historyEvents.slice(0, 60) : null,
-      alertPrefs: historyCloud && historyCloud.alertPrefs ? historyCloud.alertPrefs : null
+      alertPrefs: historyCloud && historyCloud.alertPrefs ? historyCloud.alertPrefs : null,
+      savedStacks: stacksCloud && Array.isArray(stacksCloud.savedStacks) ? stacksCloud.savedStacks.slice(0, 30) : null
     };
   }
 
@@ -3363,6 +3502,12 @@
           changed = true;
         }
 
+        if (Array.isArray(data.savedStacks) && window.IATLAS_STACKS && typeof window.IATLAS_STACKS.applyCloudData === 'function') {
+          if (window.IATLAS_STACKS.applyCloudData({ savedStacks: data.savedStacks })) {
+            changed = true;
+          }
+        }
+
         if (typeof data.feedUrl === 'string' && data.feedUrl !== state.sourcesCfg.feedUrl && (manual || !state.sourcesCfg.feedUrl)) {
           state.sourcesCfg = Object.assign({}, state.sourcesCfg, { feedUrl: data.feedUrl });
           safeWriteJson(SOURCES_CONFIG_KEY, state.sourcesCfg);
@@ -3441,6 +3586,7 @@
   function initApp() {
     bindEvents();
     renderAll();
+    setActiveTab(state.activeTab, { preserveScroll: true });
     updateIAtlasAdminUI();
     runLiveSync(false);
     if (isIAtlasAdmin()) {
