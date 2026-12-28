@@ -47,6 +47,8 @@
   let dragButton = 0;
   let lastX = 0;
   let lastY = 0;
+  let downX = 0;
+  let downY = 0;
   let pinchDist = 0;
   const pressedKeys = new Set();
 
@@ -258,8 +260,8 @@
     }
     if (el.cameraHint) {
       el.cameraHint.textContent = isFree
-        ? 'Libre: WASD/Flechas volar · Q/E subir/bajar · Shift acelerar · Arrastra mirar · Rueda avanzar · Ctrl+Rueda escalas'
-        : 'Arrastra: Orbitar · Rueda/Trackpad: Desplazar · Ctrl+Rueda: Viajar por escalas · V: Cámara Libre · Teclas 1–7';
+        ? 'Libre: WASD/Flechas volar · Q/E subir/bajar · Rueda/Ctrl+Rueda avanzar · Clic en cualquier astro para info · Shift acelerar'
+        : 'Arrastra: Orbitar · Clic en cualquier astro: Info · Ctrl+Rueda: Viajar por escalas · V: Cámara Libre · Teclas 1–7';
     }
     if (typeof Scene.setCameraMode === 'function') {
       Scene.setCameraMode(state.cameraMode);
@@ -381,6 +383,7 @@
 
   function openLandmarkCard(it) {
     state.selectedLmId = it.id;
+    if (typeof Scene.setSelectedObject === 'function') Scene.setSelectedObject(it.id);
     el.lmDot.style.backgroundColor = it.color;
     el.lmTitle.textContent = it.name;
     el.lmSub.textContent = it.subtitle;
@@ -526,6 +529,8 @@
       dragButton = ev.button;
       lastX = ev.clientX;
       lastY = ev.clientY;
+      downX = ev.clientX;
+      downY = ev.clientY;
       el.stage.classList.add('is-dragging');
       el.stage.setPointerCapture(ev.pointerId);
     });
@@ -543,31 +548,39 @@
       }
     });
 
-    const endDrag = () => {
+    const endDrag = (ev) => {
+      const wasClick = dragging && ev && Math.hypot(ev.clientX - downX, ev.clientY - downY) < 6 && ev.button === 0;
       dragging = false;
       el.stage.classList.remove('is-dragging');
+      if (wasClick && typeof Scene.pickAtScreen === 'function') {
+        const hit = Scene.pickAtScreen(ev.clientX, ev.clientY);
+        if (hit) {
+          if (A) A.select();
+          openLandmarkCard(hit);
+        }
+      }
     };
     el.stage.addEventListener('pointerup', endDrag);
     el.stage.addEventListener('pointercancel', endDrag);
     el.stage.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
-    // Regla del Hub: scroll normal del trackpad = Pan/Orbit; Ctrl + rueda = Zoom de escala
+    // Regla: en Cámara Libre SIEMPRE es vuelo libre (nunca cambia de escala por rueda/pellizco)
     el.stage.addEventListener('wheel', (ev) => {
       ev.preventDefault();
       unlockAudioOnce();
-      if (ev.ctrlKey || ev.metaKey) {
+      if (state.cameraMode === 'free') {
+        Scene.dollyFree(ev.deltaY);
+      } else if (ev.ctrlKey || ev.metaKey) {
         stopTour();
         const delta = Math.sign(ev.deltaY) * Math.min(0.32, Math.abs(ev.deltaY) * 0.0045);
         state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + delta));
         persistLocalAndCloud();
-      } else if (state.cameraMode === 'free') {
-        Scene.dollyFree(ev.deltaY);
       } else {
         Scene.orbitBy(-ev.deltaX * 0.45, -ev.deltaY * 0.35);
       }
     }, { passive: false });
 
-    // Pellizco táctil para viajar por escalas en móvil
+    // Pellizco táctil: vuelo libre en modo Libre, viaje por escalas en modo Guiada
     el.stage.addEventListener('touchstart', (ev) => {
       if (ev.touches.length === 2) {
         const dx = ev.touches[0].clientX - ev.touches[1].clientX;
@@ -578,13 +591,17 @@
     el.stage.addEventListener('touchmove', (ev) => {
       if (ev.touches.length === 2 && pinchDist > 0) {
         ev.preventDefault();
-        stopTour();
         const dx = ev.touches[0].clientX - ev.touches[1].clientX;
         const dy = ev.touches[0].clientY - ev.touches[1].clientY;
         const nd = Math.hypot(dx, dy);
-        const diff = (pinchDist - nd) * 0.008;
+        if (state.cameraMode === 'free') {
+          Scene.dollyFree((pinchDist - nd) * 2.5);
+        } else {
+          stopTour();
+          const diff = (pinchDist - nd) * 0.008;
+          state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + diff));
+        }
         pinchDist = nd;
-        state.targetLogScale = Math.max(0, Math.min(6, state.targetLogScale + diff));
       }
     }, { passive: false });
 
@@ -647,6 +664,7 @@
     });
     el.btnCloseLm.addEventListener('click', () => {
       state.selectedLmId = null;
+      if (typeof Scene.setSelectedObject === 'function') Scene.setSelectedObject(null);
       el.lmCard.classList.add('hidden');
     });
 
