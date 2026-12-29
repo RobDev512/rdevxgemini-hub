@@ -473,11 +473,23 @@
   // =========================================================================
   // GEOMETRÍA HEXAGONAL (pointy-top odd-r offset)
   // =========================================================================
-  function computeHexMetrics(parentW, rows, cols) {
+  function getEffectiveCanvasScale(cssW, cssH) {
+    const baseDpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+    const vvScale = (window.visualViewport && Number(window.visualViewport.scale) > 1)
+      ? Number(window.visualViewport.scale)
+      : 1;
+    const desired = Math.min(8, Math.max(2, baseDpr * vvScale));
+    const maxDim = Math.max(180, Number(cssW) || 440, Number(cssH) || 300);
+    const maxByPixels = 4096 / maxDim;
+    return Math.max(1, Math.min(desired, maxByPixels));
+  }
+
+  function computeHexMetrics(parentW, maxH, rows, cols) {
     const pad = 8;
     const sqrt3 = Math.sqrt(3);
-    const maxR = (parentW - pad * 2) / (sqrt3 * (cols + 0.5));
-    const R = Math.max(4, Math.min(22, maxR));
+    const maxRW = (parentW - pad * 2) / (sqrt3 * (cols + 0.5));
+    const maxRH = (maxH - pad * 2) / ((rows - 1) * 1.5 + 2);
+    const R = Math.max(3.5, Math.min(maxRW, maxRH));
     const hexW = sqrt3 * R;
     const cssW = Math.ceil(cols * hexW + hexW * 0.5 + pad * 2);
     const cssH = Math.ceil((rows - 1) * (R * 1.5) + R * 2 + pad * 2);
@@ -614,27 +626,34 @@
   }
 
   function resizeAndDrawAll() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const isHex = state.geometry === 'hex';
+    const maxCanvasH = sim.racers.length === 1
+      ? Math.max(280, window.innerHeight - 390)
+      : Math.max(240, Math.round(window.innerHeight * 0.52));
+
     sim.racers.forEach((racer) => {
       const parentW = Math.max(240, racer.cardEl.clientWidth - 32);
       if (isHex) {
-        const m = computeHexMetrics(parentW, state.rows, state.cols);
+        const m = computeHexMetrics(parentW, maxCanvasH, state.rows, state.cols);
         racer.hex = m;
         racer.cellPx = m.hexW;
         racer.cssW = m.cssW;
         racer.cssH = m.cssH;
       } else {
-        const cellPx = Math.max(6, Math.min(34, Math.floor(parentW / state.cols)));
+        const cellPx = Math.max(4, Math.min(parentW / state.cols, maxCanvasH / state.rows));
         racer.hex = null;
         racer.cellPx = cellPx;
         racer.cssW = cellPx * state.cols;
         racer.cssH = cellPx * state.rows;
       }
-      racer.canvas.width = Math.round(racer.cssW * dpr);
-      racer.canvas.height = Math.round(racer.cssH * dpr);
+      const scale = getEffectiveCanvasScale(racer.cssW, racer.cssH);
+      racer.renderScale = scale;
+      racer.canvas.style.width = `${racer.cssW}px`;
+      racer.canvas.style.height = `${racer.cssH}px`;
       racer.canvas.style.aspectRatio = `${racer.cssW} / ${racer.cssH}`;
-      racer.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      racer.canvas.width = Math.max(1, Math.round(racer.cssW * scale));
+      racer.canvas.height = Math.max(1, Math.round(racer.cssH * scale));
+      racer.ctx.setTransform(scale, 0, 0, scale, 0, 0);
       drawRacer(racer);
     });
   }
@@ -1692,10 +1711,18 @@
     });
 
     let resizeTimer = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(resizeAndDrawAll, 120);
-    });
+    const scheduleResize = () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeTimer = null;
+        resizeAndDrawAll();
+      }, 90);
+    };
+    window.addEventListener('resize', scheduleResize);
+    window.addEventListener('orientationchange', scheduleResize);
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', scheduleResize);
+    }
   }
 
   function init() {
