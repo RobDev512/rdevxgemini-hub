@@ -25,6 +25,7 @@
     roomCode: '',
     appTitle: 'Ruleta en Vivo',
     wheelCount: 1,
+    combineAllWheels: false,
     spinSpeed: 'normal',
     visualTheme: 'studio',
     wheelMaterial: 'classic',
@@ -310,7 +311,39 @@
     if (el.liveNoticePicks) {
       el.liveNoticePicks.classList.remove('hidden');
       const picks = Array.isArray(notice.picks) ? notice.picks : [];
-      if (picks.length <= 2) {
+      const pairedMode = !(notice.combineAllWheels || state.combineAllWheels) && state.wheelCount >= 3;
+      const groupsMap = new Map();
+      if (pairedMode) {
+        picks.forEach((p) => {
+          const gIdx = Math.floor((Number(p.wheelIdx) || 0) / 2);
+          if (!groupsMap.has(gIdx)) groupsMap.set(gIdx, []);
+          groupsMap.get(gIdx).push(p);
+        });
+      }
+      if (pairedMode && groupsMap.size >= 2) {
+        const sortedGroups = Array.from(groupsMap.entries()).sort((a, b) => a[0] - b[0]);
+        const cards = sortedGroups.map(([gIdx, gPicks]) => {
+          const lbl = `Rueda ${GROUP_LABELS[gIdx] || (gIdx + 1)}`;
+          const accColor = (gPicks[0] && gPicks[0].color) || '#6366f1';
+          const inner = gPicks.map((p, k) => {
+            const divider = k === 1
+              ? '<div class="text-slate-500 text-[9px] font-bold flex items-center gap-1.5 py-0.5"><span class="h-[1px] flex-1 bg-slate-800"></span><span>ASIGNADO CON</span><span class="h-[1px] flex-1 bg-slate-800"></span></div>'
+              : '';
+            return `${divider}<div class="pl-2 border-l-2" style="border-color:${escapeHtml(p.color)}">
+              <p class="text-[9.5px] uppercase tracking-wider font-extrabold truncate" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p>
+              <p class="text-sm sm:text-base font-black text-white break-words leading-snug">${escapeHtml(p.val)}</p>
+            </div>`;
+          }).join('');
+          return `<div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(accColor)}"></span>
+              <span class="text-[10.5px] font-black uppercase tracking-wider text-slate-300">${escapeHtml(lbl)}</span>
+            </div>
+            ${inner}
+          </div>`;
+        }).join('');
+        el.liveNoticePicks.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">${cards}</div>`;
+      } else if (picks.length <= 2) {
         el.liveNoticePicks.innerHTML = picks.map((p, k) => {
           const divider = k === 1
             ? '<div class="text-slate-400 text-xs font-bold flex items-center justify-center gap-2 py-0.5"><span class="h-[1px] w-8 bg-slate-700"></span><span>ASIGNADO CON</span><span class="h-[1px] w-8 bg-slate-700"></span></div>'
@@ -372,11 +405,41 @@
       const showAuto = Boolean(notice.autoAssigned && picks.length > 0);
       el.liveNoticeAutoBox.classList.toggle('hidden', !showAuto);
       if (showAuto && el.liveNoticeAutoText) {
-        el.liveNoticeAutoText.textContent = picks.map((p) => p.val).join(' → ');
+        if (!state.combineAllWheels && state.wheelCount >= 3) {
+          const gMap = new Map();
+          picks.forEach((p) => {
+            const gIdx = Math.floor((Number(p.wheelIdx) || 0) / 2);
+            if (!gMap.has(gIdx)) gMap.set(gIdx, []);
+            gMap.get(gIdx).push(p.val);
+          });
+          el.liveNoticeAutoText.textContent = Array.from(gMap.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([gIdx, vals]) => `Rueda ${GROUP_LABELS[gIdx] || (gIdx + 1)}: ${vals.join(' → ')}`)
+            .join('  |  ');
+        } else {
+          el.liveNoticeAutoText.textContent = picks.map((p) => p.val).join(' → ');
+        }
       }
     }
     if (el.liveNoticeSummaryList) {
-      if (state.wheelCount >= 2 && typeof STORAGE.buildGroupedResults === 'function') {
+      if (!state.combineAllWheels && state.wheelCount >= 3 && typeof STORAGE.buildPairedResultsByWheel === 'function') {
+        const byWheel = STORAGE.buildPairedResultsByWheel(state.results, state.wheelCount);
+        el.liveNoticeSummaryList.innerHTML = byWheel.map((grp) => {
+          const badges = grp.entries.map((e) =>
+            `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-100 text-xs font-bold">${escapeHtml(e.picks.map((p) => p.val).join(' → '))}${e.autoAssigned ? ' <span class="text-[10px] text-amber-300 font-extrabold">Auto</span>' : ''}</span>`
+          ).join('');
+          return `<div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800/90">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(grp.color || '#6366f1')}"></span>
+                <span class="text-sm font-extrabold text-white truncate">${escapeHtml(grp.groupLabel)}</span>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">${grp.entries.length}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${badges}</div>
+          </div>`;
+        }).join('');
+      } else if (state.wheelCount >= 2 && typeof STORAGE.buildGroupedResults === 'function') {
         const grouped = STORAGE.buildGroupedResults(state.results, 0);
         el.liveNoticeSummaryList.innerHTML = grouped.map((g) => {
           const badges = g.values.map((v) =>
@@ -634,8 +697,11 @@
         const chain = (r.picks || []).map((p) =>
           `<span class="inline-flex items-center gap-1.5 text-xs font-bold text-white"><span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(p.color)}"></span><span>${escapeHtml(p.val)}</span></span>`
         ).join('<span class="text-slate-500 mx-1">→</span>');
+        const grpTag = r.groupLabel
+          ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-800 border border-slate-700/80 text-[10px] font-extrabold text-slate-300 mr-1 shrink-0">${escapeHtml(r.groupLabel)}</span>`
+          : '';
         return `<div class="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800/90 flex items-center justify-between gap-2">
-          <div class="flex items-center flex-wrap gap-1 min-w-0"><span class="text-[10px] font-black text-slate-500 mr-1">${state.results.length - i}.</span>${chain}</div>
+          <div class="flex items-center flex-wrap gap-1 min-w-0"><span class="text-[10px] font-black text-slate-500 mr-1">${state.results.length - i}.</span>${grpTag}${chain}</div>
           <span class="text-[10px] text-slate-500 shrink-0">${r.autoAssigned ? 'Auto' : escapeHtml(r.time || '')}</span>
         </div>`;
       }).join('');
@@ -688,6 +754,7 @@
 
     state.appTitle = String(payload.title || 'Ruleta en Vivo').slice(0, 48);
     state.wheelCount = Math.max(1, Math.min(MAX_WHEELS, Number(payload.wheelCount) || 1));
+    state.combineAllWheels = Boolean(payload.combineAllWheels);
     state.visualTheme = payload.visualTheme || 'studio';
     state.wheelMaterial = payload.wheelMaterial || 'classic';
     state.customPalette = STORAGE.normalizeCustomPalette(payload.customPalette);

@@ -637,6 +637,7 @@ body[data-theme]:not([data-theme="studio"]) #tab-btn-stats.bg-cyan-500 {
   color: var(--ru-accent-text) !important;
 }
 body[data-theme]:not([data-theme="studio"]) #wheel-name-box,
+body[data-theme]:not([data-theme="studio"]) #combine-all-wheels-box,
 body[data-theme]:not([data-theme="studio"]) #wheel-weights-section,
 body[data-theme]:not([data-theme="studio"]) #wheel-items-list > div,
 body[data-theme]:not([data-theme="studio"]) #results-list > div,

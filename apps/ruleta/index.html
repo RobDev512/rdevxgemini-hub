@@ -483,8 +483,25 @@
 
           <!-- PESTAÑA 1: EDITOR UNIFICADO MULTI-RULETA (1 A 6) -->
           <div id="panel-wheels" class="flex flex-col gap-3.5">
-            <!-- Selector de cuál ruleta estás editando (visible cuando hay 2..6 ruletas) -->
+            <!-- Selector de cuál ruleta estás editando (visible cuando hay 2..8 ruletas) -->
             <div id="wheel-selector-tabs" class="hidden flex-wrap gap-1.5 p-1.5 rounded-2xl bg-slate-950/70 border border-slate-800/80"></div>
+
+            <!-- Modo de emparejamiento multi-ruleta (visible solo cuando hay 3..8 ruletas) -->
+            <div id="combine-all-wheels-box" class="hidden p-2.5 px-3 rounded-2xl bg-slate-900/70 border border-slate-800/90">
+              <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
+                    <span>Combinar todas las ruedas entre sí</span>
+                  </p>
+                  <p class="text-[10.5px] text-slate-400 leading-snug">Desactivado: cada rueda (A–D) empareja solo sus 2 anillos. Actívalo para unir todas en un solo resultado.</p>
+                </div>
+                <div class="relative inline-flex items-center shrink-0">
+                  <input type="checkbox" id="combine-all-wheels-toggle" class="sr-only peer" />
+                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
+                </div>
+              </label>
+            </div>
 
             <!-- Nombre de la ruleta activa + botón cuadrado para limpiar solo esta ruleta -->
             <div id="wheel-name-box" class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-slate-950/75 border border-indigo-500/35 focus-within:border-cyan-400 transition">

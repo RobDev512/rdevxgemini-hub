@@ -34,7 +34,8 @@
   // Estado global v4.0
   const state = {
     appTitle: 'Ruleta Universal',
-    wheelCount: 1, // 1..6
+    wheelCount: 1, // 1..8
+    combineAllWheels: false,
     spinSpeed: 'normal', // 'fast' | 'normal' | 'suspense'
     visualTheme: 'studio', // 'studio' | 'neon' | 'casino' | 'minimal' | 'pastel'
     wheelMaterial: 'classic', // 'classic' | 'wood' | 'glass' | 'metal' | 'matte'
@@ -119,6 +120,8 @@
     wheelCountSelect: document.getElementById('wheel-count-select'),
     wheelCountDec: document.getElementById('wheel-count-dec'),
     wheelCountInc: document.getElementById('wheel-count-inc'),
+    combineAllWheelsBox: document.getElementById('combine-all-wheels-box'),
+    combineAllWheelsToggle: document.getElementById('combine-all-wheels-toggle'),
     speedSelect: document.getElementById('speed-select'),
     openThemeBtn: document.getElementById('open-theme-btn'),
     openLiveBtn: document.getElementById('open-live-btn'),
@@ -673,12 +676,51 @@
   // 3. PRESETS, ENLACE COMPARTIBLE (#RDEV=...) Y RESPALDO JSON
   // =========================================================================
 
+  function isIndependentPairsMode() {
+    return !state.combineAllWheels && state.wheelCount >= 3;
+  }
+
+  function splitPicksByWheelGroup(picks) {
+    const groups = WHEEL.getWheelGroups(state.wheelCount);
+    const out = [];
+    groups.forEach((indices, gIdx) => {
+      const groupPicks = (picks || []).filter((p) => indices.includes(p.wheelIdx));
+      if (groupPicks.length > 0) {
+        out.push({
+          groupIdx: gIdx,
+          groupLabel: `Rueda ${GROUP_LABELS[gIdx] || (gIdx + 1)}`,
+          picks: groupPicks,
+        });
+      }
+    });
+    return out;
+  }
+
+  function setCombineAllWheels(enabled) {
+    state.combineAllWheels = Boolean(enabled);
+    saveState();
+    updateUI();
+    renderResults();
+    if (state.liveRoom && state.liveRoom.active) {
+      broadcastLiveRoom(undefined, false);
+    }
+    showToast(
+      state.combineAllWheels
+        ? 'Modo combinado activo: se unirán todas las ruedas en un solo resultado.'
+        : 'Pares independientes: cada rueda (A–D) empareja solo sus 2 anillos.'
+    );
+    return true;
+  }
+
   function applyConfigSnapshot(cfg, sourceLabel = 'Ruleta cargada') {
     const norm = STORAGE.normalizeConfigSnapshot(cfg);
     if (!norm) return false;
 
     state.appTitle = norm.appTitle;
     state.wheelCount = norm.wheelCount;
+    if (typeof norm.combineAllWheels === 'boolean') {
+      state.combineAllWheels = norm.combineAllWheels;
+    }
     if (norm.spinSpeed) state.spinSpeed = norm.spinSpeed;
     if (norm.soundTheme && AUDIO.VALID_SOUND_THEMES.includes(norm.soundTheme)) {
       state.soundTheme = norm.soundTheme;
@@ -982,14 +1024,37 @@
       w.removed.push(itemObj);
     }
 
-    const entry = {
-      id: Date.now() + Math.floor(Math.random() * 1000),
-      picks,
-      autoAssigned: true,
-      time: getTimeStr(),
-    };
+    const timeStr = getTimeStr();
+    const pairedAuto = isIndependentPairsMode() ? splitPicksByWheelGroup(picks) : [];
+    let entry;
 
-    state.results.unshift(entry);
+    if (pairedAuto.length >= 2) {
+      for (let g = pairedAuto.length - 1; g >= 0; g--) {
+        const grp = pairedAuto[g];
+        state.results.unshift({
+          id: Date.now() + Math.floor(Math.random() * 1000) + g,
+          groupIdx: grp.groupIdx,
+          groupLabel: grp.groupLabel,
+          picks: grp.picks,
+          autoAssigned: true,
+          time: timeStr,
+        });
+      }
+      entry = {
+        id: Date.now(),
+        picks,
+        autoAssigned: true,
+        time: timeStr,
+      };
+    } else {
+      entry = {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        picks,
+        autoAssigned: true,
+        time: timeStr,
+      };
+      state.results.unshift(entry);
+    }
     state.lastAutoResult = entry;
     state.highlights.fill(-1);
     state.gameFinished = true;
@@ -1334,21 +1399,44 @@
     }
 
     const resultId = Date.now() + Math.floor(Math.random() * 1000);
-    state.results.unshift({
-      id: resultId,
-      picks: picks.map((p) => {
-        const entry = {
-          wheelIdx: p.wheelIdx,
-          wheelName: p.wheelName,
-          val: p.val,
-          color: p.color,
-        };
-        if (p.image) entry.image = p.image;
-        return entry;
-      }),
-      autoAssigned: false,
-      time: getTimeStr(),
+    const timeStr = getTimeStr();
+    const cleanPicks = picks.map((p) => {
+      const entry = {
+        wheelIdx: p.wheelIdx,
+        wheelName: p.wheelName,
+        val: p.val,
+        color: p.color,
+      };
+      if (p.image) entry.image = p.image;
+      return entry;
     });
+    const pairedGroups = splitPicksByWheelGroup(cleanPicks);
+
+    if (isIndependentPairsMode() && pairedGroups.length >= 2) {
+      for (let g = pairedGroups.length - 1; g >= 0; g--) {
+        const grp = pairedGroups[g];
+        state.results.unshift({
+          id: `${resultId}_g${grp.groupIdx}`,
+          groupIdx: grp.groupIdx,
+          groupLabel: grp.groupLabel,
+          picks: grp.picks,
+          autoAssigned: false,
+          time: timeStr,
+        });
+      }
+    } else {
+      const singleEntry = {
+        id: resultId,
+        picks: cleanPicks,
+        autoAssigned: false,
+        time: timeStr,
+      };
+      if (pairedGroups.length === 1 && state.wheelCount >= 3) {
+        singleEntry.groupIdx = pairedGroups[0].groupIdx;
+        singleEntry.groupLabel = pairedGroups[0].groupLabel;
+      }
+      state.results.unshift(singleEntry);
+    }
 
     state.pendingResult = { id: resultId, picks };
 
@@ -1376,10 +1464,13 @@
       if (!state.fastElimination) {
         const anyWillRemove = picks.some((p) => p.willRemove);
         const nextAutoChain = anyWillRemove ? willNextBeAutoAssign(picks) : null;
+        const winTitle = (isIndependentPairsMode() && pairedGroups.length >= 2)
+          ? `¡Resultados por rueda (${pairedGroups.length})!`
+          : (picks.length > 1 ? `¡Resultados combinados (${picks.length})!` : '¡Opción seleccionada!');
         state.liveRoom.notice = {
           id: 'ntc_win_' + resultId,
           kind: 'winner',
-          title: picks.length > 1 ? `¡Resultados combinados (${picks.length})!` : '¡Opción seleccionada!',
+          title: winTitle,
           subtitle: '',
           picks: picks.map((p) => ({
             wheelIdx: p.wheelIdx,
@@ -1388,6 +1479,7 @@
             color: p.color,
           })),
           autoAssigned: false,
+          combineAllWheels: Boolean(state.combineAllWheels),
           nextAutoTitle: nextAutoChain
             ? (state.wheelCount > 1 ? '¡Solo queda 1 combinación libre!' : '¡Solo queda 1 opción libre!')
             : '',
@@ -1415,6 +1507,7 @@
 
   function willNextBeAutoAssign(picks) {
     if (picks.length !== state.wheelCount) return null;
+    const survivorsByIdx = {};
     const previewParts = [];
     for (let i = 0; i < state.wheelCount; i++) {
       const w = state.wheels[i];
@@ -1424,7 +1517,15 @@
       if (remainingCount !== 1) return null;
       const survivor = w.items.find((_, idx) => idx !== pick.itemIdx);
       if (!survivor) return null;
+      survivorsByIdx[i] = survivor.text;
       previewParts.push(survivor.text);
+    }
+    if (isIndependentPairsMode()) {
+      const groups = WHEEL.getWheelGroups(state.wheelCount);
+      return groups.map((indices, gIdx) => {
+        const lbl = `Rueda ${GROUP_LABELS[gIdx] || (gIdx + 1)}`;
+        return `${lbl}: ${indices.map((idx) => survivorsByIdx[idx]).join(' → ')}`;
+      }).join('  |  ');
     }
     return previewParts.join(' → ');
   }
@@ -1434,12 +1535,46 @@
     if (!res || !res.picks.length) return;
 
     const picks = res.picks;
-    el.modalTitleHeading.textContent =
-      picks.length > 1 ? `🎉 ¡Resultados Combinados (${picks.length})!` : '🎉 ¡Opción Seleccionada!';
+    const pairedGroups = splitPicksByWheelGroup(picks);
+    const usePairedLayout = isIndependentPairsMode() && pairedGroups.length >= 2;
+
+    el.modalTitleHeading.textContent = usePairedLayout
+      ? `¡Resultados por Rueda (${pairedGroups.length})!`
+      : (picks.length > 1 ? `🎉 ¡Resultados Combinados (${picks.length})!` : '🎉 ¡Opción Seleccionada!');
 
     el.modalPicksContainer.innerHTML = '';
 
-    if (picks.length <= 2) {
+    if (usePairedLayout) {
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left';
+      pairedGroups.forEach((grp) => {
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2';
+        const accColor = grp.picks[0] ? grp.picks[0].color : '#6366f1';
+        const innerRows = grp.picks.map((p, k) => {
+          const divider = k === 1
+            ? '<div class="text-slate-500 text-[9px] font-bold flex items-center gap-1.5 py-0.5"><span class="h-[1px] flex-1 bg-slate-800"></span><span>ASIGNADO CON</span><span class="h-[1px] flex-1 bg-slate-800"></span></div>'
+            : '';
+          const avHtml = p.image ? `<img src="${escapeHtml(p.image)}" alt="" class="w-6 h-6 rounded-full object-cover border border-white/40 shrink-0" />` : '';
+          return `${divider}<div class="flex items-center gap-2 pl-2 border-l-2" style="border-color:${p.color}">
+            ${avHtml}
+            <div class="min-w-0">
+              <p class="text-[9.5px] uppercase tracking-wider font-extrabold truncate" style="color:${p.color}">${escapeHtml(p.wheelName)}</p>
+              <p class="text-sm sm:text-base font-black text-white break-words leading-snug">${escapeHtml(p.val)}</p>
+            </div>
+          </div>`;
+        }).join('');
+        card.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${accColor}"></span>
+            <span class="text-[10.5px] font-black uppercase tracking-wider text-slate-300">${escapeHtml(grp.groupLabel)}</span>
+          </div>
+          ${innerRows}
+        `;
+        grid.appendChild(card);
+      });
+      el.modalPicksContainer.appendChild(grid);
+    } else if (picks.length <= 2) {
       picks.forEach((p, k) => {
         if (k === 1) {
           const conn = document.createElement('div');
@@ -1585,7 +1720,14 @@
   function openCompleteModal(autoEntry) {
     if (autoEntry && Array.isArray(autoEntry.picks) && autoEntry.picks.length > 0) {
       el.completeAutoBox.classList.remove('hidden');
-      el.completeAutoText.textContent = autoEntry.picks.map((p) => p.val).join(' → ');
+      if (isIndependentPairsMode()) {
+        const autoGroups = splitPicksByWheelGroup(autoEntry.picks);
+        el.completeAutoText.textContent = autoGroups
+          .map((grp) => `${grp.groupLabel}: ${grp.picks.map((p) => p.val).join(' → ')}`)
+          .join('  |  ');
+      } else {
+        el.completeAutoText.textContent = autoEntry.picks.map((p) => p.val).join(' → ');
+      }
     } else {
       el.completeAutoBox.classList.add('hidden');
     }
@@ -1593,7 +1735,32 @@
     el.completeSummaryList.innerHTML = '';
     const frag = document.createDocumentFragment();
 
-    if (state.wheelCount >= 2) {
+    if (isIndependentPairsMode()) {
+      const byWheel = STORAGE.buildPairedResultsByWheel(state.results, state.wheelCount);
+      byWheel.forEach((grp) => {
+        const row = document.createElement('div');
+        row.className = 'p-3 rounded-2xl bg-slate-900/90 border border-slate-800/90';
+        const badgesHtml = grp.entries
+          .map(
+            (e) =>
+              `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-100 text-xs font-bold">${escapeHtml(e.picks.map((p) => p.val).join(' → '))}${
+                e.autoAssigned ? ' <span class="text-[10px] text-amber-300 font-extrabold">Auto</span>' : ''
+              }</span>`
+          )
+          .join('');
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${grp.color || '#6366f1'}"></span>
+              <span class="text-sm font-extrabold text-white truncate">${escapeHtml(grp.groupLabel)}</span>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">${grp.entries.length}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">${badgesHtml}</div>
+        `;
+        frag.appendChild(row);
+      });
+    } else if (state.wheelCount >= 2) {
       const grouped = STORAGE.buildGroupedResults(state.results, state.groupByIdx);
       grouped.forEach((g) => {
         const row = document.createElement('div');
@@ -2415,7 +2582,45 @@
 
     el.resultsEmpty.classList.add('hidden');
 
-    if (state.wheelCount >= 2) {
+    if (isIndependentPairsMode()) {
+      const byWheel = STORAGE.buildPairedResultsByWheel(state.results, state.wheelCount);
+      if (byWheel.length > 0) {
+        el.groupedResultsSection.classList.remove('hidden');
+        el.resultsListHeading.classList.remove('hidden');
+        el.groupedResultsHeading.textContent = 'Agrupado por rueda (pares independientes)';
+        el.groupByTabs.classList.add('hidden');
+        el.groupedResultsCards.innerHTML = '';
+        const gFrag = document.createDocumentFragment();
+        byWheel.forEach((grp) => {
+          const card = document.createElement('div');
+          card.className = 'p-2.5 rounded-xl bg-slate-900/95 border border-slate-800/90';
+          const chips = grp.entries
+            .map(
+              (e) =>
+                `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-[11px] font-bold">${escapeHtml(e.picks.map((p) => p.val).join(' → '))}${
+                  e.autoAssigned ? ' <span class="text-[9px] text-amber-300 font-black">Auto</span>' : ''
+                }</span>`
+            )
+            .join('');
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${grp.color || '#6366f1'}"></span>
+                <span class="text-xs font-extrabold text-white truncate">${escapeHtml(grp.groupLabel)}</span>
+              </div>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-400 shrink-0">${grp.entries.length}</span>
+            </div>
+            <div class="flex flex-wrap gap-1">${chips}</div>
+          `;
+          gFrag.appendChild(card);
+        });
+        el.groupedResultsCards.appendChild(gFrag);
+      } else {
+        el.groupedResultsSection.classList.add('hidden');
+        el.resultsListHeading.classList.add('hidden');
+      }
+    } else if (state.wheelCount >= 2) {
+      el.groupByTabs.classList.remove('hidden');
       const grouped = STORAGE.buildGroupedResults(state.results, state.groupByIdx);
       if (grouped.length > 0) {
         el.groupedResultsSection.classList.remove('hidden');
@@ -2499,7 +2704,10 @@
         ? '<span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-extrabold shrink-0">⚡ Auto</span>'
         : `<span class="text-[11px] text-slate-500 font-medium shrink-0">${escapeHtml(entry.time || '')}</span>`;
 
-      card.innerHTML = `<div class="min-w-0 flex-1 flex flex-wrap items-center gap-1">${picksHtml}</div>${autoBadge}`;
+      const groupChip = entry.groupLabel
+        ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-800 border border-slate-700/80 text-[10px] font-extrabold text-slate-300 shrink-0">${escapeHtml(entry.groupLabel)}</span>`
+        : '';
+      card.innerHTML = `<div class="min-w-0 flex-1 flex flex-wrap items-center gap-1">${groupChip}${picksHtml}</div>${autoBadge}`;
       frag.appendChild(card);
     });
     el.resultsList.appendChild(frag);
@@ -2614,6 +2822,13 @@
     }
     if (el.wheelCountDec) el.wheelCountDec.disabled = busy || nWheels <= 1;
     if (el.wheelCountInc) el.wheelCountInc.disabled = busy || nWheels >= MAX_WHEELS;
+    if (el.combineAllWheelsBox) {
+      el.combineAllWheelsBox.classList.toggle('hidden', nWheels < 3);
+    }
+    if (el.combineAllWheelsToggle) {
+      el.combineAllWheelsToggle.checked = Boolean(state.combineAllWheels);
+      el.combineAllWheelsToggle.disabled = busy;
+    }
 
     el.speedSelect.value = state.spinSpeed;
     renderWheelsBadgesRow();
@@ -3946,6 +4161,9 @@
     if (el.wheelCountInc) {
       el.wheelCountInc.addEventListener('click', () => setWheelCount(state.wheelCount + 1));
     }
+    if (el.combineAllWheelsToggle) {
+      el.combineAllWheelsToggle.addEventListener('change', (e) => setCombineAllWheels(e.target.checked));
+    }
 
     // Selector de velocidad
     el.speedSelect.addEventListener('change', (e) => {
@@ -4764,6 +4982,7 @@
   window.RULETA_API = {
     getState: () => state,
     setWheelCount,
+    setCombineAllWheels,
     setVisualTheme,
     setWheelMaterial,
     setFastElimination,

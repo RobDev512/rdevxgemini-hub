@@ -121,6 +121,7 @@
       subtitle: String(raw.subtitle || '').slice(0, 160),
       picks: cleanPicks,
       autoAssigned: Boolean(raw.autoAssigned),
+      combineAllWheels: Boolean(raw.combineAllWheels),
       nextAutoTitle: String(raw.nextAutoTitle || '').slice(0, 80),
       nextAutoChain: String(raw.nextAutoChain || '').slice(0, 140),
       showAt: Number(raw.showAt) || 0,
@@ -143,17 +144,22 @@
         weight: clampWeight(it && it.weight),
       })),
     }));
-    const cleanResults = ((state.results || []).slice(0, 60)).map((r) => ({
-      id: r.id,
-      autoAssigned: Boolean(r.autoAssigned),
-      time: r.time || '',
-      picks: (r.picks || []).map((p) => ({
-        wheelIdx: Number(p.wheelIdx) || 0,
-        wheelName: String(p.wheelName || ''),
-        val: String(p.val || ''),
-        color: String(p.color || '#6366f1'),
-      })),
-    }));
+    const cleanResults = ((state.results || []).slice(0, 60)).map((r) => {
+      const entry = {
+        id: r.id,
+        autoAssigned: Boolean(r.autoAssigned),
+        time: r.time || '',
+        picks: (r.picks || []).map((p) => ({
+          wheelIdx: Number(p.wheelIdx) || 0,
+          wheelName: String(p.wheelName || ''),
+          val: String(p.val || ''),
+          color: String(p.color || '#6366f1'),
+        })),
+      };
+      if (typeof r.groupIdx === 'number') entry.groupIdx = r.groupIdx;
+      if (typeof r.groupLabel === 'string' && r.groupLabel) entry.groupLabel = r.groupLabel.slice(0, 24);
+      return entry;
+    });
     return {
       type: 'ruleta_live_v4',
       version: APP_VERSION,
@@ -161,6 +167,7 @@
       title: String(state.appTitle || 'Ruleta Universal').slice(0, 48),
       updatedAt: Date.now(),
       wheelCount: n,
+      combineAllWheels: Boolean(state.combineAllWheels),
       spinSpeed: VALID_SPEEDS.includes(state.spinSpeed) ? state.spinSpeed : 'normal',
       visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
       wheelMaterial: VALID_WHEEL_MATERIALS.includes(state.wheelMaterial) ? state.wheelMaterial : 'classic',
@@ -383,7 +390,7 @@
   function normalizeResultEntry(entry, wheels) {
     if (!entry || typeof entry !== 'object') return null;
     if (Array.isArray(entry.picks) && entry.picks.length > 0) {
-      return {
+      const out = {
         id: entry.id || Date.now() + Math.floor(Math.random() * 1000),
         picks: entry.picks
           .filter((p) => p && typeof p.val === 'string' && p.val.trim())
@@ -401,6 +408,9 @@
         autoAssigned: Boolean(entry.autoAssigned),
         time: entry.time || '',
       };
+      if (typeof entry.groupIdx === 'number') out.groupIdx = entry.groupIdx;
+      if (typeof entry.groupLabel === 'string' && entry.groupLabel) out.groupLabel = entry.groupLabel.slice(0, 24);
+      return out;
     }
     // Migración transparente de entradas v3.1 / v2
     const picks = [];
@@ -458,6 +468,7 @@
         }
 
         if (typeof saved.gameFinished === 'boolean') state.gameFinished = saved.gameFinished;
+        if (typeof saved.combineAllWheels === 'boolean') state.combineAllWheels = saved.combineAllWheels;
         if (VALID_SPEEDS.includes(saved.spinSpeed)) state.spinSpeed = saved.spinSpeed;
 
         state.wheels = extractWheelsFromSaved(saved);
@@ -522,6 +533,7 @@
         JSON.stringify({
           appTitle: state.appTitle,
           wheelCount: state.wheelCount,
+          combineAllWheels: Boolean(state.combineAllWheels),
           mode: state.wheelCount <= 2 ? state.wheelCount : 2, // espejo retrocompatible
           spinSpeed: state.spinSpeed,
           gameFinished: state.gameFinished,
@@ -569,6 +581,7 @@
       savedAt: new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }),
       appTitle: state.appTitle,
       wheelCount: state.wheelCount,
+      combineAllWheels: Boolean(state.combineAllWheels),
       mode: state.wheelCount,
       spinSpeed: state.spinSpeed,
       wheels: activeWheels,
@@ -606,6 +619,7 @@
     return {
       appTitle: typeof cfg.appTitle === 'string' && cfg.appTitle.trim() ? cfg.appTitle.trim().slice(0, 48) : 'Ruleta Universal',
       wheelCount,
+      combineAllWheels: typeof cfg.combineAllWheels === 'boolean' ? cfg.combineAllWheels : null,
       spinSpeed: VALID_SPEEDS.includes(cfg.spinSpeed) ? cfg.spinSpeed : null,
       soundTheme: cfg.soundTheme || null,
       visualTheme: VALID_VISUAL_THEMES.includes(cfg.visualTheme) ? cfg.visualTheme : null,
@@ -661,6 +675,9 @@
     if (state.fastElimination) {
       compact.fe = 1;
     }
+    if (state.combineAllWheels) {
+      compact.ca = 1;
+    }
     if (state.customPalette && state.customPalette.enabled && Array.isArray(state.customPalette.colors) && state.customPalette.colors.length >= MIN_CUSTOM_COLORS) {
       compact.cp = state.customPalette.colors.slice(0, MAX_CUSTOM_COLORS).map((c) => sanitizeHexColor(c).replace('#', ''));
     }
@@ -702,6 +719,7 @@
         visualTheme: VALID_VISUAL_THEMES.includes(decoded.vt) ? decoded.vt : null,
         wheelMaterial: VALID_WHEEL_MATERIALS.includes(decoded.wm) ? decoded.wm : null,
         fastElimination: decoded.fe === 1 ? true : null,
+        combineAllWheels: decoded.ca === 1 ? true : false,
         customPalette: Array.isArray(decoded.cp) && decoded.cp.length >= MIN_CUSTOM_COLORS
           ? normalizeCustomPalette({ enabled: true, colors: decoded.cp })
           : null,
@@ -783,8 +801,55 @@
     return Array.from(map.values());
   }
 
+  function buildPairedResultsByWheel(results, wheelCount) {
+    const labels = ['A', 'B', 'C', 'D'];
+    const map = new Map();
+    const ordered = [...(results || [])].reverse();
+    ordered.forEach((entry) => {
+      if (!entry || !Array.isArray(entry.picks) || entry.picks.length === 0) return;
+      const firstPick = entry.picks[0];
+      const gIdx = typeof entry.groupIdx === 'number'
+        ? entry.groupIdx
+        : Math.floor((Number(firstPick.wheelIdx) || 0) / 2);
+      const label = (typeof entry.groupLabel === 'string' && entry.groupLabel)
+        ? entry.groupLabel
+        : `Rueda ${labels[gIdx] || (gIdx + 1)}`;
+      if (!map.has(gIdx)) {
+        map.set(gIdx, {
+          groupIdx: gIdx,
+          groupLabel: label,
+          color: firstPick.color || '#6366f1',
+          entries: [],
+        });
+      }
+      map.get(gIdx).entries.push(entry);
+    });
+    return Array.from(map.values()).sort((a, b) => a.groupIdx - b.groupIdx);
+  }
+
   function formatWhatsAppText(state) {
     const lines = [`🎡 *${state.appTitle}*`, '📋 *Resultados del sorteo*', ''];
+
+    if (!state.combineAllWheels && state.wheelCount >= 3) {
+      const byWheel = buildPairedResultsByWheel(state.results, state.wheelCount);
+      if (byWheel.length > 0) {
+        byWheel.forEach((grp, gPos) => {
+          if (gPos > 0) lines.push('');
+          lines.push(`*${grp.groupLabel}*`);
+          grp.entries.forEach((entry) => {
+            const sfx = entry.autoAssigned ? ' _(auto)_' : '';
+            if (entry.picks.length >= 2) {
+              const first = entry.picks[0].val;
+              const rest = entry.picks.slice(1).map((p) => p.val).join(' → ');
+              lines.push(`• *${first}* → ${rest}${sfx}`);
+            } else {
+              lines.push(`• *${entry.picks[0].val}*${sfx}`);
+            }
+          });
+        });
+        return lines.join('\n').trim();
+      }
+    }
 
     if (state.wheelCount >= 2) {
       const grouped = buildGroupedResults(state.results, state.groupByIdx);
@@ -855,24 +920,52 @@
     const dateStamp = new Date().toISOString().slice(0, 10);
     const baseFile = `${sanitizeFilename(state.appTitle)}_resultados_${dateStamp}`;
 
-    const header = ['#', ...names, 'Tipo', 'Hora'];
-    const rows = ordered.map((r, i) => {
-      const tipo = r.autoAssigned ? 'Automática (descarte)' : 'Giro';
-      const cols = Array.from({ length: count }, (_, wIdx) => {
-        const found = (r.picks || []).find((p) => p.wheelIdx === wIdx);
-        return found ? found.val : '';
-      });
-      return [i + 1, ...cols, tipo, r.time || ''];
-    });
+    const independentPairs = !state.combineAllWheels && count >= 3;
+    let header;
+    let rows;
+    let groupedRows = [];
+    let sheet2Header = [];
+    let sheet2Name = 'Agrupado';
 
-    const grouped = count >= 2 ? buildGroupedResults(state.results, state.groupByIdx) : [];
-    const groupKeyName = names[state.groupByIdx] || names[0];
-    const otherNames = names.filter((_, idx) => idx !== state.groupByIdx).join(' · ') || 'Asignaciones';
-    const groupedRows = grouped.map((g) => [
-      g.key,
-      g.values.length,
-      g.values.map((v) => v.val + (v.auto ? ' (auto)' : '')).join(', '),
-    ]);
+    if (independentPairs) {
+      header = ['#', 'Rueda', 'Anillo Exterior', 'Anillo Interior', 'Tipo', 'Hora'];
+      const labels = ['A', 'B', 'C', 'D'];
+      rows = ordered.map((r, i) => {
+        const tipo = r.autoAssigned ? 'Automática (descarte)' : 'Giro';
+        const firstPick = (r.picks && r.picks[0]) || { wheelIdx: 0, val: '' };
+        const gIdx = typeof r.groupIdx === 'number' ? r.groupIdx : Math.floor((Number(firstPick.wheelIdx) || 0) / 2);
+        const label = r.groupLabel || `Rueda ${labels[gIdx] || (gIdx + 1)}`;
+        const secondPick = (r.picks && r.picks[1]) || { val: '' };
+        return [i + 1, label, firstPick.val || '', secondPick.val || '', tipo, r.time || ''];
+      });
+      const byWheel = buildPairedResultsByWheel(state.results, count);
+      sheet2Name = 'Por Rueda';
+      sheet2Header = ['Rueda', 'Cantidad', 'Asignaciones'];
+      groupedRows = byWheel.map((grp) => [
+        grp.groupLabel,
+        grp.entries.length,
+        grp.entries.map((e) => e.picks.map((p) => p.val).join(' → ') + (e.autoAssigned ? ' (auto)' : '')).join(', '),
+      ]);
+    } else {
+      header = ['#', ...names, 'Tipo', 'Hora'];
+      rows = ordered.map((r, i) => {
+        const tipo = r.autoAssigned ? 'Automática (descarte)' : 'Giro';
+        const cols = Array.from({ length: count }, (_, wIdx) => {
+          const found = (r.picks || []).find((p) => p.wheelIdx === wIdx);
+          return found ? found.val : '';
+        });
+        return [i + 1, ...cols, tipo, r.time || ''];
+      });
+      const grouped = count >= 2 ? buildGroupedResults(state.results, state.groupByIdx) : [];
+      const groupKeyName = names[state.groupByIdx] || names[0];
+      const otherNames = names.filter((_, idx) => idx !== state.groupByIdx).join(' · ') || 'Asignaciones';
+      sheet2Header = [groupKeyName, 'Cantidad', otherNames];
+      groupedRows = grouped.map((g) => [
+        g.key,
+        g.values.length,
+        g.values.map((v) => v.val + (v.auto ? ' (auto)' : '')).join(', '),
+      ]);
+    }
 
     if (window.XLSX && window.XLSX.utils) {
       try {
@@ -885,18 +978,15 @@
           header,
           ...rows,
         ]);
-        ws['!cols'] = [
-          { wch: 5 },
-          ...names.map(() => ({ wch: 26 })),
-          { wch: 22 },
-          { wch: 10 },
-        ];
+        ws['!cols'] = independentPairs
+          ? [{ wch: 5 }, { wch: 14 }, { wch: 26 }, { wch: 26 }, { wch: 22 }, { wch: 10 }]
+          : [{ wch: 5 }, ...names.map(() => ({ wch: 26 })), { wch: 22 }, { wch: 10 }];
         XLSX.utils.book_append_sheet(wb, ws, 'Resultados');
 
         if (groupedRows.length > 0) {
-          const ws2 = XLSX.utils.aoa_to_sheet([[groupKeyName, 'Cantidad', otherNames], ...groupedRows]);
+          const ws2 = XLSX.utils.aoa_to_sheet([sheet2Header, ...groupedRows]);
           ws2['!cols'] = [{ wch: 28 }, { wch: 10 }, { wch: 54 }];
-          XLSX.utils.book_append_sheet(wb, ws2, 'Agrupado');
+          XLSX.utils.book_append_sheet(wb, ws2, sheet2Name);
         }
 
         const filename = `${baseFile}.xlsx`;
@@ -913,7 +1003,7 @@
     };
     const csvLines = [header, ...rows].map((r) => r.map(csvCell).join(','));
     if (groupedRows.length > 0) {
-      csvLines.push('', [groupKeyName, 'Cantidad', otherNames].map(csvCell).join(','));
+      csvLines.push('', sheet2Header.map(csvCell).join(','));
       groupedRows.forEach((r) => csvLines.push(r.map(csvCell).join(',')));
     }
     const filename = `${baseFile}.csv`;
@@ -971,6 +1061,7 @@
     buildShareUrl,
     readShareHash,
     buildGroupedResults,
+    buildPairedResultsByWheel,
     formatWhatsAppText,
     copyTextReliable,
     exportResultsExcel,
