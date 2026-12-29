@@ -1,10 +1,10 @@
 /**
  * =========================================================================
- * TORNEO EN VIVO v1.4 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
+ * TORNEO EN VIVO v1.5 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
  * - Con ?room=CODIGO: consulta la sala Room_<CODIGO> cada 12s y permite arbitrar
  *   al Organizador dueño de la sala (o al Admin Maestro del Hub).
  * - Sin ?room=: conserva la compatibilidad con el torneo por defecto (App_brackets).
- * - Soporta Fase de Grupos / Round-Robin en vivo y Llaves de Eliminación Directa.
+ * - Soporta Fase de Grupos, Eliminación Directa, Doble Eliminación y Modo Marcador TV.
  * =========================================================================
  */
 (function () {
@@ -13,6 +13,8 @@
   const AUDIO = window.BRACKETS_AUDIO;
   const STORAGE = window.BRACKETS_STORAGE;
   const GROUPS = window.BRACKETS_GROUPS;
+  const DOUBLE_ELIM = window.BRACKETS_DOUBLE_ELIM;
+  const TV = window.BRACKETS_TV;
   const ROOMS = window.BRACKETS_ROOMS;
   const REFRESH_INTERVAL_MS = 12000;
   const roomCodeParam = ROOMS
@@ -37,6 +39,7 @@
     liveStatusPill: document.getElementById('live-status-pill'),
     liveRoomBadge: document.getElementById('live-room-badge'),
     liveRefreshBtn: document.getElementById('live-refresh-btn'),
+    tvModeBtn: document.getElementById('tv-mode-btn'),
     liveCopyLinkBtn: document.getElementById('live-copy-link-btn'),
     rdevAuthBtn: document.getElementById('rdev-auth-btn'),
 
@@ -77,6 +80,16 @@
     liveConsCanvasWrap: document.getElementById('live-cons-canvas-wrap'),
     liveConsConnectors: document.getElementById('live-cons-connectors'),
     liveConsBoard: document.getElementById('live-cons-board'),
+    liveDeWrap: document.getElementById('live-de-wrap'),
+    liveDeWinnersCanvasWrap: document.getElementById('live-de-winners-canvas-wrap'),
+    liveDeWinnersConnectors: document.getElementById('live-de-winners-connectors'),
+    liveDeWinnersBoard: document.getElementById('live-de-winners-board'),
+    liveDeLosersCanvasWrap: document.getElementById('live-de-losers-canvas-wrap'),
+    liveDeLosersConnectors: document.getElementById('live-de-losers-connectors'),
+    liveDeLosersBoard: document.getElementById('live-de-losers-board'),
+    liveDeGfMatch: document.getElementById('live-de-gf-match'),
+    liveDeGfResetWrap: document.getElementById('live-de-gf-reset-wrap'),
+    liveDeGfResetMatch: document.getElementById('live-de-gf-reset-match'),
 
     liveTeamsSection: document.getElementById('live-teams-section'),
     liveTeamsGrid: document.getElementById('live-teams-grid'),
@@ -313,7 +326,28 @@
   }
 
   function handlePickWinner(tree, roundIdx, matchIdx, side) {
-    if (!canReferee() || !active || !active.bracket) return;
+    if (!canReferee() || !active) return;
+
+    if (tree === 'de_winners' || tree === 'de_losers' || tree === 'de_gf' || tree === 'de_gf_reset') {
+      if (!DOUBLE_ELIM || !active.doubleElim) return;
+      const res = DOUBLE_ELIM.selectMatchWinner(active.doubleElim, tree, roundIdx, matchIdx, side);
+      if (!res.changed) return;
+      if (res.resetTriggered) {
+        AUDIO.playAdvance();
+        showToast('Reset de Gran Final activado.');
+      } else if (res.isChampionDecided && (tree === 'de_gf' || tree === 'de_gf_reset')) {
+        AUDIO.playChampion();
+        launchConfetti();
+        showToast('Campeón: ' + res.summary.champion.name);
+      } else {
+        AUDIO.playAdvance();
+      }
+      renderAll();
+      pushLiveUpdate();
+      return;
+    }
+
+    if (!active.bracket) return;
     const b = active.bracket;
     const isThird = tree === 'third';
     const isCons = tree === 'cons';
@@ -409,9 +443,12 @@
       );
     }
 
-    const boxAttr = (tree === 'main' || tree === 'cons') ? ' data-match-box="' + roundKey + '_' + matchIdx + '"' : '';
+    const boxAttr = (tree === 'main' || tree === 'cons' || tree === 'de_winners' || tree === 'de_losers') ? ' data-match-box="' + roundKey + '_' + matchIdx + '"' : '';
+    const extraCls = tree === 'de_losers'
+      ? ' is-losers'
+      : (tree === 'de_gf' ? ' is-gf' : (tree === 'de_gf_reset' ? ' is-gf-reset' : (isConsolation ? ' is-consolation' : '')));
     return (
-      '<div class="bracket-match' + (isConsolation ? ' is-consolation' : '') + (isFinal ? ' is-final' : '') + (ready ? ' is-ready' : '') + '"' + boxAttr + '>' +
+      '<div class="bracket-match' + extraCls + (isFinal ? ' is-final' : '') + (ready ? ' is-ready' : '') + '"' + boxAttr + '>' +
         slotHtml(match.a, 'a', aWon, aLost, match.scoreA) +
         slotHtml(match.b, 'b', bWon, bLost, match.scoreB) +
       '</div>'
@@ -437,7 +474,7 @@
     }).join('');
   }
 
-  function drawConnectors(wrapEl, svgEl, boardEl, rounds, isConsolation) {
+  function drawConnectors(wrapEl, svgEl, boardEl, rounds, isConsolation, isDoubleElimLosers) {
     if (!wrapEl || !svgEl || !boardEl || !Array.isArray(rounds) || rounds.length < 2) {
       if (svgEl) svgEl.innerHTML = '';
       return;
@@ -447,14 +484,15 @@
     svgEl.setAttribute('viewBox', '0 0 ' + Math.ceil(wrapRect.width) + ' ' + Math.ceil(wrapRect.height));
     svgEl.setAttribute('width', String(Math.ceil(wrapRect.width)));
     svgEl.setAttribute('height', String(Math.ceil(wrapRect.height)));
-    const defaultStroke = isConsolation ? 'rgba(192,132,252,0.34)' : 'rgba(56,189,248,0.34)';
-    const wonStroke = isConsolation ? '#c084fc' : '#34d399';
+    const defaultStroke = (isConsolation || isDoubleElimLosers) ? 'rgba(192,132,252,0.34)' : 'rgba(56,189,248,0.34)';
+    const wonStroke = (isConsolation || isDoubleElimLosers) ? '#c084fc' : '#34d399';
     const paths = [];
     for (let r = 0; r < rounds.length - 1; r++) {
       const ms = rounds[r].matches;
       for (let m = 0; m < ms.length; m++) {
+        const nextM = (isDoubleElimLosers && r % 2 === 0) ? m : Math.floor(m / 2);
         const f = boardEl.querySelector('[data-match-box="' + r + '_' + m + '"]');
-        const t = boardEl.querySelector('[data-match-box="' + (r + 1) + '_' + Math.floor(m / 2) + '"]');
+        const t = boardEl.querySelector('[data-match-box="' + (r + 1) + '_' + nextM + '"]');
         if (!f || !t) continue;
         const fr = f.getBoundingClientRect();
         const tr = t.getBoundingClientRect();
@@ -474,22 +512,34 @@
     if (connectorRaf) cancelAnimationFrame(connectorRaf);
     connectorRaf = requestAnimationFrame(function () {
       connectorRaf = null;
-      if (!active || !active.bracket) return;
-      drawConnectors(el.liveBracketCanvasWrap, el.liveBracketConnectors, el.liveBracketBoard, active.bracket.rounds, false);
+      if (!active) return;
+      if (active.bracketFormat === 'double' && active.doubleElim) {
+        drawConnectors(el.liveDeWinnersCanvasWrap, el.liveDeWinnersConnectors, el.liveDeWinnersBoard, active.doubleElim.winners.rounds, false, false);
+        drawConnectors(el.liveDeLosersCanvasWrap, el.liveDeLosersConnectors, el.liveDeLosersBoard, active.doubleElim.losers.rounds, true, true);
+        return;
+      }
+      if (!active.bracket) return;
+      drawConnectors(el.liveBracketCanvasWrap, el.liveBracketConnectors, el.liveBracketBoard, active.bracket.rounds, false, false);
       if (active.consolationEnabled !== false && active.bracket.consolation) {
-        drawConnectors(el.liveConsCanvasWrap, el.liveConsConnectors, el.liveConsBoard, active.bracket.consolation.rounds, true);
+        drawConnectors(el.liveConsCanvasWrap, el.liveConsConnectors, el.liveConsBoard, active.bracket.consolation.rounds, true, false);
       }
     });
   }
 
   function renderUpNext() {
+    const hasDouble = Boolean(DOUBLE_ELIM && active && active.bracketFormat === 'double' && active.doubleElim);
     const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
     const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
-    if (!hasBracket && !hasGroups) {
+    if (!hasBracket && !hasGroups && !hasDouble) {
       el.liveUpNextSection.classList.add('hidden');
       return;
     }
     const items = [];
+    if (hasDouble) {
+      DOUBLE_ELIM.getPendingMatches(active.doubleElim).forEach(function (it) {
+        items.push({ label: it.label, tree: it.tree, r: it.roundIdx, m: it.matchIdx, match: it.match, color: it.color });
+      });
+    }
     if (hasGroups) {
       const gs = active.groupStage;
       const allowDraws = gs.config && gs.config.allowDraws !== false;
@@ -508,7 +558,7 @@
         }
       });
     }
-    if (hasBracket) {
+    if (!hasDouble && hasBracket) {
       const b = active.bracket;
       b.rounds.forEach(function (rnd, rIdx) {
         rnd.matches.forEach(function (m, mIdx) {
@@ -731,15 +781,17 @@
 
   function renderAll() {
     updateRoleUI();
+    const isDouble = Boolean(DOUBLE_ELIM && active && active.bracketFormat === 'double' && active.doubleElim && active.doubleElim.winners);
     const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
     const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
-    if (!hasBracket && !hasGroups) {
+    if (!isDouble && !hasBracket && !hasGroups) {
       el.liveEmpty.classList.remove('hidden');
       el.liveChampionBanner.classList.add('hidden');
       el.liveUpNextSection.classList.add('hidden');
       if (el.liveGroupsSection) el.liveGroupsSection.classList.add('hidden');
       el.liveBracketSection.classList.add('hidden');
       renderTeams();
+      if (TV && typeof TV.refresh === 'function') TV.refresh();
       return;
     }
 
@@ -750,13 +802,58 @@
     renderUpNext();
     renderGroups();
 
-    el.liveBracketSection.classList.toggle('hidden', !hasBracket);
-    if (!hasBracket) {
+    el.liveBracketSection.classList.toggle('hidden', !isDouble && !hasBracket);
+    if (!isDouble && !hasBracket) {
       el.liveChampionBanner.classList.add('hidden');
       renderTeams();
+      if (TV && typeof TV.refresh === 'function') TV.refresh();
       return;
     }
 
+    const singleScrollWrap = el.liveBracketCanvasWrap ? el.liveBracketCanvasWrap.parentElement : null;
+    if (isDouble) {
+      if (singleScrollWrap) singleScrollWrap.classList.add('hidden');
+      el.liveThirdWrap.classList.add('hidden');
+      el.liveConsWrap.classList.add('hidden');
+      if (el.liveDeWrap) el.liveDeWrap.classList.remove('hidden');
+
+      const de = active.doubleElim;
+      renderTreeInto(el.liveDeWinnersBoard, de.winners.rounds, 'de_winners', false);
+      renderTreeInto(el.liveDeLosersBoard, de.losers.rounds, 'de_losers', true);
+      el.liveDeGfMatch.innerHTML = buildMatchCardHtml(de.grandFinal, 'de_gf', '0', 0, true, false);
+      const showReset = Boolean(de.grandFinalReset && de.grandFinalReset.active);
+      if (el.liveDeGfResetWrap) el.liveDeGfResetWrap.classList.toggle('hidden', !showReset);
+      if (showReset && el.liveDeGfResetMatch) {
+        el.liveDeGfResetMatch.innerHTML = buildMatchCardHtml(de.grandFinalReset, 'de_gf_reset', '0', 0, true, false);
+      }
+
+      const sum = DOUBLE_ELIM.getSummary(de);
+      if (sum && sum.champion) {
+        el.liveChampionBanner.classList.remove('hidden');
+        el.liveChampionName.textContent = sum.champion.name;
+        el.liveChampionMembers.textContent = Array.isArray(sum.champion.members) && sum.champion.members.length
+          ? sum.champion.members.join(' · ')
+          : '';
+        el.liveRunnerupName.textContent = sum.runnerUp ? sum.runnerUp.name : '—';
+        if (sum.third) {
+          el.liveThirdBadge.classList.remove('hidden');
+          el.liveThirdName.textContent = sum.third.name;
+        } else {
+          el.liveThirdBadge.classList.add('hidden');
+        }
+        el.liveConsBadge.classList.add('hidden');
+      } else {
+        el.liveChampionBanner.classList.add('hidden');
+      }
+
+      renderTeams();
+      scheduleConnectors();
+      if (TV && typeof TV.refresh === 'function') TV.refresh();
+      return;
+    }
+
+    if (singleScrollWrap) singleScrollWrap.classList.remove('hidden');
+    if (el.liveDeWrap) el.liveDeWrap.classList.add('hidden');
     const b = active.bracket;
     renderTreeInto(el.liveBracketBoard, b.rounds, 'main', false);
 
@@ -796,6 +893,7 @@
 
     renderTeams();
     scheduleConnectors();
+    if (TV && typeof TV.refresh === 'function') TV.refresh();
   }
 
   // =========================================================================
@@ -857,7 +955,7 @@
 
     // Respaldo local si aún no se sube a Sheets
     const local = STORAGE.loadState();
-    if (local && (local.bracket || local.groupStage)) {
+    if (local && (local.bracket || local.doubleElim || local.groupStage)) {
       active = local;
       el.liveUpdatedAt.textContent = 'Copia local (aún no en Sheets)';
       renderAll();
@@ -877,6 +975,11 @@
     });
 
     el.liveRefreshBtn.addEventListener('click', function () { fetchLiveData(true); });
+    if (el.tvModeBtn) {
+      el.tvModeBtn.addEventListener('click', function () {
+        if (TV && typeof TV.open === 'function') TV.open();
+      });
+    }
     el.liveCopyLinkBtn.addEventListener('click', function () {
       STORAGE.copyTextReliable(window.location.href).then(function (ok) {
         if (ok) showToast('Enlace en vivo copiado para compartir.');
@@ -896,7 +999,7 @@
     }
 
     function onScore(e) {
-      if (!canReferee() || !active || !active.bracket) return;
+      if (!canReferee() || !active) return;
       const inp = e.target.closest('[data-score-tree]');
       if (!inp) return;
       const tree = inp.getAttribute('data-score-tree');
@@ -904,9 +1007,13 @@
       const mIdx = parseInt(inp.getAttribute('data-score-match'), 10);
       const side = inp.getAttribute('data-score-side');
       let match = null;
-      if (tree === 'third') match = active.bracket.thirdPlace;
-      else if (tree === 'cons') match = active.bracket.consolation && active.bracket.consolation.rounds[rIdx] && active.bracket.consolation.rounds[rIdx].matches[mIdx];
-      else match = active.bracket.rounds[rIdx] && active.bracket.rounds[rIdx].matches[mIdx];
+      if (tree === 'de_winners' || tree === 'de_losers' || tree === 'de_gf' || tree === 'de_gf_reset') {
+        match = DOUBLE_ELIM && active.doubleElim ? DOUBLE_ELIM.findMatch(active.doubleElim, tree, rIdx, mIdx) : null;
+      } else if (active.bracket) {
+        if (tree === 'third') match = active.bracket.thirdPlace;
+        else if (tree === 'cons') match = active.bracket.consolation && active.bracket.consolation.rounds[rIdx] && active.bracket.consolation.rounds[rIdx].matches[mIdx];
+        else match = active.bracket.rounds[rIdx] && active.bracket.rounds[rIdx].matches[mIdx];
+      }
       if (!match) return;
       if (side === 'a') match.scoreA = inp.value;
       else match.scoreB = inp.value;
@@ -918,6 +1025,10 @@
       container.addEventListener('click', onPick);
       container.addEventListener('input', onScore);
     });
+    if (el.liveDeWrap) {
+      el.liveDeWrap.addEventListener('click', onPick);
+      el.liveDeWrap.addEventListener('input', onScore);
+    }
 
     if (el.liveGroupsFilterBar) {
       el.liveGroupsFilterBar.addEventListener('click', function (e) {
@@ -987,6 +1098,33 @@
     }
     window.addEventListener('rdev:admin-changed', renderAll);
     window.addEventListener('brackets:org-changed', renderAll);
+    if (TV && typeof TV.init === 'function') {
+      TV.init({
+        getState: function () { return active || {}; },
+        canEdit: function () { return canReferee(); },
+        getRoomCode: function () { return roomCodeParam || ''; },
+        onScoreChange: function (target, side, val) {
+          if (!canReferee() || !active) return;
+          if (target.kind === 'group' && active.groupStage) {
+            const gm = active.groupStage.groups[target.groupIdx] &&
+              active.groupStage.groups[target.groupIdx].rounds[target.roundIdx] &&
+              active.groupStage.groups[target.groupIdx].rounds[target.roundIdx].matches[target.matchIdx];
+            if (!gm) return;
+            if (side === 'a') gm.scoreA = val;
+            else gm.scoreB = val;
+          } else if (target.match) {
+            if (side === 'a') target.match.scoreA = val;
+            else target.match.scoreB = val;
+          }
+          renderAll();
+          clearTimeout(scoreSaveTimer);
+          scoreSaveTimer = setTimeout(pushLiveUpdate, 900);
+        },
+        onPickWinner: function (target, side) {
+          handlePickWinner(target.tree, target.roundIdx, target.matchIdx, side);
+        },
+      });
+    }
     fetchLiveData(false);
     refreshTimer = setInterval(function () { fetchLiveData(false); }, REFRESH_INTERVAL_MS);
   }

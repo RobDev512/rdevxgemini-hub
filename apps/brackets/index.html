@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Torneo &amp; Equipos v1.4 · RDev × Gemini • Hub</title>
+  <title>Torneo &amp; Equipos v1.5 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -54,12 +54,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[165px] sm:max-w-[260px]"
             >Torneo &amp; Equipos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.4</span>
+              <span>v1.5</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Equipos balanceados, Fase de Grupos Round-Robin y llaves de eliminación directa
+            Equipos, Fase de Grupos, Eliminación Directa / Doble y Modo Marcador TV
           </p>
         </div>
       </div>
@@ -115,6 +115,16 @@
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           <span id="presets-count-badge" class="hidden absolute -top-1 -right-1 text-[9px] font-black leading-none min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white inline-flex items-center justify-center border border-slate-950">0</span>
+        </button>
+
+        <button
+          id="tv-mode-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 shrink-0"
+          title="Modo Marcador TV (T)"
+          aria-label="Modo Marcador TV"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
         </button>
 
         <button
@@ -616,11 +626,15 @@
             <div>
               <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
                 <svg class="w-5 h-5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-                <span>Llaves de Eliminación Directa</span>
+                <span>Llaves de Torneo</span>
               </h2>
               <p class="text-xs text-slate-400 mt-0.5">
-                Soporta de 2 a 32 competidores (con BYEs automáticos). Toca al ganador en cada partido para avanzar.
+                Eliminación directa (2 a 32) o <strong>Doble eliminación</strong> completa (Winners + Losers + Gran Final con Reset).
               </p>
+            </div>
+            <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-900/95 border border-slate-700/80 shrink-0" role="group" aria-label="Formato de llaves">
+              <button id="bracket-format-single" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition bg-cyan-500/25 text-cyan-200 border border-cyan-400/45">Eliminación Directa</button>
+              <button id="bracket-format-double" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent">Doble Eliminación</button>
             </div>
           </div>
 
@@ -697,7 +711,7 @@
               </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 ml-auto px-1 py-1">
+            <div id="single-elim-options" class="flex flex-wrap items-center gap-3 ml-auto px-1 py-1">
               <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer select-none">
                 <input id="third-place-toggle" type="checkbox" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" checked />
                 <span>3er Lugar</span>
@@ -707,6 +721,9 @@
                 <span>Llave de Perdedores (R1)</span>
               </label>
             </div>
+            <span id="double-elim-badge" class="hidden ml-auto px-2.5 py-1 rounded-full bg-purple-500/15 border border-purple-400/40 text-purple-200 text-[11px] font-bold">
+              Winners + Losers + Gran Final con Reset
+            </span>
           </div>
 
           <!-- Banner de Campeón -->
@@ -757,6 +774,46 @@
               <div id="consolation-canvas-wrap" class="bracket-canvas-wrap">
                 <svg id="consolation-connectors" class="bracket-connectors" aria-hidden="true"></svg>
                 <div id="consolation-board" class="bracket-board"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Doble Eliminación Completa (Winners + Losers + Gran Final / Reset) -->
+          <div id="double-elim-wrap" class="hidden space-y-5">
+            <div class="space-y-2">
+              <div class="de-section-bar is-winners">
+                <span class="text-xs font-black uppercase tracking-wider text-cyan-300">Llave de Ganadores (Winners)</span>
+                <span class="text-[10px] font-semibold text-slate-400">Quien pierde aquí baja a la llave de Losers</span>
+              </div>
+              <div class="bracket-scroll custom-scroll">
+                <div id="de-winners-canvas-wrap" class="bracket-canvas-wrap">
+                  <svg id="de-winners-connectors" class="bracket-connectors" aria-hidden="true"></svg>
+                  <div id="de-winners-board" class="bracket-board"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-3 border-t border-purple-500/25">
+              <div class="de-section-bar is-losers">
+                <span class="text-xs font-black uppercase tracking-wider text-purple-300">Llave de Perdedores (Losers)</span>
+                <span class="text-[10px] font-semibold text-slate-400">Segunda y última vida · 3er lugar automático</span>
+              </div>
+              <div class="bracket-scroll custom-scroll">
+                <div id="de-losers-canvas-wrap" class="bracket-canvas-wrap">
+                  <svg id="de-losers-connectors" class="bracket-connectors" aria-hidden="true"></svg>
+                  <div id="de-losers-board" class="bracket-board"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-amber-500/25 flex flex-wrap gap-4 items-start">
+              <div class="w-full max-w-[260px]">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-2">Gran Final</p>
+                <div id="de-gf-match"></div>
+              </div>
+              <div id="de-gf-reset-wrap" class="hidden w-full max-w-[260px]">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-rose-300 mb-2">Gran Final (Reset · Desempate)</p>
+                <div id="de-gf-reset-match"></div>
               </div>
             </div>
           </div>
@@ -858,7 +915,7 @@
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 Edición Estudio</span> · RDev × Gemini • Hub · Equipos, Fase de Grupos Round-Robin, Llaves y En Vivo
+    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Estudio</span> · RDev × Gemini • Hub · Grupos, Doble Eliminación, Modo Marcador TV y En Vivo
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -870,6 +927,8 @@
   <script src="./js/audio.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/groups.js"></script>
+  <script src="./js/double-elim.js"></script>
+  <script src="./js/tv.js"></script>
   <script src="./js/rooms.js"></script>
   <script src="./js/app.js"></script>
 </body>

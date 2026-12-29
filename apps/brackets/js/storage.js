@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * TORNEO & EQUIPOS v1.4 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
+ * TORNEO & EQUIPOS v1.5 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
  * - localStorage (rdev_brackets_v1, rdev_brackets_presets_v1)
  * - Portapapeles para WhatsApp, respaldo JSON y Excel (.xlsx via SheetJS / CSV)
  * =========================================================================
@@ -79,6 +79,8 @@ window.BRACKETS_STORAGE = (function () {
       teams: state.teams,
       groupSettings: state.groupSettings || null,
       groupStage: state.groupStage || null,
+      bracketFormat: state.bracketFormat === 'double' ? 'double' : 'single',
+      doubleElim: state.doubleElim || null,
       thirdPlaceEnabled: state.thirdPlaceEnabled,
       consolationEnabled: state.consolationEnabled,
       bracket: state.bracket,
@@ -142,6 +144,59 @@ window.BRACKETS_STORAGE = (function () {
   }
 
   function formatBracketWhatsApp(state, summary) {
+    if (state && state.bracketFormat === 'double' && state.doubleElim) {
+      const de = state.doubleElim;
+      const lines = ['*' + (state.title || 'Torneo & Equipos') + ' — Doble Eliminación*', ''];
+      if (summary && summary.champion) {
+        lines.push('*Campeon:* ' + summary.champion.name);
+        if (summary.runnerUp) lines.push('*Subcampeon:* ' + summary.runnerUp.name);
+        if (summary.third) lines.push('*Tercer lugar:* ' + summary.third.name);
+        lines.push('');
+      }
+      function pushMatchLines(rounds, prefix) {
+        (rounds || []).forEach(function (round) {
+          lines.push('*' + round.label + '*');
+          round.matches.forEach(function (m, idx) {
+            const aName = m.a ? (m.a.bye ? 'BYE' : m.a.name) : 'Por definir';
+            const bName = m.b ? (m.b.bye ? 'BYE' : m.b.name) : 'Por definir';
+            const sA = m.scoreA !== '' && m.scoreA != null ? ' [' + m.scoreA + ']' : '';
+            const sB = m.scoreB !== '' && m.scoreB != null ? ' [' + m.scoreB + ']' : '';
+            const winTag = m.winner && !m.winner.bye ? '  -> Ganador: ' + m.winner.name : '';
+            lines.push('  ' + prefix + (idx + 1) + ': ' + aName + sA + ' vs ' + bName + sB + winTag);
+          });
+          lines.push('');
+        });
+      }
+      lines.push('*--- LLAVE DE GANADORES (WINNERS) ---*');
+      pushMatchLines(de.winners && de.winners.rounds, 'W');
+      lines.push('*--- LLAVE DE PERDEDORES (LOSERS) ---*');
+      pushMatchLines(de.losers && de.losers.rounds, 'L');
+      if (de.grandFinal) {
+        const gf = de.grandFinal;
+        lines.push('*--- GRAN FINAL ---*');
+        lines.push(
+          '  ' + (gf.a ? gf.a.name : 'Por definir') +
+          (gf.scoreA !== '' && gf.scoreA != null ? ' [' + gf.scoreA + ']' : '') +
+          ' vs ' + (gf.b ? gf.b.name : 'Por definir') +
+          (gf.scoreB !== '' && gf.scoreB != null ? ' [' + gf.scoreB + ']' : '') +
+          (gf.winner ? '  -> Ganador: ' + gf.winner.name : '')
+        );
+      }
+      if (de.grandFinalReset && de.grandFinalReset.active) {
+        const gr = de.grandFinalReset;
+        lines.push('');
+        lines.push('*--- GRAN FINAL (RESET) ---*');
+        lines.push(
+          '  ' + (gr.a ? gr.a.name : 'Por definir') +
+          (gr.scoreA !== '' && gr.scoreA != null ? ' [' + gr.scoreA + ']' : '') +
+          ' vs ' + (gr.b ? gr.b.name : 'Por definir') +
+          (gr.scoreB !== '' && gr.scoreB != null ? ' [' + gr.scoreB + ']' : '') +
+          (gr.winner ? '  -> Campeon: ' + gr.winner.name : '')
+        );
+      }
+      return lines.join('\n').trim();
+    }
+
     const bracket = state.bracket;
     const lines = ['*' + (state.title || 'Torneo & Equipos') + ' — Llaves de Torneo*', ''];
 
@@ -268,6 +323,72 @@ window.BRACKETS_STORAGE = (function () {
   }
 
   function exportBracketExcel(state, summary) {
+    if (state && state.bracketFormat === 'double' && state.doubleElim) {
+      const de = state.doubleElim;
+      const base = slugTitle(state.title) + '_doble_eliminacion';
+      const header = ['Ronda', 'Partido', 'Lado A', 'Marcador A', 'Lado B', 'Marcador B', 'Ganador'];
+      function toRows(rounds, prefix) {
+        const out = [header];
+        (rounds || []).forEach(function (round) {
+          round.matches.forEach(function (m, idx) {
+            out.push([
+              round.label,
+              prefix + (idx + 1),
+              m.a ? (m.a.bye ? 'BYE' : m.a.name) : 'Por definir',
+              m.scoreA !== '' && m.scoreA != null ? m.scoreA : '',
+              m.b ? (m.b.bye ? 'BYE' : m.b.name) : 'Por definir',
+              m.scoreB !== '' && m.scoreB != null ? m.scoreB : '',
+              m.winner && !m.winner.bye ? m.winner.name : '',
+            ]);
+          });
+        });
+        return out;
+      }
+      const wRows = toRows(de.winners && de.winners.rounds, 'W');
+      const lRows = toRows(de.losers && de.losers.rounds, 'L');
+      const gfRows = [header];
+      if (de.grandFinal) {
+        const gf = de.grandFinal;
+        gfRows.push([
+          'Gran Final', 'GF1',
+          gf.a ? gf.a.name : 'Por definir',
+          gf.scoreA !== '' && gf.scoreA != null ? gf.scoreA : '',
+          gf.b ? gf.b.name : 'Por definir',
+          gf.scoreB !== '' && gf.scoreB != null ? gf.scoreB : '',
+          gf.winner ? gf.winner.name : '',
+        ]);
+      }
+      if (de.grandFinalReset && de.grandFinalReset.active) {
+        const gr = de.grandFinalReset;
+        gfRows.push([
+          'Gran Final (Reset)', 'GF2',
+          gr.a ? gr.a.name : 'Por definir',
+          gr.scoreA !== '' && gr.scoreA != null ? gr.scoreA : '',
+          gr.b ? gr.b.name : 'Por definir',
+          gr.scoreB !== '' && gr.scoreB != null ? gr.scoreB : '',
+          gr.winner ? gr.winner.name : '',
+        ]);
+      }
+      if (summary && summary.champion) {
+        gfRows.push([]);
+        gfRows.push(['Podio', 'Ganador']);
+        gfRows.push(['Campeon', summary.champion.name]);
+        if (summary.runnerUp) gfRows.push(['Subcampeon', summary.runnerUp.name]);
+        if (summary.third) gfRows.push(['3er Lugar', summary.third.name]);
+      }
+
+      if (window.XLSX && window.XLSX.utils) {
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(wRows), 'Winners');
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(lRows), 'Losers');
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(gfRows), 'Gran_Final');
+        const filename = base + '.xlsx';
+        window.XLSX.writeFile(wb, filename);
+        return { ok: true, format: 'xlsx', filename: filename };
+      }
+      return exportCsvFallback(wRows.concat([[]], lRows, [[]], gfRows), base);
+    }
+
     if (!state.bracket || !Array.isArray(state.bracket.rounds)) return { ok: false };
     const base = slugTitle(state.title) + '_llaves';
     const rows = [['Ronda', 'Partido', 'Lado A', 'Marcador A', 'Lado B', 'Marcador B', 'Ganador']];
@@ -440,7 +561,7 @@ window.BRACKETS_STORAGE = (function () {
   function exportJSON(state) {
     const payload = {
       app: 'Torneo & Equipos',
-      version: 'v1.4',
+      version: 'v1.5',
       exportedAt: new Date().toISOString(),
       state: {
         title: state.title,
@@ -450,6 +571,8 @@ window.BRACKETS_STORAGE = (function () {
         teams: state.teams,
         groupSettings: state.groupSettings || null,
         groupStage: state.groupStage || null,
+        bracketFormat: state.bracketFormat === 'double' ? 'double' : 'single',
+        doubleElim: state.doubleElim || null,
         thirdPlaceEnabled: state.thirdPlaceEnabled,
         consolationEnabled: state.consolationEnabled,
         bracket: state.bracket,

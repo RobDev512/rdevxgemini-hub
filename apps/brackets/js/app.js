@@ -1,11 +1,10 @@
 /**
  * =========================================================================
- * TORNEO & EQUIPOS v1.4 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TORNEO & EQUIPOS v1.5 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
  * - Modo 1: Equipos Aleatorios + Constructor Dinámico (chips, pool 1-clic, Drag & Drop)
  * - Modo 2: Fase de Grupos / Round-Robin (1-8 grupos o Liga, desempates H2H, pase a Llaves)
- * - Modo 3: Llaves de Eliminación Directa (2 a 32 competidores, BYEs automáticos,
- *   líneas conectoras SVG, Llave de Perdedores / Consolación de R1, 3er lugar,
- *   marcadores, simular ronda, confeti y podio)
+ * - Modo 3: Llaves de Eliminación Directa o Doble Eliminación (Winners + Losers + Reset)
+ * - Modo Marcador TV para proyector / pantalla completa (atajo T)
  * - Salas en vivo multi-organizador (?room=CODIGO) vía window.BRACKETS_ROOMS
  * - Botón global "Limpiar todo" con Deshacer
  * - Guardado local + Presets + JSON + WhatsApp + Excel (.xlsx/CSV) + Auto-Sync Sheets
@@ -17,6 +16,8 @@
   const AUDIO = window.BRACKETS_AUDIO;
   const STORAGE = window.BRACKETS_STORAGE;
   const GROUPS = window.BRACKETS_GROUPS;
+  const DOUBLE_ELIM = window.BRACKETS_DOUBLE_ELIM;
+  const TV = window.BRACKETS_TV;
   const ROOMS = window.BRACKETS_ROOMS;
   const MAX_PARTICIPANTS = 64;
   const MAX_BRACKET_PARTICIPANTS = 32;
@@ -64,6 +65,8 @@
       pointsLoss: 0,
     }),
     groupStage: null,
+    bracketFormat: 'single',
+    doubleElim: null,
     thirdPlaceEnabled: true,
     consolationEnabled: true,
     bracket: null,
@@ -78,6 +81,7 @@
     clearEverythingBtn: document.getElementById('clear-everything-btn'),
     openPresetsBtn: document.getElementById('open-presets-btn'),
     presetsCountBadge: document.getElementById('presets-count-badge'),
+    tvModeBtn: document.getElementById('tv-mode-btn'),
     soundToggleBtn: document.getElementById('sound-toggle-btn'),
     soundIconOn: document.getElementById('sound-icon-on'),
     soundIconOff: document.getElementById('sound-icon-off'),
@@ -162,6 +166,20 @@
     groupsEmpty: document.getElementById('groups-empty'),
 
     viewBracket: document.getElementById('view-bracket'),
+    bracketFormatSingle: document.getElementById('bracket-format-single'),
+    bracketFormatDouble: document.getElementById('bracket-format-double'),
+    singleElimOptions: document.getElementById('single-elim-options'),
+    doubleElimBadge: document.getElementById('double-elim-badge'),
+    doubleElimWrap: document.getElementById('double-elim-wrap'),
+    deWinnersCanvasWrap: document.getElementById('de-winners-canvas-wrap'),
+    deWinnersConnectors: document.getElementById('de-winners-connectors'),
+    deWinnersBoard: document.getElementById('de-winners-board'),
+    deLosersCanvasWrap: document.getElementById('de-losers-canvas-wrap'),
+    deLosersConnectors: document.getElementById('de-losers-connectors'),
+    deLosersBoard: document.getElementById('de-losers-board'),
+    deGfMatch: document.getElementById('de-gf-match'),
+    deGfResetWrap: document.getElementById('de-gf-reset-wrap'),
+    deGfResetMatch: document.getElementById('de-gf-reset-match'),
     generateBracketBtn: document.getElementById('generate-bracket-btn'),
     simulateRoundBtn: document.getElementById('simulate-round-btn'),
     resetBracketBtn: document.getElementById('reset-bracket-btn'),
@@ -293,6 +311,7 @@
     STORAGE.saveState(state);
     triggerCloudAutoSave();
     triggerRoomAutoSave();
+    if (TV && typeof TV.refresh === 'function' && TV.isOpen()) TV.refresh();
   }
 
   // =========================================================================
@@ -509,7 +528,7 @@
   }
 
   function clearEverything() {
-    const hasAnything = state.participants.length > 0 || state.teams.length > 0 || Boolean(state.groupStage) || Boolean(state.bracket);
+    const hasAnything = state.participants.length > 0 || state.teams.length > 0 || Boolean(state.groupStage) || Boolean(state.bracket) || Boolean(state.doubleElim);
     if (!hasAnything) {
       showToast('No hay nada que limpiar.');
       return;
@@ -519,12 +538,15 @@
       participants: JSON.parse(JSON.stringify(state.participants)),
       teams: JSON.parse(JSON.stringify(state.teams)),
       groupStage: state.groupStage ? JSON.parse(JSON.stringify(state.groupStage)) : null,
+      bracketFormat: state.bracketFormat,
+      doubleElim: state.doubleElim ? JSON.parse(JSON.stringify(state.doubleElim)) : null,
       bracket: state.bracket ? JSON.parse(JSON.stringify(state.bracket)) : null,
     };
 
     state.participants = [];
     state.teams = [];
     state.groupStage = null;
+    state.doubleElim = null;
     state.bracket = null;
     manualDraftMembers = [];
     activeGroupFilter = 'all';
@@ -543,6 +565,8 @@
         state.participants = backup.participants;
         state.teams = backup.teams;
         state.groupStage = backup.groupStage;
+        state.bracketFormat = backup.bracketFormat;
+        state.doubleElim = backup.doubleElim;
         state.bracket = backup.bracket;
         saveState();
         renderParticipants();
@@ -772,7 +796,15 @@
         members: Array.isArray(t.members) ? t.members.map(function (m) { return m.name; }).filter(Boolean) : [],
       };
     });
-    state.bracket = buildBracket(entries);
+    if (state.bracketFormat === 'double' && DOUBLE_ELIM && entries.length >= 3) {
+      state.doubleElim = DOUBLE_ELIM.buildDoubleElim(entries, { shuffleFn: shuffleArray });
+    } else {
+      if (state.bracketFormat === 'double' && entries.length < 3) {
+        showToast('Doble Eliminación requiere mínimo 3 equipos; usando Eliminación Directa.');
+        state.bracketFormat = 'single';
+      }
+      state.bracket = buildBracket(entries);
+    }
     setMode('bracket');
     renderBracket();
     AUDIO.playShuffle();
@@ -1097,7 +1129,15 @@
       return;
     }
     const opts = result.directPairs ? { directPairs: true } : { seededOrder: true };
-    state.bracket = buildBracket(result.entrants, opts);
+    if (state.bracketFormat === 'double' && DOUBLE_ELIM && result.entrants.length >= 3) {
+      state.doubleElim = DOUBLE_ELIM.buildDoubleElim(result.entrants, opts);
+    } else {
+      if (state.bracketFormat === 'double' && result.entrants.length < 3) {
+        showToast('Doble Eliminación requiere mínimo 3 clasificados; usando Eliminación Directa.');
+        state.bracketFormat = 'single';
+      }
+      state.bracket = buildBracket(result.entrants, opts);
+    }
     setMode('bracket');
     renderBracket();
     AUDIO.playShuffle();
@@ -1353,7 +1393,32 @@
     }
   }
 
+  function setBracketFormat(fmt) {
+    state.bracketFormat = fmt === 'double' ? 'double' : 'single';
+    saveState();
+    renderBracket();
+  }
+
+  function updateBracketFormatUI() {
+    const isDouble = state.bracketFormat === 'double';
+    if (el.bracketFormatSingle) {
+      el.bracketFormatSingle.className = !isDouble
+        ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition bg-cyan-500/25 text-cyan-200 border border-cyan-400/45'
+        : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+    }
+    if (el.bracketFormatDouble) {
+      el.bracketFormatDouble.className = isDouble
+        ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition bg-purple-500/25 text-purple-200 border border-purple-400/45'
+        : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+    }
+    if (el.singleElimOptions) el.singleElimOptions.classList.toggle('hidden', isDouble);
+    if (el.doubleElimBadge) el.doubleElimBadge.classList.toggle('hidden', !isDouble);
+  }
+
   function getTournamentSummary() {
+    if (state.bracketFormat === 'double' && state.doubleElim && DOUBLE_ELIM) {
+      return DOUBLE_ELIM.getSummary(state.doubleElim);
+    }
     const b = state.bracket;
     if (!b || !b.rounds.length) return null;
     const finalMatch = b.rounds[b.rounds.length - 1].matches[0];
@@ -1379,6 +1444,23 @@
 
   function generateBracket() {
     AUDIO.unlock();
+    if (state.bracketFormat === 'double' && DOUBLE_ELIM) {
+      if (state.participants.length < DOUBLE_ELIM.MIN_PARTICIPANTS) {
+        showToast('Doble Eliminación requiere al menos 3 competidores.');
+        el.participantInput.focus();
+        return;
+      }
+      if (state.participants.length > MAX_BRACKET_PARTICIPANTS) {
+        showToast('Se tomarán los primeros ' + MAX_BRACKET_PARTICIPANTS + ' competidores.');
+      }
+      state.doubleElim = DOUBLE_ELIM.buildDoubleElim(state.participants, { shuffleFn: shuffleArray });
+      saveState();
+      renderBracket();
+      AUDIO.playShuffle();
+      showToast('Doble Eliminación sorteada (' + state.doubleElim.size + ' lugares).');
+      return;
+    }
+
     if (state.participants.length < 2) {
       showToast('Añade al menos 2 competidores para sortear las llaves.');
       el.participantInput.focus();
@@ -1395,6 +1477,27 @@
   }
 
   function selectMatchWinner(tree, roundIdx, matchIdx, side, silent) {
+    if (tree === 'de_winners' || tree === 'de_losers' || tree === 'de_gf' || tree === 'de_gf_reset') {
+      if (!DOUBLE_ELIM || !state.doubleElim) return;
+      const res = DOUBLE_ELIM.selectMatchWinner(state.doubleElim, tree, roundIdx, matchIdx, side);
+      if (!res.changed) return;
+      saveState();
+      renderBracket();
+      if (!silent) {
+        if (res.resetTriggered) {
+          AUDIO.playAdvance();
+          showToast('Reset de Gran Final activado: ambos competidores tienen 1 derrota.');
+        } else if (res.isChampionDecided && (tree === 'de_gf' || tree === 'de_gf_reset')) {
+          AUDIO.playChampion();
+          launchConfetti();
+          openChampionModal();
+        } else {
+          AUDIO.playAdvance();
+        }
+      }
+      return;
+    }
+
     const b = state.bracket;
     if (!b) return;
 
@@ -1451,6 +1554,29 @@
   }
 
   function simulateCurrentRound() {
+    if (state.bracketFormat === 'double' && DOUBLE_ELIM && state.doubleElim) {
+      AUDIO.unlock();
+      const res = DOUBLE_ELIM.simulateNextRound(state.doubleElim, secureRandom);
+      if (res.resolved === 0) {
+        showToast('No hay partidos pendientes para simular.');
+        return;
+      }
+      saveState();
+      renderBracket();
+      if (res.resetTriggered) {
+        AUDIO.playAdvance();
+        showToast('Reset de Gran Final activado: se jugará partido de desempate.');
+      } else if (res.isChampionDecided) {
+        AUDIO.playChampion();
+        launchConfetti();
+        openChampionModal();
+      } else {
+        AUDIO.playAdvance();
+        showToast(res.resolved + (res.resolved === 1 ? ' partido resuelto' : ' partidos resueltos') + ' al azar.');
+      }
+      return;
+    }
+
     const b = state.bracket;
     if (!b) return;
     AUDIO.unlock();
@@ -1516,6 +1642,15 @@
   }
 
   function resetBracketProgress() {
+    if (state.bracketFormat === 'double' && DOUBLE_ELIM && state.doubleElim) {
+      DOUBLE_ELIM.resetProgress(state.doubleElim);
+      saveState();
+      renderBracket();
+      AUDIO.playRemove();
+      showToast('Avances de Doble Eliminación reiniciados.');
+      return;
+    }
+
     const b = state.bracket;
     if (!b) return;
     for (let r = 0; r < b.rounds.length; r++) {
@@ -1603,19 +1738,22 @@
       );
     }
 
-    const boxAttr = (tree === 'main' || tree === 'cons')
+    const boxAttr = (tree === 'main' || tree === 'cons' || tree === 'de_winners' || tree === 'de_losers')
       ? ' data-match-box="' + roundKey + '_' + matchIdx + '"'
       : '';
+    const extraCls = tree === 'de_losers'
+      ? ' is-losers'
+      : (tree === 'de_gf' ? ' is-gf' : (tree === 'de_gf_reset' ? ' is-gf-reset' : (isConsolation ? ' is-consolation' : '')));
 
     return (
-      '<div class="bracket-match' + (isConsolation ? ' is-consolation' : '') + (isFinal ? ' is-final' : '') + (ready ? ' is-ready' : '') + '"' + boxAttr + '>' +
+      '<div class="bracket-match' + extraCls + (isFinal ? ' is-final' : '') + (ready ? ' is-ready' : '') + '"' + boxAttr + '>' +
         slotHtml(match.a, 'a', aWon, aLost, match.scoreA) +
         slotHtml(match.b, 'b', bWon, bLost, match.scoreB) +
       '</div>'
     );
   }
 
-  function drawBracketConnectors(wrapEl, svgEl, boardEl, rounds, isConsolation) {
+  function drawBracketConnectors(wrapEl, svgEl, boardEl, rounds, isConsolation, isDoubleElimLosers) {
     if (!wrapEl || !svgEl || !boardEl || !Array.isArray(rounds) || rounds.length < 2) {
       if (svgEl) svgEl.innerHTML = '';
       return;
@@ -1628,15 +1766,16 @@
     svgEl.setAttribute('width', String(Math.ceil(wrapRect.width)));
     svgEl.setAttribute('height', String(Math.ceil(wrapRect.height)));
 
-    const defaultStroke = isConsolation ? 'rgba(192,132,252,0.34)' : 'rgba(56,189,248,0.34)';
-    const wonStroke = isConsolation ? '#c084fc' : '#34d399';
+    const defaultStroke = (isConsolation || isDoubleElimLosers) ? 'rgba(192,132,252,0.34)' : 'rgba(56,189,248,0.34)';
+    const wonStroke = (isConsolation || isDoubleElimLosers) ? '#c084fc' : '#34d399';
     const paths = [];
 
     for (let r = 0; r < rounds.length - 1; r++) {
       const roundMatches = rounds[r].matches;
       for (let m = 0; m < roundMatches.length; m++) {
+        const nextM = (isDoubleElimLosers && r % 2 === 0) ? m : Math.floor(m / 2);
         const fromEl = boardEl.querySelector('[data-match-box="' + r + '_' + m + '"]');
-        const toEl = boardEl.querySelector('[data-match-box="' + (r + 1) + '_' + Math.floor(m / 2) + '"]');
+        const toEl = boardEl.querySelector('[data-match-box="' + (r + 1) + '_' + nextM + '"]');
         if (!fromEl || !toEl) continue;
 
         const fRect = fromEl.getBoundingClientRect();
@@ -1668,11 +1807,17 @@
     if (connectorRaf) cancelAnimationFrame(connectorRaf);
     connectorRaf = requestAnimationFrame(function () {
       connectorRaf = null;
+      if (state.mode !== 'bracket') return;
+      if (state.bracketFormat === 'double' && state.doubleElim) {
+        drawBracketConnectors(el.deWinnersCanvasWrap, el.deWinnersConnectors, el.deWinnersBoard, state.doubleElim.winners.rounds, false, false);
+        drawBracketConnectors(el.deLosersCanvasWrap, el.deLosersConnectors, el.deLosersBoard, state.doubleElim.losers.rounds, true, true);
+        return;
+      }
       const b = state.bracket;
-      if (!b || state.mode !== 'bracket') return;
-      drawBracketConnectors(el.bracketCanvasWrap, el.bracketConnectors, el.bracketBoard, b.rounds, false);
+      if (!b) return;
+      drawBracketConnectors(el.bracketCanvasWrap, el.bracketConnectors, el.bracketBoard, b.rounds, false, false);
       if (state.consolationEnabled && b.consolation && Array.isArray(b.consolation.rounds)) {
-        drawBracketConnectors(el.consolationCanvasWrap, el.consolationConnectors, el.consolationBoard, b.consolation.rounds, true);
+        drawBracketConnectors(el.consolationCanvasWrap, el.consolationConnectors, el.consolationBoard, b.consolation.rounds, true, false);
       }
     });
   }
@@ -1696,6 +1841,64 @@
   }
 
   function renderBracket() {
+    updateBracketFormatUI();
+    const isDouble = state.bracketFormat === 'double';
+    el.thirdPlaceToggle.checked = Boolean(state.thirdPlaceEnabled);
+    el.consolationToggle.checked = Boolean(state.consolationEnabled);
+
+    if (isDouble) {
+      const de = state.doubleElim;
+      const hasDe = Boolean(de && de.winners && Array.isArray(de.winners.rounds) && de.losers && Array.isArray(de.losers.rounds));
+      el.bracketEmpty.classList.toggle('hidden', hasDe);
+      el.bracketBoardWrap.classList.add('hidden');
+      el.thirdPlaceWrap.classList.add('hidden');
+      el.consolationWrap.classList.add('hidden');
+      if (el.doubleElimWrap) el.doubleElimWrap.classList.toggle('hidden', !hasDe);
+
+      el.simulateRoundBtn.disabled = !hasDe;
+      el.resetBracketBtn.disabled = !hasDe;
+      el.copyBracketBtn.disabled = !hasDe;
+      el.exportBracketExcelBtn.disabled = !hasDe;
+
+      if (!hasDe) {
+        if (el.deWinnersBoard) el.deWinnersBoard.innerHTML = '';
+        if (el.deLosersBoard) el.deLosersBoard.innerHTML = '';
+        if (el.deGfMatch) el.deGfMatch.innerHTML = '';
+        if (el.deGfResetWrap) el.deGfResetWrap.classList.add('hidden');
+        el.championBanner.classList.add('hidden');
+        return;
+      }
+
+      renderTreeInto(el.deWinnersBoard, de.winners.rounds, 'de_winners', false);
+      renderTreeInto(el.deLosersBoard, de.losers.rounds, 'de_losers', true);
+      el.deGfMatch.innerHTML = buildMatchCardHtml(de.grandFinal, 'de_gf', '0', 0, true, false);
+
+      const showReset = Boolean(de.grandFinalReset && de.grandFinalReset.active);
+      if (el.deGfResetWrap) el.deGfResetWrap.classList.toggle('hidden', !showReset);
+      if (showReset && el.deGfResetMatch) {
+        el.deGfResetMatch.innerHTML = buildMatchCardHtml(de.grandFinalReset, 'de_gf_reset', '0', 0, true, false);
+      }
+
+      const summary = getTournamentSummary();
+      if (summary && summary.champion) {
+        el.championBanner.classList.remove('hidden');
+        el.championNameDisplay.textContent = summary.champion.name;
+        el.runnerupNameDisplay.textContent = summary.runnerUp ? summary.runnerUp.name : '—';
+        if (summary.third) {
+          el.thirdBadge.classList.remove('hidden');
+          el.thirdNameDisplay.textContent = summary.third.name;
+        } else {
+          el.thirdBadge.classList.add('hidden');
+        }
+      } else {
+        el.championBanner.classList.add('hidden');
+      }
+
+      scheduleConnectorRedraw();
+      return;
+    }
+
+    if (el.doubleElimWrap) el.doubleElimWrap.classList.add('hidden');
     const b = state.bracket;
     const hasBracket = Boolean(b && Array.isArray(b.rounds) && b.rounds.length > 0);
     el.bracketEmpty.classList.toggle('hidden', hasBracket);
@@ -1704,8 +1907,6 @@
     el.resetBracketBtn.disabled = !hasBracket;
     el.copyBracketBtn.disabled = !hasBracket;
     el.exportBracketExcelBtn.disabled = !hasBracket;
-    el.thirdPlaceToggle.checked = Boolean(state.thirdPlaceEnabled);
-    el.consolationToggle.checked = Boolean(state.consolationEnabled);
 
     if (!hasBracket) {
       el.bracketBoard.innerHTML = '';
@@ -1855,6 +2056,10 @@
     state.groupStage = (src.groupStage && Array.isArray(src.groupStage.groups) && src.groupStage.groups.length > 0)
       ? src.groupStage
       : null;
+    state.bracketFormat = src.bracketFormat === 'double' ? 'double' : 'single';
+    state.doubleElim = (src.doubleElim && src.doubleElim.winners && Array.isArray(src.doubleElim.winners.rounds))
+      ? src.doubleElim
+      : null;
     state.thirdPlaceEnabled = src.thirdPlaceEnabled !== false;
     state.consolationEnabled = src.consolationEnabled !== false;
     state.bracket = src.bracket && Array.isArray(src.bracket.rounds) ? src.bracket : null;
@@ -1900,6 +2105,8 @@
       teams: state.teams,
       groupSettings: state.groupSettings,
       groupStage: state.groupStage,
+      bracketFormat: state.bracketFormat,
+      doubleElim: state.doubleElim,
       thirdPlaceEnabled: state.thirdPlaceEnabled,
       consolationEnabled: state.consolationEnabled,
       bracket: state.bracket,
@@ -2045,6 +2252,11 @@
     el.modeTeamsBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('teams'); });
     if (el.modeGroupsBtn) el.modeGroupsBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('groups'); });
     el.modeBracketBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('bracket'); });
+    if (el.tvModeBtn) {
+      el.tvModeBtn.addEventListener('click', function () {
+        if (TV && typeof TV.open === 'function') TV.open();
+      });
+    }
     el.clearEverythingBtn.addEventListener('click', clearEverything);
 
     el.soundToggleBtn.addEventListener('click', function () {
@@ -2766,6 +2978,12 @@
     });
 
     // Llaves
+    if (el.bracketFormatSingle) {
+      el.bracketFormatSingle.addEventListener('click', function () { AUDIO.playClick(); setBracketFormat('single'); });
+    }
+    if (el.bracketFormatDouble) {
+      el.bracketFormatDouble.addEventListener('click', function () { AUDIO.playClick(); setBracketFormat('double'); });
+    }
     el.generateBracketBtn.addEventListener('click', generateBracket);
     el.simulateRoundBtn.addEventListener('click', simulateCurrentRound);
     el.resetBracketBtn.addEventListener('click', resetBracketProgress);
@@ -2793,15 +3011,19 @@
 
     function handleBracketScore(e) {
       const inp = e.target.closest('[data-score-tree]');
-      if (!inp || !state.bracket) return;
+      if (!inp) return;
       const tree = inp.getAttribute('data-score-tree');
       const roundIdx = parseInt(inp.getAttribute('data-score-round'), 10);
       const matchIdx = parseInt(inp.getAttribute('data-score-match'), 10);
       const side = inp.getAttribute('data-score-side');
       let match = null;
-      if (tree === 'third') match = state.bracket.thirdPlace;
-      else if (tree === 'cons') match = state.bracket.consolation && state.bracket.consolation.rounds[roundIdx] && state.bracket.consolation.rounds[roundIdx].matches[matchIdx];
-      else match = state.bracket.rounds[roundIdx] && state.bracket.rounds[roundIdx].matches[matchIdx];
+      if (tree === 'de_winners' || tree === 'de_losers' || tree === 'de_gf' || tree === 'de_gf_reset') {
+        match = DOUBLE_ELIM && state.doubleElim ? DOUBLE_ELIM.findMatch(state.doubleElim, tree, roundIdx, matchIdx) : null;
+      } else if (state.bracket) {
+        if (tree === 'third') match = state.bracket.thirdPlace;
+        else if (tree === 'cons') match = state.bracket.consolation && state.bracket.consolation.rounds[roundIdx] && state.bracket.consolation.rounds[roundIdx].matches[matchIdx];
+        else match = state.bracket.rounds[roundIdx] && state.bracket.rounds[roundIdx].matches[matchIdx];
+      }
       if (!match) return;
       if (side === 'a') match.scoreA = inp.value;
       else match.scoreB = inp.value;
@@ -2814,9 +3036,13 @@
     el.thirdPlaceMatch.addEventListener('input', handleBracketScore);
     el.consolationBoard.addEventListener('click', handleBracketClick);
     el.consolationBoard.addEventListener('input', handleBracketScore);
+    if (el.doubleElimWrap) {
+      el.doubleElimWrap.addEventListener('click', handleBracketClick);
+      el.doubleElimWrap.addEventListener('input', handleBracketScore);
+    }
 
     function copyBracket() {
-      if (!state.bracket) return;
+      if (!state.bracket && !state.doubleElim) return;
       STORAGE.copyTextReliable(STORAGE.formatBracketWhatsApp(state, getTournamentSummary())).then(function (ok) {
         if (ok) {
           AUDIO.playAdd();
@@ -2916,6 +3142,8 @@
         teams: JSON.parse(JSON.stringify(state.teams)),
         groupSettings: Object.assign({}, state.groupSettings),
         groupStage: state.groupStage ? JSON.parse(JSON.stringify(state.groupStage)) : null,
+        bracketFormat: state.bracketFormat,
+        doubleElim: state.doubleElim ? JSON.parse(JSON.stringify(state.doubleElim)) : null,
         thirdPlaceEnabled: state.thirdPlaceEnabled,
         consolationEnabled: state.consolationEnabled,
         bracket: state.bracket ? JSON.parse(JSON.stringify(state.bracket)) : null,
@@ -3016,6 +3244,10 @@
       state.groupStage = (saved.groupStage && Array.isArray(saved.groupStage.groups) && saved.groupStage.groups.length > 0)
         ? saved.groupStage
         : null;
+      state.bracketFormat = saved.bracketFormat === 'double' ? 'double' : 'single';
+      state.doubleElim = (saved.doubleElim && saved.doubleElim.winners && Array.isArray(saved.doubleElim.winners.rounds))
+        ? saved.doubleElim
+        : null;
       state.thirdPlaceEnabled = saved.thirdPlaceEnabled !== false;
       state.consolationEnabled = saved.consolationEnabled !== false;
       state.bracket = saved.bracket && Array.isArray(saved.bracket.rounds) ? saved.bracket : null;
@@ -3072,6 +3304,33 @@
     });
     window.addEventListener('brackets:org-changed', updateRoomStatusUI);
     updateRoomStatusUI();
+    if (TV && typeof TV.init === 'function') {
+      TV.init({
+        getState: function () { return state; },
+        canEdit: function () { return true; },
+        getRoomCode: function () { return ROOMS ? ROOMS.getActiveRoom() : ''; },
+        onScoreChange: function (target, side, val) {
+          if (target.kind === 'group' && state.groupStage) {
+            const gm = state.groupStage.groups[target.groupIdx] &&
+              state.groupStage.groups[target.groupIdx].rounds[target.roundIdx] &&
+              state.groupStage.groups[target.groupIdx].rounds[target.roundIdx].matches[target.matchIdx];
+            if (!gm) return;
+            if (side === 'a') gm.scoreA = val;
+            else gm.scoreB = val;
+            saveState();
+            renderGroups();
+          } else if (target.match) {
+            if (side === 'a') target.match.scoreA = val;
+            else target.match.scoreB = val;
+            saveState();
+            renderBracket();
+          }
+        },
+        onPickWinner: function (target, side) {
+          selectMatchWinner(target.tree, target.roundIdx, target.matchIdx, side, false);
+        },
+      });
+    }
     if (isAdminMode()) {
       syncFromCloud(false);
     }
