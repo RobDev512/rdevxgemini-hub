@@ -298,10 +298,10 @@
     if (!ready()) return;
     const theme = cfg.theme;
     const sf = Math.max(0, Math.min(1, speedFactor));
-    const idx = ringOrIndex === 'inner' ? 1 : ringOrIndex === 'outer' ? 0 : Math.max(0, Math.min(5, Number(ringOrIndex) || 0));
+    const idx = ringOrIndex === 'inner' ? 1 : ringOrIndex === 'outer' ? 0 : Math.max(0, Math.min(7, Number(ringOrIndex) || 0));
     if (playCustomBuffer('tick', { playbackRate: Math.min(1.5, 1 + idx * 0.08), maxDuration: 0.35 })) return;
     const isSecondary = idx > 0;
-    const pitchMul = 1 + idx * 0.14;
+    const pitchMul = 1 + idx * 0.11;
 
     if (theme === 'feria') {
       const baseBody = (idx === 1 ? 980 : 560) * (idx > 1 ? 1 + (idx - 1) * 0.11 : 1);

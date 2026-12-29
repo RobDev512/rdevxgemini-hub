@@ -2,13 +2,15 @@
  * =========================================================================
  * RULETA UNIVERSAL v3.5 · MOTOR GRÁFICO CANVAS ULTRA-HD, ANILLOS CONCÉNTRICOS, MATERIALES Y FÍSICA
  * (window.RULETA_WHEEL)
- * - Agrupación inteligente de 1 a 6 ruletas en máximo 2 ruedas concéntricas:
- *   • 1 -> [[0]]               (1 rueda, 1 anillo)
- *   • 2 -> [[0, 1]]            (1 rueda, 2 anillos concéntricos)
- *   • 3 -> [[0, 1, 2]]         (1 rueda, 3 anillos concéntricos)
- *   • 4 -> [[0, 1, 2], [3]]    (2 ruedas: 3 anillos + 1 anillo)
- *   • 5 -> [[0, 1, 2], [3, 4]] (2 ruedas: 3 anillos + 2 anillos)
- *   • 6 -> [[0, 1, 2], [3,4,5]](2 ruedas: 3 anillos + 3 anillos)
+ * - Agrupación inteligente de 1 a 8 ruletas en máximo 4 ruedas concéntricas (máx. 2 anillos por rueda):
+ *   • 1 -> [[0]]                     (1 rueda, 1 anillo)
+ *   • 2 -> [[0, 1]]                  (1 rueda, 2 anillos)
+ *   • 3 -> [[0, 1], [2]]             (2 ruedas: 2 + 1)
+ *   • 4 -> [[0, 1], [2, 3]]          (2 ruedas: 2 + 2)
+ *   • 5 -> [[0, 1], [2, 3], [4]]     (3 ruedas: 2 + 2 + 1)
+ *   • 6 -> [[0, 1], [2, 3], [4, 5]]  (3 ruedas: 2 + 2 + 2)
+ *   • 7 -> [[0,1],[2,3],[4,5],[6]]   (4 ruedas: 2 + 2 + 2 + 1)
+ *   • 8 -> [[0,1],[2,3],[4,5],[6,7]] (4 ruedas: 2 + 2 + 2 + 2)
  * - Rebanadas proporcionales por peso (×1..×20) y selección ponderada exacta
  * - Física polígono ↔ pivotes en tiempo real en cada anillo (exterior e interiores)
  * =========================================================================
@@ -29,6 +31,10 @@
     ['#ec4899', '#a855f7', '#d946ef', '#f43f5e', '#8b5cf6', '#e11d48', '#c026d3', '#fb7185'],
     // R6: Cielo / Azul Real / Índigo / Turquesa
     ['#38bdf8', '#3b82f6', '#6366f1', '#06b6d4', '#0284c7', '#818cf8', '#0ea5e9', '#2dd4bf'],
+    // R7: Violeta / Coral / Índigo / Púrpura
+    ['#a855f7', '#fb7185', '#8b5cf6', '#f43f5e', '#c084fc', '#6366f1', '#e879f9', '#fb923c'],
+    // R8: Lima / Verde / Turquesa / Cielo
+    ['#84cc16', '#22c55e', '#14b8a6', '#38bdf8', '#a3e635', '#10b981', '#06b6d4', '#4ade80'],
   ];
 
   const WHEEL_ACCENTS = [
@@ -38,6 +44,8 @@
     { hex: '#10b981', text: '#6ee7b7', border: 'rgba(52, 211, 153, 0.48)', glow: 'rgba(110, 231, 183, 0.95)', dot: '#34d399' },
     { hex: '#ec4899', text: '#f9a8d4', border: 'rgba(244, 114, 182, 0.48)', glow: 'rgba(249, 168, 212, 0.95)', dot: '#f472b6' },
     { hex: '#38bdf8', text: '#bae6fd', border: 'rgba(125, 211, 252, 0.48)', glow: 'rgba(186, 230, 253, 0.95)', dot: '#38bdf8' },
+    { hex: '#a855f7', text: '#d8b4fe', border: 'rgba(192, 132, 252, 0.48)', glow: 'rgba(216, 180, 254, 0.95)', dot: '#c084fc' },
+    { hex: '#84cc16', text: '#bef264', border: 'rgba(163, 230, 53, 0.48)', glow: 'rgba(190, 242, 100, 0.95)', dot: '#a3e635' },
   ];
 
   const OUTER_PTR_SHAPE = [
@@ -73,16 +81,15 @@
   }
 
   /**
-   * Agrupa 1..6 ruletas en máximo 2 ruedas concéntricas (hasta 3 anillos por rueda).
+   * Agrupa 1..8 ruletas en pares concéntricos (máximo 2 anillos por rueda, hasta 4 ruedas: A..D).
    */
   function getWheelGroups(wheelCount) {
-    const n = Math.max(1, Math.min(6, Math.round(Number(wheelCount) || 1)));
-    if (n === 1) return [[0]];
-    if (n === 2) return [[0, 1]];
-    if (n === 3) return [[0, 1, 2]];
-    if (n === 4) return [[0, 1, 2], [3]];
-    if (n === 5) return [[0, 1, 2], [3, 4]];
-    return [[0, 1, 2], [3, 4, 5]];
+    const n = Math.max(1, Math.min(8, Math.round(Number(wheelCount) || 1)));
+    const groups = [];
+    for (let i = 0; i < n; i += 2) {
+      groups.push(i + 1 < n ? [i, i + 1] : [i]);
+    }
+    return groups;
   }
 
   function findWheelPlacement(wheelIdx) {
@@ -765,7 +772,7 @@
     const cp = deps && deps.state && deps.state.customPalette;
     if (cp && cp.enabled && Array.isArray(cp.colors) && cp.colors.length >= 2) {
       const pal = cp.colors;
-      const offset = (wheelIdx % 6) * (pal.length > 2 ? 2 : 1);
+      const offset = (wheelIdx % 8) * (pal.length > 2 ? 2 : 1);
       const idx = (itemIdx + offset) % pal.length;
       if (total > 1 && itemIdx === total - 1 && idx === offset % pal.length) {
         return pal[(idx + 1) % pal.length];

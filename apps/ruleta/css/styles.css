@@ -601,9 +601,21 @@ body[data-theme]:not([data-theme="studio"]) #group-by-tabs {
   background: var(--ru-surface-deep) !important;
   border-color: var(--ru-border) !important;
 }
-body[data-theme]:not([data-theme="studio"]) #wheel-count-selector [data-wheel-count].bg-gradient-to-r {
-  background-image: var(--ru-accent-grad) !important;
-  color: var(--ru-accent-text) !important;
+body[data-theme]:not([data-theme="studio"]) #wheel-count-select {
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-count-dec,
+body[data-theme]:not([data-theme="studio"]) #wheel-count-inc {
+  background: var(--ru-surface-inner) !important;
+  border-color: var(--ru-border) !important;
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-count-dec:hover:not(:disabled),
+body[data-theme]:not([data-theme="studio"]) #wheel-count-inc:hover:not(:disabled) {
+  border-color: var(--ru-accent) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-count-selector svg {
+  color: var(--ru-accent) !important;
 }
 body[data-theme]:not([data-theme="studio"]) #audio-controls-bar > div {
   background: var(--ru-surface-inner) !important;

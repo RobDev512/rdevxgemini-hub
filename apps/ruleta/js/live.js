@@ -15,7 +15,8 @@
 
   if (!AUDIO || !WHEEL || !STORAGE) return;
 
-  const MAX_WHEELS = STORAGE.MAX_WHEELS || 6;
+  const MAX_WHEELS = STORAGE.MAX_WHEELS || 8;
+  const GROUP_LABELS = ['A', 'B', 'C', 'D'];
   const POLL_FAST_MS = 450;
   const POLL_IDLE_MS = 1400;
   const POLL_LOCAL_FALLBACK_MS = 4000;
@@ -150,7 +151,7 @@
     el.multiWheelsGrid.innerHTML = '';
     const defs = [];
     multiCardDom = [];
-    for (let g = 0; g < 2; g++) {
+    for (let g = 0; g < 4; g++) {
       const card = document.createElement('div');
       card.className = 'hidden flex-col items-center p-3 rounded-2xl bg-slate-950/55 border border-slate-800/90 gap-2';
       card.innerHTML = `
@@ -723,13 +724,17 @@
     if (el.concentricStageWrap) el.concentricStageWrap.classList.toggle('hidden', !single);
     if (el.multiWheelsGrid) el.multiWheelsGrid.classList.toggle('hidden', single);
     if (!single) {
-      groups.forEach((grp, g) => {
-        if (multiCardDom[g]) {
-          multiCardDom[g].card.classList.remove('hidden');
-          multiCardDom[g].card.classList.add('flex');
-          multiCardDom[g].title.textContent = `Rueda ${g === 0 ? 'A' : 'B'} · ${grp.length} anillos`;
+      for (let g = 0; g < multiCardDom.length; g++) {
+        const grp = groups[g];
+        const dom = multiCardDom[g];
+        if (!dom) continue;
+        const visible = Boolean(grp);
+        dom.card.classList.toggle('hidden', !visible);
+        dom.card.classList.toggle('flex', visible);
+        if (visible) {
+          dom.title.textContent = `Rueda ${GROUP_LABELS[g] || (g + 1)} · ${grp.length} ${grp.length === 1 ? 'anillo' : 'anillos'}`;
         }
-      });
+      }
     }
 
     const layoutKey = `${groups.length}|${state.wheelCount}`;

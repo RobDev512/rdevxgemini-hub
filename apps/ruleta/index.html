@@ -80,26 +80,49 @@
                 </span>
               </div>
               <p class="landscape-compact-hide text-[11px] text-slate-400 hidden sm:block">
-                1 a 6 ruletas · Pesos · <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold border border-slate-700 text-[10px]">Espacio</kbd> girar · <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold border border-slate-700 text-[10px]">P</kbd> presentación
+                1 a 8 ruletas · Pesos · <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold border border-slate-700 text-[10px]">Espacio</kbd> girar · <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold border border-slate-700 text-[10px]">P</kbd> presentación
               </p>
             </div>
           </div>
 
-          <!-- Selector 1..6 Ruletas -->
+          <!-- Selector dinámico 1..8 Ruletas (stepper + menú, máx. 2 anillos por rueda) -->
           <div
             id="wheel-count-selector"
-            class="inline-flex items-center gap-0.5 p-1 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-inner"
+            class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-inner"
             role="group"
             aria-label="Cantidad de ruletas simultáneas"
           >
-            <span class="text-[10px] font-bold text-slate-400 px-1.5 hidden sm:inline">🎡 Ruletas:</span>
-            <span class="text-[10px] font-bold text-slate-400 pl-1 pr-0.5 sm:hidden">🎡</span>
-            <button type="button" data-wheel-count="1" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="1 Ruleta (1 anillo)">1</button>
-            <button type="button" data-wheel-count="2" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="2 Ruletas concéntricas en 1 rueda">2</button>
-            <button type="button" data-wheel-count="3" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="3 Ruletas concéntricas en 1 rueda">3</button>
-            <button type="button" data-wheel-count="4" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="4 Ruletas en 2 ruedas (3 + 1)">4</button>
-            <button type="button" data-wheel-count="5" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="5 Ruletas en 2 ruedas (3 + 2)">5</button>
-            <button type="button" data-wheel-count="6" class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-extrabold transition" title="6 Ruletas en 2 ruedas (3 + 3)">6</button>
+            <button
+              id="wheel-count-dec"
+              type="button"
+              class="w-7 h-7 rounded-lg bg-slate-800/85 hover:bg-slate-700 border border-slate-700/70 text-slate-200 text-sm font-black inline-flex items-center justify-center transition active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
+              title="Quitar una ruleta"
+              aria-label="Quitar una ruleta"
+            >−</button>
+            <div class="inline-flex items-center gap-1 px-1.5">
+              <svg class="w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="3" x2="12" y2="7.5"/></svg>
+              <select
+                id="wheel-count-select"
+                aria-label="Cantidad de ruletas (1 a 8)"
+                class="bg-transparent text-xs font-extrabold text-cyan-200 outline-none cursor-pointer pr-0.5 disabled:opacity-50"
+              >
+                <option value="1" class="bg-slate-900 text-slate-100">1 ruleta</option>
+                <option value="2" class="bg-slate-900 text-slate-100">2 ruletas (1×2)</option>
+                <option value="3" class="bg-slate-900 text-slate-100">3 ruletas (2+1)</option>
+                <option value="4" class="bg-slate-900 text-slate-100">4 ruletas (2×2)</option>
+                <option value="5" class="bg-slate-900 text-slate-100">5 ruletas (2×2+1)</option>
+                <option value="6" class="bg-slate-900 text-slate-100">6 ruletas (3×2)</option>
+                <option value="7" class="bg-slate-900 text-slate-100">7 ruletas (3×2+1)</option>
+                <option value="8" class="bg-slate-900 text-slate-100">8 ruletas (4×2)</option>
+              </select>
+            </div>
+            <button
+              id="wheel-count-inc"
+              type="button"
+              class="w-7 h-7 rounded-lg bg-slate-800/85 hover:bg-slate-700 border border-slate-700/70 text-slate-200 text-sm font-black inline-flex items-center justify-center transition active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
+              title="Añadir una ruleta"
+              aria-label="Añadir una ruleta"
+            >+</button>
           </div>
 
           <!-- Selector de Velocidad de Giro -->
@@ -1437,7 +1460,7 @@
 
   <!-- Pie de página -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v4.0 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 6 Ruletas · Salas en Vivo · Banco de Sonidos &amp; Excel
+    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v4.0 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 8 Ruletas · Salas en Vivo · Banco de Sonidos &amp; Excel
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

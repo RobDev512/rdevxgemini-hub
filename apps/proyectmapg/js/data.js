@@ -123,8 +123,8 @@ window.PMG_DATA = {
       priority: 'alta',
       targetDate: 'Dic 2026',
       url: '../ruleta/',
-      description: 'De 1 a 6 ruletas, 5 temas (Neón tubo), 5 materiales, paletas, avatares locales, eliminación rápida, zoom Ultra-HD, estadísticas real vs esperada, banco de sonidos y salas en vivo (live.html) con Excel/WhatsApp.',
-      tags: ['Salas en Vivo', '1-6 Ruletas', 'Temas', 'Materiales', 'Estadísticas'],
+      description: 'De 1 a 8 ruletas (hasta 4×2 concéntricas), 5 temas (Neón tubo), 5 materiales, paletas, avatares locales, eliminación rápida, zoom Ultra-HD, estadísticas real vs esperada, banco de sonidos y salas en vivo (live.html) con Excel/WhatsApp.',
+      tags: ['Salas en Vivo', '1-8 Ruletas', 'Temas', 'Materiales', 'Estadísticas'],
       progress: 100,
       tasks: [
         { id: 'ru1', text: 'Modo 1-2 concéntricas y 3-6 ruletas separadas con física de flechas', done: true },

@@ -21,7 +21,8 @@
     return;
   }
 
-  const MAX_WHEELS = STORAGE.MAX_WHEELS || 6;
+  const MAX_WHEELS = STORAGE.MAX_WHEELS || 8;
+  const GROUP_LABELS = ['A', 'B', 'C', 'D'];
   const MAX_ITEMS = 120;
 
   const SPEED_PRESETS = {
@@ -115,6 +116,9 @@
   const el = {
     appTitle: document.getElementById('editable-app-title'),
     wheelCountSelector: document.getElementById('wheel-count-selector'),
+    wheelCountSelect: document.getElementById('wheel-count-select'),
+    wheelCountDec: document.getElementById('wheel-count-dec'),
+    wheelCountInc: document.getElementById('wheel-count-inc'),
     speedSelect: document.getElementById('speed-select'),
     openThemeBtn: document.getElementById('open-theme-btn'),
     openLiveBtn: document.getElementById('open-live-btn'),
@@ -506,7 +510,7 @@
     multiCardDom = [];
     const slotDefs = [];
 
-    for (let g = 0; g < 2; g++) {
+    for (let g = 0; g < 4; g++) {
       const gradId = `ptrGradGroup_${g}`;
       const card = document.createElement('div');
       card.className =
@@ -515,7 +519,7 @@
       card.innerHTML = `
         <div class="w-full flex items-center justify-between gap-2 mb-1.5 z-10">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span data-mwg-title="${g}" class="text-xs sm:text-sm font-extrabold text-white truncate">Rueda ${g === 0 ? 'A' : 'B'}</span>
+            <span data-mwg-title="${g}" class="text-xs sm:text-sm font-extrabold text-white truncate">Rueda ${GROUP_LABELS[g] || (g + 1)}</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button
@@ -1985,7 +1989,7 @@
     updateUI();
     AUDIO.playRemove();
 
-    showToast(`Rueda ${groupIdx === 0 ? 'A' : 'B'} vaciada.`, {
+    showToast(`Rueda ${GROUP_LABELS[groupIdx] || (groupIdx + 1)} vaciada.`, {
       actionLabel: 'Deshacer',
       duration: 5000,
       onAction: () => {
@@ -2603,14 +2607,13 @@
       }
     }
 
-    // Botones selector 1..6 en header
-    el.wheelCountSelector.querySelectorAll('[data-wheel-count]').forEach((btn) => {
-      const val = parseInt(btn.getAttribute('data-wheel-count'), 10);
-      const active = val === nWheels;
-      btn.className = active
-        ? 'w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-black transition bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md'
-        : 'w-7 h-7 sm:w-8 sm:h-7 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/80';
-    });
+    // Selector dinámico 1..8 (stepper + dropdown) en header
+    if (el.wheelCountSelect) {
+      el.wheelCountSelect.value = String(nWheels);
+      el.wheelCountSelect.disabled = busy;
+    }
+    if (el.wheelCountDec) el.wheelCountDec.disabled = busy || nWheels <= 1;
+    if (el.wheelCountInc) el.wheelCountInc.disabled = busy || nWheels >= MAX_WHEELS;
 
     el.speedSelect.value = state.spinSpeed;
     renderWheelsBadgesRow();
@@ -2662,7 +2665,7 @@
 
         const firstAcc = WHEEL.getWheelAccent(grp[0]);
         dom.card.style.borderColor = firstAcc.border;
-        dom.title.textContent = `Rueda ${g === 0 ? 'A' : 'B'} · ${grp.length} ${grp.length === 1 ? 'anillo' : 'anillos'}`;
+        dom.title.textContent = `Rueda ${GROUP_LABELS[g] || (g + 1)} · ${grp.length} ${grp.length === 1 ? 'anillo' : 'anillos'}`;
 
         const grpReady = grp.some((i) => state.wheels[i].items.length >= 2);
         const grpSpinning = state.isSpinning && grp.some((i) => state.anims[i].active && !state.anims[i].done);
@@ -3931,12 +3934,18 @@
       }
     });
 
-    // Selector 1..6 ruletas
-    el.wheelCountSelector.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-wheel-count]');
-      if (!btn) return;
-      setWheelCount(parseInt(btn.getAttribute('data-wheel-count'), 10));
-    });
+    // Selector dinámico 1..8 ruletas (stepper + dropdown)
+    if (el.wheelCountSelect) {
+      el.wheelCountSelect.addEventListener('change', (e) => {
+        setWheelCount(parseInt(e.target.value, 10));
+      });
+    }
+    if (el.wheelCountDec) {
+      el.wheelCountDec.addEventListener('click', () => setWheelCount(state.wheelCount - 1));
+    }
+    if (el.wheelCountInc) {
+      el.wheelCountInc.addEventListener('click', () => setWheelCount(state.wheelCount + 1));
+    }
 
     // Selector de velocidad
     el.speedSelect.addEventListener('change', (e) => {
@@ -4754,6 +4763,7 @@
 
   window.RULETA_API = {
     getState: () => state,
+    setWheelCount,
     setVisualTheme,
     setWheelMaterial,
     setFastElimination,

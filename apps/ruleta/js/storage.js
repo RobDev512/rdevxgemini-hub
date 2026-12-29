@@ -246,7 +246,7 @@
       return false;
     }
   }
-  const MAX_WHEELS = 6;
+  const MAX_WHEELS = 8;
   const MAX_WEIGHT = 20;
   const VALID_SPEEDS = ['fast', 'normal', 'suspense'];
   const VALID_VISUAL_THEMES = ['studio', 'neon', 'casino', 'minimal', 'pastel'];
