@@ -1,7 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.3 · PERSISTENCIA, BIBLIOTECA, ETIQUETAS, NOTAS Y EXPORTACIÓN PNG HD
- * - localStorage key: rdev_tierlist_v1 (migración automática v1.0–v1.2 -> v1.3)
+ * TIER LIST MAKER v1.4 · PERSISTENCIA, BIBLIOTECA, PACKS, ETIQUETAS, NOTAS Y EXPORTACIÓN PNG HD
+ * - localStorage key: rdev_tierlist_v1 (migración automática v1.0–v1.3 -> v1.4)
  * - Biblioteca de hasta 24 Tier Lists guardadas con categorías
  * - Formatos de exportación PNG HD 2x: Auto, 1:1, 16:9, 9:16 + marcas de agua opcionales
  * - Compresión local de imágenes (<= 240px) sin subir nada a servidores externos
@@ -179,12 +179,28 @@ window.TIER_STORAGE = (function () {
     };
   }
 
+  function sanitizeCustomTemplates(raw) {
+    if (!Array.isArray(raw)) return [];
+    const max = (window.TIER_PACKS && window.TIER_PACKS.MAX_CUSTOM_TEMPLATES) || 20;
+    const out = [];
+    for (let i = 0; i < raw.length && out.length < max; i++) {
+      if (window.TIER_PACKS && typeof window.TIER_PACKS.sanitizeCustomTemplate === 'function') {
+        const clean = window.TIER_PACKS.sanitizeCustomTemplate(raw[i], i);
+        if (clean) out.push(clean);
+      } else if (raw[i] && typeof raw[i] === 'object') {
+        out.push(Object.assign({}, raw[i]));
+      }
+    }
+    return out;
+  }
+
   function getDefaultLibrary() {
     const main = getDefaultState();
     return {
-      version: 'v1.3',
+      version: 'v1.4',
       activeListId: main.id,
       exportSettings: getDefaultExportSettings(),
+      customTemplates: [],
       lists: [main],
     };
   }
@@ -192,6 +208,7 @@ window.TIER_STORAGE = (function () {
   function normalizeLibrary(raw) {
     if (!raw || typeof raw !== 'object') return getDefaultLibrary();
     const exportSettings = sanitizeExportSettings(raw.exportSettings);
+    const customTemplates = sanitizeCustomTemplates(raw.customTemplates);
 
     if (Array.isArray(raw.lists) && raw.lists.length > 0) {
       const seen = {};
@@ -213,9 +230,10 @@ window.TIER_STORAGE = (function () {
         ? raw.activeListId
         : lists[0].id;
       return {
-        version: 'v1.3',
+        version: 'v1.4',
         activeListId: activeId,
         exportSettings: exportSettings,
+        customTemplates: customTemplates,
         lists: lists,
       };
     }
@@ -223,9 +241,10 @@ window.TIER_STORAGE = (function () {
     if (Array.isArray(raw.tiers) && raw.tiers.length > 0) {
       const migrated = sanitizeList(raw, 'tl_main');
       return {
-        version: 'v1.3',
+        version: 'v1.4',
         activeListId: migrated.id,
         exportSettings: exportSettings,
+        customTemplates: customTemplates,
         lists: [migrated],
       };
     }
@@ -248,9 +267,10 @@ window.TIER_STORAGE = (function () {
     try {
       const clean = normalizeLibrary(lib);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 'v1.3',
+        version: 'v1.4',
         activeListId: clean.activeListId,
         exportSettings: clean.exportSettings,
+        customTemplates: clean.customTemplates,
         lists: clean.lists,
       }));
       return true;
@@ -739,14 +759,14 @@ window.TIER_STORAGE = (function () {
     const payload = isLibrary
       ? {
           app: 'tierlist',
-          version: 'v1.3',
+          version: 'v1.4',
           kind: 'library',
           exportedAt: new Date().toISOString(),
           library: normalizeLibrary(stateOrLib),
         }
       : {
           app: 'tierlist',
-          version: 'v1.3',
+          version: 'v1.4',
           kind: 'single',
           exportedAt: new Date().toISOString(),
           state: sanitizeList(stateOrLib, stateOrLib && stateOrLib.id ? stateOrLib.id : makeId('tl', 0)),
@@ -767,6 +787,9 @@ window.TIER_STORAGE = (function () {
     const parsed = JSON.parse(String(rawText || ''));
     if (!parsed || typeof parsed !== 'object') return null;
 
+    if (parsed.kind === 'tierpack' || (parsed.pack && Array.isArray(parsed.pack.templates))) {
+      return { kind: 'tierpack', raw: String(rawText || '') };
+    }
     if (parsed.library && Array.isArray(parsed.library.lists) && parsed.library.lists.length) {
       return { kind: 'library', library: normalizeLibrary(parsed.library) };
     }

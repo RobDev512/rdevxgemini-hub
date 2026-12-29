@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tier List Maker v1.3 · RDev × Gemini • Hub</title>
+  <title>Tier List Maker v1.4 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -50,12 +50,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[190px] sm:max-w-[300px]"
             >Mi Tier List</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.3</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Análisis</span>
+              <span>v1.4</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Packs</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Etiquetas, búsqueda en tarjetas, notas por ítem, comparación A vs B y Exportación PNG HD
+            Packs de plantillas con imágenes (.tierpack.json), etiquetas, notas, comparación A vs B y Export PNG HD
           </p>
         </div>
       </div>
@@ -186,8 +186,6 @@
       <div class="flex flex-wrap items-center gap-1.5">
         <button id="quick-new-list-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition active:scale-95">+ Nueva</button>
         <button id="quick-dup-list-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition active:scale-95">Duplicar</button>
-        <button id="quick-templates-btn" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-extrabold transition active:scale-95">Plantillas</button>
-        <button id="quick-library-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/18 hover:bg-indigo-500/28 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold transition active:scale-95">Biblioteca</button>
       </div>
     </section>
 
@@ -413,8 +411,47 @@
       </button>
 
       <div class="pr-10">
-        <h2 class="text-lg sm:text-xl font-black text-white">Plantillas rápidas y escalas</h2>
-        <p class="text-xs text-slate-400 mt-0.5">Crea una nueva Tier List lista para clasificar o aplica solo las filas a tu lista actual sin perder tarjetas.</p>
+        <h2 class="text-lg sm:text-xl font-black text-white">Plantillas rápidas y Packs con imágenes</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Guarda tu lista actual como plantilla, importa o exporta archivos <code class="text-cyan-300 font-bold">.tierpack.json</code> con todas sus imágenes.</p>
+      </div>
+
+      <!-- Barra de acciones de packs (v1.4) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="tpl-save-current-btn" type="button" class="px-3 py-2 rounded-xl bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition active:scale-95">+ Guardar actual como plantilla</button>
+        <button id="tpl-import-pack-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/45 text-cyan-100 text-xs font-extrabold transition active:scale-95">Importar Pack</button>
+        <input id="tpl-import-pack-file" type="file" accept=".json,.tierpack.json,application/json" class="hidden" />
+        <button id="tpl-export-pack-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/18 hover:bg-indigo-500/28 border border-indigo-400/45 text-indigo-100 text-xs font-extrabold transition active:scale-95">Exportar Pack</button>
+      </div>
+
+      <!-- Constructor de Pack .tierpack.json -->
+      <div id="tpl-pack-builder" class="hidden p-3.5 rounded-2xl bg-slate-950/85 border border-indigo-400/40 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-black text-indigo-200">Empaquetar plantillas (.tierpack.json)</p>
+          <span id="pack-size-summary" class="text-[10px] font-extrabold text-cyan-200 tabular-nums">0 plantillas · 0 B</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="pack-name-input" type="text" maxlength="60" placeholder="Nombre del pack (ej. Pack Cine 2026)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+          <input id="pack-author-input" type="text" maxlength="32" placeholder="Autor (opcional)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+        </div>
+        <div id="pack-select-list" class="space-y-1.5 max-h-[150px] overflow-y-auto custom-scroll pr-0.5"></div>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button id="pack-cancel-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">Cancelar</button>
+          <button id="pack-download-btn" type="button" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 text-xs font-black transition active:scale-95">Descargar .tierpack.json</button>
+        </div>
+      </div>
+
+      <!-- Vista previa de importación de Pack o enlace #tpl= -->
+      <div id="tpl-pack-import-preview" class="hidden p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/12 via-cyan-500/10 to-indigo-500/12 border border-emerald-400/45 space-y-2.5">
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Pack listo para importar</p>
+          <p id="pack-imp-title" class="text-sm font-black text-white mt-0.5">—</p>
+          <p id="pack-imp-meta" class="text-[11px] text-slate-300">—</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="pack-imp-save-btn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-100 text-xs font-extrabold transition">Guardar en Mis Plantillas</button>
+          <button id="pack-imp-open-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-100 text-xs font-extrabold transition">Guardar y abrir ahora</button>
+          <button id="pack-imp-cancel-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold transition">Cancelar</button>
+        </div>
       </div>
 
       <div id="tpl-cat-filter-row" class="flex flex-wrap gap-1.5"></div>
@@ -619,7 +656,7 @@
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.3 Edición Análisis</span> · RDev × Gemini • Hub · Etiquetas, Notas, Comparación A vs B y Export Pro PNG HD
+    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 Edición Packs</span> · RDev × Gemini • Hub · Packs con Imágenes, Comparación A vs B y Export Pro PNG HD
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -628,6 +665,7 @@
   <script src="../../js/rdev-icons.js"></script>
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/templates.js"></script>
+  <script src="./js/packs.js"></script>
   <script src="./js/compare.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>

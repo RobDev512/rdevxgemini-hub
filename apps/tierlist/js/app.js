@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.3 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
- * - Etiquetas, búsqueda/filtro en vivo, notas por tarjeta y comparación A vs B
+ * TIER LIST MAKER v1.4 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Importar/exportar packs completos de plantillas con imágenes (.tierpack.json) y enlaces #tpl=
+ * - Etiquetas en chips, búsqueda/filtro en vivo, notas por tarjeta y comparación A vs B
  * - Estudio de Exportación PNG HD (Auto, 1:1, 16:9, 9:16), fondos y marcas de agua opcionales
  * - Biblioteca de múltiples Tier Lists guardadas con categorías, búsqueda y duplicación
  * - 10 plantillas rápidas (5 escalas y 5 packs listos para clasificar)
@@ -17,6 +18,7 @@
 
   const STORAGE = window.TIER_STORAGE;
   const TEMPLATES = window.TIER_TEMPLATES;
+  const PACKS = window.TIER_PACKS;
   const COMPARE = window.TIER_COMPARE;
   let library = STORAGE.getDefaultLibrary();
   let state = STORAGE.getActiveList(library);
@@ -26,6 +28,8 @@
   let libSearchQuery = '';
   let libCategoryFilter = 'Todas';
   let tplCategoryFilter = 'Todas';
+  let pendingPackImport = null;
+  let packSelectedIds = {};
   let cardSearchQuery = '';
   let activeTagFilter = '';
   let filterHideNonMatches = false;
@@ -59,8 +63,6 @@
     switcherOpenLibBtn: document.getElementById('switcher-open-lib-btn'),
     quickNewListBtn: document.getElementById('quick-new-list-btn'),
     quickDupListBtn: document.getElementById('quick-dup-list-btn'),
-    quickTemplatesBtn: document.getElementById('quick-templates-btn'),
-    quickLibraryBtn: document.getElementById('quick-library-btn'),
 
     cardSearchInput: document.getElementById('card-search-input'),
     cardSearchClear: document.getElementById('card-search-clear'),
@@ -112,6 +114,23 @@
     templatesModal: document.getElementById('templates-modal'),
     tplCloseX: document.getElementById('tpl-close-x'),
     tplDoneBtn: document.getElementById('tpl-done-btn'),
+    tplSaveCurrentBtn: document.getElementById('tpl-save-current-btn'),
+    tplImportPackBtn: document.getElementById('tpl-import-pack-btn'),
+    tplImportPackFile: document.getElementById('tpl-import-pack-file'),
+    tplExportPackBtn: document.getElementById('tpl-export-pack-btn'),
+    tplPackBuilder: document.getElementById('tpl-pack-builder'),
+    packSizeSummary: document.getElementById('pack-size-summary'),
+    packNameInput: document.getElementById('pack-name-input'),
+    packAuthorInput: document.getElementById('pack-author-input'),
+    packSelectList: document.getElementById('pack-select-list'),
+    packCancelBtn: document.getElementById('pack-cancel-btn'),
+    packDownloadBtn: document.getElementById('pack-download-btn'),
+    tplPackImportPreview: document.getElementById('tpl-pack-import-preview'),
+    packImpTitle: document.getElementById('pack-imp-title'),
+    packImpMeta: document.getElementById('pack-imp-meta'),
+    packImpSaveBtn: document.getElementById('pack-imp-save-btn'),
+    packImpOpenBtn: document.getElementById('pack-imp-open-btn'),
+    packImpCancelBtn: document.getElementById('pack-imp-cancel-btn'),
     tplCatFilterRow: document.getElementById('tpl-cat-filter-row'),
     tplCardsGrid: document.getElementById('tpl-cards-grid'),
 
@@ -413,45 +432,237 @@
     el.libraryModal.classList.remove('flex');
   }
 
+  function getCustomTemplates() {
+    if (!Array.isArray(library.customTemplates)) library.customTemplates = [];
+    return library.customTemplates;
+  }
+
+  function buildCandidatePackTemplates() {
+    const out = [];
+    if (PACKS) {
+      const activeAsTpl = PACKS.buildCustomTemplateFromList(state, { name: state.title || 'Lista actual' });
+      activeAsTpl.id = '__active_list__';
+      out.push({ tpl: activeAsTpl, label: (state.title || 'Lista actual') + ' (actual)' });
+    }
+    getCustomTemplates().forEach(function (ct) {
+      out.push({ tpl: ct, label: ct.name });
+    });
+    return out;
+  }
+
+  function renderPackBuilder() {
+    if (!PACKS || !el.tplPackBuilder || !el.packSelectList) return;
+    const candidates = buildCandidatePackTemplates();
+    const selected = [];
+    el.packSelectList.innerHTML = candidates.map(function (c) {
+      const st = PACKS.computeTemplateStats(c.tpl);
+      const checked = Boolean(packSelectedIds[c.tpl.id]);
+      if (checked) selected.push(c.tpl);
+      return (
+        '<label class="pack-check-item">' +
+          '<span class="flex items-center gap-2 min-w-0">' +
+            '<input type="checkbox" data-pack-pick="' + escapeHtml(c.tpl.id) + '" ' + (checked ? 'checked' : '') + ' class="w-4 h-4 accent-cyan-400 rounded cursor-pointer shrink-0" />' +
+            '<span class="font-bold truncate">' + escapeHtml(c.label) + '</span>' +
+          '</span>' +
+          '<span class="text-[10px] font-bold text-slate-400 shrink-0 tabular-nums">' + st.itemCount + ' tarj · ' + st.imageCount + ' img</span>' +
+        '</label>'
+      );
+    }).join('');
+    const stats = PACKS.computePackStats(selected);
+    if (el.packSizeSummary) {
+      el.packSizeSummary.textContent = stats.templateCount + ' plantillas · ' + stats.itemCount + ' tarjetas · ' + stats.imageCount + ' imágenes · ' + PACKS.formatBytes(stats.approxBytes);
+    }
+    if (el.packDownloadBtn) el.packDownloadBtn.disabled = stats.templateCount === 0;
+  }
+
+  function openPackBuilder() {
+    if (!el.tplPackBuilder) return;
+    packSelectedIds = { '__active_list__': true };
+    getCustomTemplates().forEach(function (ct) { packSelectedIds[ct.id] = true; });
+    if (el.packNameInput && !el.packNameInput.value) el.packNameInput.value = (state.title || 'Mi Pack') + ' Pack';
+    if (el.tplPackImportPreview) el.tplPackImportPreview.classList.add('hidden');
+    el.tplPackBuilder.classList.remove('hidden');
+    renderPackBuilder();
+  }
+
+  function closePackBuilder() {
+    if (el.tplPackBuilder) el.tplPackBuilder.classList.add('hidden');
+  }
+
+  function showPackImportPreview(pack, stats) {
+    if (!el.tplPackImportPreview || !PACKS) return;
+    pendingPackImport = pack;
+    closePackBuilder();
+    if (el.packImpTitle) el.packImpTitle.textContent = pack.name + (pack.author ? (' · por ' + pack.author) : '');
+    if (el.packImpMeta) {
+      el.packImpMeta.textContent = stats.templateCount + (stats.templateCount === 1 ? ' plantilla' : ' plantillas') +
+        ' · ' + stats.itemCount + ' tarjetas · ' + stats.imageCount + ' imágenes · ' + PACKS.formatBytes(stats.approxBytes);
+    }
+    el.tplPackImportPreview.classList.remove('hidden');
+  }
+
+  function hidePackImportPreview() {
+    pendingPackImport = null;
+    if (el.tplPackImportPreview) el.tplPackImportPreview.classList.add('hidden');
+  }
+
+  function handlePackFileImport(rawText, openModalAfter) {
+    if (!PACKS) return false;
+    const res = PACKS.parsePackJSON(rawText);
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo leer el pack.');
+      return false;
+    }
+    if (openModalAfter) openTemplatesModal();
+    showPackImportPreview(res.pack, res.stats);
+    return true;
+  }
+
+  function commitPendingPackImport(openFirstList) {
+    if (!pendingPackImport || !PACKS) return;
+    const customList = getCustomTemplates();
+    let added = 0;
+    let firstTpl = null;
+    for (let i = 0; i < pendingPackImport.templates.length; i++) {
+      if (customList.length >= PACKS.MAX_CUSTOM_TEMPLATES) break;
+      const cloned = PACKS.sanitizeCustomTemplate(Object.assign({}, pendingPackImport.templates[i], {
+        id: 'ctpl_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+        createdAt: Date.now(),
+      }), i);
+      customList.unshift(cloned);
+      if (!firstTpl) firstTpl = cloned;
+      added++;
+    }
+    if (!added) {
+      showToast('Límite de plantillas personalizadas alcanzado (' + PACKS.MAX_CUSTOM_TEMPLATES + ').');
+      hidePackImportPreview();
+      return;
+    }
+    saveState();
+    hidePackImportPreview();
+    tplCategoryFilter = 'Mis Plantillas';
+    if (openFirstList && firstTpl) {
+      if (library.lists.length < STORAGE.MAX_LISTS) {
+        const newList = PACKS.buildListFromCustomTemplate(firstTpl);
+        library.lists.unshift(newList);
+        library.activeListId = newList.id;
+        state = newList;
+        resetTierHistory();
+        saveState();
+        closeTemplatesModal();
+        renderAll();
+        showToast('Pack guardado y abierto: ' + newList.title);
+        return;
+      }
+    }
+    renderTemplatesModal();
+    showToast(added + (added === 1 ? ' plantilla importada.' : ' plantillas importadas.'));
+  }
+
+  function saveActiveListAsTemplate() {
+    if (!PACKS) return;
+    const customList = getCustomTemplates();
+    if (customList.length >= PACKS.MAX_CUSTOM_TEMPLATES) {
+      showToast('Límite alcanzado (' + PACKS.MAX_CUSTOM_TEMPLATES + ' plantillas). Elimina una primero.');
+      return;
+    }
+    const tpl = PACKS.buildCustomTemplateFromList(state, { name: state.title || 'Mi plantilla' });
+    const stats = PACKS.computeTemplateStats(tpl);
+    customList.unshift(tpl);
+    saveState();
+    tplCategoryFilter = 'Mis Plantillas';
+    renderTemplatesModal();
+    showToast('Guardada en Mis Plantillas (' + stats.itemCount + ' tarjetas, ' + stats.imageCount + ' imágenes).');
+  }
+
   function renderTemplatesModal() {
     if (!el.templatesModal || !TEMPLATES) return;
+    const customList = getCustomTemplates();
+    const allCats = ['Todas', 'Mis Plantillas'].concat(TEMPLATES.CATEGORIES.filter(function (c) { return c !== 'Todas'; }));
     if (el.tplCatFilterRow) {
-      el.tplCatFilterRow.innerHTML = TEMPLATES.CATEGORIES.map(function (cat) {
+      el.tplCatFilterRow.innerHTML = allCats.map(function (cat) {
         const active = tplCategoryFilter === cat;
-        return '<button type="button" class="cat-filter-pill' + (active ? ' is-active' : '') + '" data-tpl-cat="' + escapeHtml(cat) + '">' + escapeHtml(cat) + '</button>';
+        const lbl = cat === 'Mis Plantillas' && customList.length ? (cat + ' (' + customList.length + ')') : cat;
+        return '<button type="button" class="cat-filter-pill' + (active ? ' is-active' : '') + '" data-tpl-cat="' + escapeHtml(cat) + '">' + escapeHtml(lbl) + '</button>';
       }).join('');
     }
-    const list = TEMPLATES.TEMPLATES.filter(function (tpl) {
-      return tplCategoryFilter === 'Todas' || tpl.category === tplCategoryFilter;
-    });
     if (!el.tplCardsGrid) return;
-    el.tplCardsGrid.innerHTML = list.map(function (tpl) {
-      const strip = tpl.tiers.map(function (t) {
-        return '<span style="background:' + escapeHtml(t.color) + ';" title="' + escapeHtml(t.label) + '"></span>';
-      }).join('');
-      const badge = tpl.kind === 'scale'
-        ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold">Solo escala (' + tpl.tiers.length + ')</span>'
-        : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold">' + tpl.items.length + ' tarjetas listas</span>';
-      return (
-        '<div class="tpl-card">' +
-          '<div class="flex items-start justify-between gap-2">' +
+
+    const cards = [];
+
+    if (tplCategoryFilter === 'Todas' || tplCategoryFilter === 'Mis Plantillas') {
+      customList.forEach(function (tpl) {
+        const stats = PACKS ? PACKS.computeTemplateStats(tpl) : { itemCount: (tpl.items || []).length, imageCount: 0 };
+        const strip = (tpl.tiers || []).map(function (t) {
+          return '<span style="background:' + escapeHtml(t.color) + ';" title="' + escapeHtml(t.label) + '"></span>';
+        }).join('');
+        const imgItems = (tpl.items || []).filter(function (it) { return Boolean(it && it.image); });
+        const thumbHtml = imgItems.length
+          ? '<div class="tpl-thumb-strip">' +
+              imgItems.slice(0, 4).map(function (it) { return '<img src="' + it.image + '" alt="" />'; }).join('') +
+              (imgItems.length > 4 ? '<span class="text-[10px] font-black text-slate-400">+' + (imgItems.length - 4) + '</span>' : '') +
+            '</div>'
+          : '';
+        cards.push(
+          '<div class="tpl-card border-emerald-400/35">' +
+            '<div class="min-w-0">' +
+              '<p class="text-sm font-black text-white truncate">' + escapeHtml(tpl.name) + '</p>' +
+              '<p class="text-[11px] text-slate-400 mt-0.5 leading-snug truncate">' + escapeHtml(tpl.description || 'Plantilla personalizada') + '</p>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center gap-1.5">' +
+              '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold">Propia</span>' +
+              '<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-semibold">' + stats.itemCount + ' tarj · ' + stats.imageCount + ' img</span>' +
+            '</div>' +
+            thumbHtml +
+            '<div class="lib-tier-strip">' + strip + '</div>' +
+            '<div class="flex flex-wrap items-center gap-1.5 pt-0.5">' +
+              '<button type="button" data-ctpl-create="' + escapeHtml(tpl.id) + '" class="flex-1 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-emerald-500/25 hover:from-cyan-500/35 hover:to-emerald-500/35 border border-cyan-400/45 text-cyan-100 text-[11px] font-extrabold transition">Crear lista</button>' +
+              '<button type="button" data-ctpl-apply="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold transition">Filas</button>' +
+              '<button type="button" data-ctpl-export="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2 rounded-xl bg-indigo-500/18 hover:bg-indigo-500/28 border border-indigo-400/40 text-indigo-100 text-[10px] font-bold transition" title="Exportar esta plantilla con imágenes (.tierpack.json)">Pack</button>' +
+              '<button type="button" data-ctpl-link="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 text-[10px] font-bold transition" title="Copiar enlace directo (solo sin imágenes)">Enlace</button>' +
+              '<button type="button" data-ctpl-del="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2 rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 text-[10px] font-bold transition">Borrar</button>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+    }
+
+    if (tplCategoryFilter !== 'Mis Plantillas') {
+      const builtIn = TEMPLATES.TEMPLATES.filter(function (tpl) {
+        return tplCategoryFilter === 'Todas' || tpl.category === tplCategoryFilter;
+      });
+      builtIn.forEach(function (tpl) {
+        const strip = tpl.tiers.map(function (t) {
+          return '<span style="background:' + escapeHtml(t.color) + ';" title="' + escapeHtml(t.label) + '"></span>';
+        }).join('');
+        const badge = tpl.kind === 'scale'
+          ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold">Solo escala (' + tpl.tiers.length + ')</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold">' + tpl.items.length + ' tarjetas listas</span>';
+        cards.push(
+          '<div class="tpl-card">' +
             '<div class="min-w-0">' +
               '<p class="text-sm font-black text-white">' + escapeHtml(tpl.name) + '</p>' +
               '<p class="text-[11px] text-slate-400 mt-0.5 leading-snug">' + escapeHtml(tpl.description) + '</p>' +
             '</div>' +
-          '</div>' +
-          '<div class="flex flex-wrap items-center gap-1.5">' +
-            badge +
-            '<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-semibold">' + escapeHtml(tpl.category) + '</span>' +
-          '</div>' +
-          '<div class="lib-tier-strip">' + strip + '</div>' +
-          '<div class="flex items-center gap-2 pt-0.5">' +
-            '<button type="button" data-tpl-create="' + escapeHtml(tpl.id) + '" class="flex-1 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-emerald-500/25 hover:from-cyan-500/35 hover:to-emerald-500/35 border border-cyan-400/45 text-cyan-100 text-[11px] font-extrabold transition">Crear lista</button>' +
-            '<button type="button" data-tpl-apply="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold transition" title="Reemplaza solo los nombres y colores de filas conservando tus tarjetas">Aplicar filas</button>' +
-          '</div>' +
-        '</div>'
-      );
-    }).join('');
+            '<div class="flex flex-wrap items-center gap-1.5">' +
+              badge +
+              '<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-semibold">' + escapeHtml(tpl.category) + '</span>' +
+            '</div>' +
+            '<div class="lib-tier-strip">' + strip + '</div>' +
+            '<div class="flex items-center gap-2 pt-0.5">' +
+              '<button type="button" data-tpl-create="' + escapeHtml(tpl.id) + '" class="flex-1 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-emerald-500/25 hover:from-cyan-500/35 hover:to-emerald-500/35 border border-cyan-400/45 text-cyan-100 text-[11px] font-extrabold transition">Crear lista</button>' +
+              '<button type="button" data-tpl-apply="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold transition" title="Reemplaza solo los nombres y colores de filas conservando tus tarjetas">Aplicar filas</button>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+    }
+
+    if (!cards.length) {
+      el.tplCardsGrid.innerHTML = '<p class="col-span-full py-8 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Aún no tienes plantillas propias. Pulsa "+ Guardar actual como plantilla" o importa un archivo .tierpack.json.</p>';
+    } else {
+      el.tplCardsGrid.innerHTML = cards.join('');
+    }
   }
 
   function openTemplatesModal() {
@@ -1716,10 +1927,8 @@
 
     // Biblioteca multi-lista y Plantillas (v1.1)
     if (el.openLibraryBtn) el.openLibraryBtn.addEventListener('click', openLibraryModal);
-    if (el.quickLibraryBtn) el.quickLibraryBtn.addEventListener('click', openLibraryModal);
     if (el.switcherOpenLibBtn) el.switcherOpenLibBtn.addEventListener('click', openLibraryModal);
     if (el.openTemplatesBtn) el.openTemplatesBtn.addEventListener('click', openTemplatesModal);
-    if (el.quickTemplatesBtn) el.quickTemplatesBtn.addEventListener('click', openTemplatesModal);
     if (el.quickNewListBtn) el.quickNewListBtn.addEventListener('click', createBlankList);
     if (el.switcherNewBtn) el.switcherNewBtn.addEventListener('click', createBlankList);
     if (el.quickDupListBtn) el.quickDupListBtn.addEventListener('click', function () { duplicateListById(state.id); });
@@ -1802,8 +2011,118 @@
         renderTemplatesModal();
       });
     }
+    if (el.tplSaveCurrentBtn) el.tplSaveCurrentBtn.addEventListener('click', saveActiveListAsTemplate);
+    if (el.tplExportPackBtn) el.tplExportPackBtn.addEventListener('click', openPackBuilder);
+    if (el.packCancelBtn) el.packCancelBtn.addEventListener('click', closePackBuilder);
+    if (el.packSelectList) {
+      el.packSelectList.addEventListener('change', function (e) {
+        const chk = e.target.closest('[data-pack-pick]');
+        if (!chk) return;
+        packSelectedIds[chk.getAttribute('data-pack-pick')] = Boolean(chk.checked);
+        renderPackBuilder();
+      });
+    }
+    if (el.packDownloadBtn) {
+      el.packDownloadBtn.addEventListener('click', function () {
+        if (!PACKS) return;
+        const selected = buildCandidatePackTemplates()
+          .filter(function (c) { return Boolean(packSelectedIds[c.tpl.id]); })
+          .map(function (c) { return c.tpl; });
+        if (!selected.length) { showToast('Marca al menos una plantilla.'); return; }
+        const res = PACKS.exportPackFile(selected, {
+          name: el.packNameInput ? el.packNameInput.value : 'Pack de Plantillas',
+          author: el.packAuthorInput ? el.packAuthorInput.value : '',
+        });
+        closePackBuilder();
+        showToast('Pack descargado: ' + res.filename + ' (' + PACKS.formatBytes(res.stats.approxBytes) + ')');
+      });
+    }
+    if (el.tplImportPackBtn && el.tplImportPackFile) {
+      el.tplImportPackBtn.addEventListener('click', function () {
+        el.tplImportPackFile.value = '';
+        el.tplImportPackFile.click();
+      });
+      el.tplImportPackFile.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () { handlePackFileImport(reader.result, false); };
+        reader.readAsText(file, 'utf-8');
+      });
+    }
+    if (el.packImpSaveBtn) el.packImpSaveBtn.addEventListener('click', function () { commitPendingPackImport(false); });
+    if (el.packImpOpenBtn) el.packImpOpenBtn.addEventListener('click', function () { commitPendingPackImport(true); });
+    if (el.packImpCancelBtn) el.packImpCancelBtn.addEventListener('click', hidePackImportPreview);
+
     if (el.tplCardsGrid) {
       el.tplCardsGrid.addEventListener('click', function (e) {
+        const cCreate = e.target.closest('[data-ctpl-create]');
+        if (cCreate && PACKS) {
+          const ct = getCustomTemplates().find(function (x) { return x.id === cCreate.getAttribute('data-ctpl-create'); });
+          if (!ct) return;
+          if (library.lists.length >= STORAGE.MAX_LISTS) { showToast('Límite alcanzado (' + STORAGE.MAX_LISTS + ' listas).'); return; }
+          const newList = PACKS.buildListFromCustomTemplate(ct);
+          library.lists.unshift(newList);
+          library.activeListId = newList.id;
+          state = newList;
+          resetTierHistory();
+          saveState();
+          closeTemplatesModal();
+          renderAll();
+          showToast('Lista creada desde plantilla propia: ' + newList.title);
+          return;
+        }
+        const cApply = e.target.closest('[data-ctpl-apply]');
+        if (cApply) {
+          const ct = getCustomTemplates().find(function (x) { return x.id === cApply.getAttribute('data-ctpl-apply'); });
+          if (!ct) return;
+          const newTiers = ct.tiers.map(function (t, i) {
+            return { id: 't_' + Date.now().toString(36) + '_' + i, label: t.label, color: t.color, items: [] };
+          });
+          (state.tiers || []).forEach(function (ot, i) {
+            if (i < newTiers.length) newTiers[i].items.push.apply(newTiers[i].items, ot.items || []);
+            else state.pool.push.apply(state.pool, ot.items || []);
+          });
+          state.tiers = newTiers;
+          saveState();
+          closeTemplatesModal();
+          renderAll();
+          showToast('Filas aplicadas conservando tus tarjetas.');
+          return;
+        }
+        const cExport = e.target.closest('[data-ctpl-export]');
+        if (cExport && PACKS) {
+          const ct = getCustomTemplates().find(function (x) { return x.id === cExport.getAttribute('data-ctpl-export'); });
+          if (!ct) return;
+          const res = PACKS.exportPackFile([ct], { name: ct.name, description: ct.description });
+          showToast('Plantilla exportada: ' + res.filename);
+          return;
+        }
+        const cLink = e.target.closest('[data-ctpl-link]');
+        if (cLink && PACKS) {
+          const ct = getCustomTemplates().find(function (x) { return x.id === cLink.getAttribute('data-ctpl-link'); });
+          if (!ct) return;
+          const enc = PACKS.encodeCompactTemplateHash(ct);
+          if (!enc.ok) { showToast(enc.error); return; }
+          const shareUrl = window.location.href.split('#')[0] + enc.hash;
+          STORAGE.copyTextReliable(shareUrl).then(function (ok) {
+            showToast(ok ? 'Enlace de plantilla copiado.' : 'No se pudo copiar el enlace.');
+          });
+          return;
+        }
+        const cDel = e.target.closest('[data-ctpl-del]');
+        if (cDel) {
+          const id = cDel.getAttribute('data-ctpl-del');
+          const list = getCustomTemplates();
+          const idx = list.findIndex(function (x) { return x.id === id; });
+          if (idx !== -1) {
+            list.splice(idx, 1);
+            saveState();
+            renderTemplatesModal();
+            showToast('Plantilla eliminada.');
+          }
+          return;
+        }
         const createBtn = e.target.closest('[data-tpl-create]');
         if (createBtn) {
           createListFromTemplate(createBtn.getAttribute('data-tpl-create'));
@@ -1843,7 +2162,10 @@
         try {
           const parsed = STORAGE.parseImportedJSON(reader.result);
           if (!parsed) { showToast('Archivo JSON inválido.'); return; }
-          if (parsed.kind === 'library') {
+          if (parsed.kind === 'tierpack') {
+            closeDataModal();
+            handlePackFileImport(parsed.raw, true);
+          } else if (parsed.kind === 'library') {
             library = STORAGE.normalizeLibrary(parsed.library);
             state = STORAGE.getActiveList(library);
             resetTierHistory();
@@ -1917,6 +2239,17 @@
       }, { variant: 'header' });
     }
     if (isAdminMode()) syncFromCloud(false);
+
+    // Detectar plantilla compartida por enlace (#tpl=)
+    if (PACKS && window.location && window.location.hash && window.location.hash.indexOf('#tpl=') === 0) {
+      const sharedTpl = PACKS.decodeCompactTemplateHash(window.location.hash);
+      if (sharedTpl) {
+        const stats = PACKS.computePackStats([sharedTpl]);
+        openTemplatesModal();
+        showPackImportPreview({ name: sharedTpl.name, author: '', description: sharedTpl.description, templates: [sharedTpl] }, stats);
+        try { window.history.replaceState({}, '', window.location.pathname + window.location.search); } catch (_) {}
+      }
+    }
   }
 
   init();
