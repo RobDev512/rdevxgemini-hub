@@ -23,6 +23,16 @@
 
   const MAX_WHEELS = STORAGE.MAX_WHEELS || 8;
   const GROUP_LABELS = ['A', 'B', 'C', 'D'];
+  const WHEEL_COUNT_LABELS = {
+    1: '1 ruleta',
+    2: '2 ruletas (1×2)',
+    3: '3 ruletas (2+1)',
+    4: '4 ruletas (2×2)',
+    5: '5 ruletas (2×2+1)',
+    6: '6 ruletas (3×2)',
+    7: '7 ruletas (3×2+1)',
+    8: '8 ruletas (4×2)',
+  };
   const MAX_ITEMS = 120;
 
   const SPEED_PRESETS = {
@@ -117,7 +127,10 @@
   const el = {
     appTitle: document.getElementById('editable-app-title'),
     wheelCountSelector: document.getElementById('wheel-count-selector'),
-    wheelCountSelect: document.getElementById('wheel-count-select'),
+    wheelCountTrigger: document.getElementById('wheel-count-trigger'),
+    wheelCountLabel: document.getElementById('wheel-count-label'),
+    wheelCountChevron: document.getElementById('wheel-count-chevron'),
+    wheelCountMenu: document.getElementById('wheel-count-menu'),
     wheelCountDec: document.getElementById('wheel-count-dec'),
     wheelCountInc: document.getElementById('wheel-count-inc'),
     combineAllWheelsBox: document.getElementById('combine-all-wheels-box'),
@@ -2795,6 +2808,16 @@
     }
   }
 
+  function setWheelCountMenuOpen(open) {
+    if (!el.wheelCountMenu || !el.wheelCountTrigger) return;
+    const isOpen = Boolean(open);
+    el.wheelCountMenu.classList.toggle('hidden', !isOpen);
+    el.wheelCountTrigger.setAttribute('aria-expanded', String(isOpen));
+    if (el.wheelCountChevron) {
+      el.wheelCountChevron.classList.toggle('is-open', isOpen);
+    }
+  }
+
   function updateUI() {
     checkIfGameFinished();
 
@@ -2815,10 +2838,21 @@
       }
     }
 
-    // Selector dinámico 1..8 (stepper + dropdown) en header
-    if (el.wheelCountSelect) {
-      el.wheelCountSelect.value = String(nWheels);
-      el.wheelCountSelect.disabled = busy;
+    // Selector dinámico 1..8 (stepper + menú desplegable personalizado) en header
+    if (el.wheelCountLabel) {
+      el.wheelCountLabel.textContent = WHEEL_COUNT_LABELS[nWheels] || `${nWheels} ruletas`;
+    }
+    if (el.wheelCountTrigger) {
+      el.wheelCountTrigger.disabled = busy;
+      if (busy) setWheelCountMenuOpen(false);
+    }
+    if (el.wheelCountMenu) {
+      el.wheelCountMenu.querySelectorAll('[data-wc-opt]').forEach((opt) => {
+        const val = parseInt(opt.getAttribute('data-wc-opt'), 10);
+        const active = val === nWheels;
+        opt.classList.toggle('is-active', active);
+        opt.setAttribute('aria-selected', String(active));
+      });
     }
     if (el.wheelCountDec) el.wheelCountDec.disabled = busy || nWheels <= 1;
     if (el.wheelCountInc) el.wheelCountInc.disabled = busy || nWheels >= MAX_WHEELS;
@@ -4149,12 +4183,31 @@
       }
     });
 
-    // Selector dinámico 1..8 ruletas (stepper + dropdown)
-    if (el.wheelCountSelect) {
-      el.wheelCountSelect.addEventListener('change', (e) => {
-        setWheelCount(parseInt(e.target.value, 10));
+    // Selector dinámico 1..8 ruletas (stepper + menú desplegable personalizado)
+    if (el.wheelCountTrigger) {
+      el.wheelCountTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (el.wheelCountMenu) {
+          setWheelCountMenuOpen(el.wheelCountMenu.classList.contains('hidden'));
+        }
       });
     }
+    if (el.wheelCountMenu) {
+      el.wheelCountMenu.addEventListener('click', (e) => {
+        const opt = e.target.closest('[data-wc-opt]');
+        if (!opt) return;
+        const val = parseInt(opt.getAttribute('data-wc-opt'), 10);
+        setWheelCountMenuOpen(false);
+        setWheelCount(val);
+      });
+    }
+    document.addEventListener('click', (e) => {
+      if (el.wheelCountMenu && !el.wheelCountMenu.classList.contains('hidden')) {
+        if (!e.target.closest || !e.target.closest('#wheel-count-selector')) {
+          setWheelCountMenuOpen(false);
+        }
+      }
+    });
     if (el.wheelCountDec) {
       el.wheelCountDec.addEventListener('click', () => setWheelCount(state.wheelCount - 1));
     }
@@ -4852,7 +4905,9 @@
           startSpin('all');
         }
       } else if (e.key === 'Escape') {
-        if (!el.preSpinModal.classList.contains('hidden')) {
+        if (el.wheelCountMenu && !el.wheelCountMenu.classList.contains('hidden')) {
+          setWheelCountMenuOpen(false);
+        } else if (!el.preSpinModal.classList.contains('hidden')) {
           closePreSpinModal();
         } else if (el.liveRoomModal && !el.liveRoomModal.classList.contains('hidden')) {
           closeLiveRoomModal();
