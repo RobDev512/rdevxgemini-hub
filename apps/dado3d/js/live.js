@@ -49,7 +49,9 @@
   let lastRollingEventId = '';
   let lastRecording = null;
   let hasLoadedOnce = false;
-  let soundEnabled = false;
+  let soundEnabled = true;
+  let liveStreamedRollId = '';
+  let lastTraySig = '';
   let channel = null;
   let pollTimer = null;
   let pollInFlight = false;
@@ -75,6 +77,7 @@
     liveJoinCard: document.getElementById('live-join-card'),
     liveJoinForm: document.getElementById('live-join-form'),
     liveJoinInput: document.getElementById('live-join-input'),
+    liveAudioUnlockBanner: document.getElementById('live-audio-unlock-banner'),
     liveClosedBanner: document.getElementById('live-closed-banner'),
     liveClosedDetail: document.getElementById('live-closed-detail'),
     liveReopenBtn: document.getElementById('live-reopen-btn'),
@@ -173,6 +176,25 @@
     el.liveActivityPill.textContent = label;
   }
 
+  function updateAudioUnlockBanner() {
+    if (!el.liveAudioUnlockBanner) return;
+    const locked = Boolean(soundEnabled && AUDIO && typeof AUDIO.isUnlocked === 'function' && !AUDIO.isUnlocked());
+    el.liveAudioUnlockBanner.classList.toggle('hidden', !locked);
+  }
+
+  function tryUnlockAudio(playConfirm) {
+    if (!soundEnabled || !AUDIO || typeof AUDIO.unlock !== 'function') return;
+    const res = AUDIO.unlock();
+    const after = function () {
+      updateAudioUnlockBanner();
+      if (playConfirm && AUDIO.isUnlocked && AUDIO.isUnlocked() && typeof AUDIO.playClick === 'function') {
+        AUDIO.playClick();
+      }
+    };
+    if (res && typeof res.then === 'function') res.then(after).catch(after);
+    else setTimeout(after, 40);
+  }
+
   function updateSoundUI() {
     if (AUDIO && typeof AUDIO.setEnabled === 'function') AUDIO.setEnabled(soundEnabled);
     if (el.liveSoundBtn) {
@@ -182,6 +204,7 @@
     }
     if (el.liveSoundOn) el.liveSoundOn.classList.toggle('hidden', !soundEnabled);
     if (el.liveSoundOff) el.liveSoundOff.classList.toggle('hidden', soundEnabled);
+    updateAudioUnlockBanner();
   }
 
   function updateHostControls() {
@@ -288,20 +311,20 @@
         chips.push('<span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-extrabold text-slate-200 tabular-nums">' + (entry.modifier > 0 ? '+' : '') + entry.modifier + '</span>');
       }
       if (entry.critBonus > 0) {
-        chips.push('<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 text-[11px] font-black text-emerald-200 tabular-nums">+' + entry.critBonus + ' Critico</span>');
+        chips.push('<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 text-[11px] font-black text-emerald-200 tabular-nums">+' + entry.critBonus + ' Crítico</span>');
       }
       el.hudDiceBreakdown.innerHTML = chips.join('');
 
       if (entry.dc) {
         const dcCls = entry.dcPassed ? 'dc-badge-pass' : 'dc-badge-fail';
         el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ' + dcCls;
-        el.hudSpecialBadge.textContent = 'CD ' + entry.dc + ' · ' + (entry.dcLabel || (entry.dcPassed ? 'EXITO' : 'FALLO'));
+        el.hudSpecialBadge.textContent = 'CD ' + entry.dc + ' · ' + (entry.dcLabel || (entry.dcPassed ? 'ÉXITO' : 'FALLO'));
       } else if (entry.crit) {
         el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 border border-emerald-400/50 text-emerald-200';
-        el.hudSpecialBadge.textContent = entry.critBonus > 0 ? ('Critico! +' + entry.critBonus) : 'Critico!';
+        el.hudSpecialBadge.textContent = entry.critBonus > 0 ? ('¡Crítico! +' + entry.critBonus) : '¡Crítico!';
       } else if (entry.fumble) {
         el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/20 border border-rose-400/50 text-rose-200';
-        el.hudSpecialBadge.textContent = 'Pifia!';
+        el.hudSpecialBadge.textContent = '¡Pifia!';
       } else if (entry.macroName) {
         el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 border border-indigo-400/40 text-indigo-200';
         el.hudSpecialBadge.textContent = entry.macroName;
@@ -319,7 +342,7 @@
     const tCfg = payload.table || { gamePreset: 'classic', hpMode: false, round: 1, startingHp: 20 };
     const preset = TABLE && typeof TABLE.getGamePreset === 'function'
       ? TABLE.getGamePreset(tCfg.gamePreset)
-      : { id: 'classic', label: 'Clasico', scoreLabel: 'Puntos' };
+      : { id: 'classic', label: 'Clásico', scoreLabel: 'Puntos' };
     const players = Array.isArray(payload.players) ? payload.players : [];
     const activePlayer = players[payload.turnIdx] || null;
 
@@ -424,6 +447,7 @@
     const mat = payload.tableMat || 'studio';
     const accent = payload.diceAccent || 'by_type';
     if (el.diceArenaWrap) el.diceArenaWrap.setAttribute('data-mat', mat);
+    if (AUDIO && typeof AUDIO.setMaterial === 'function') AUDIO.setMaterial(skin);
     if (ENGINE && typeof ENGINE.setAppearance === 'function') {
       ENGINE.setAppearance({ diceSkin: skin, tableMat: mat, diceAccent: accent });
     }
@@ -455,7 +479,7 @@
     });
     if (hitIdx !== -1) focusIdx = hitIdx;
     if (AUDIO && soundEnabled && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
-    showCinemaOverlay(entry.crit ? 'crit' : 'fumble', entry.crit ? 'CRITICO · CAMARA LENTA' : 'PIFIA · CAMARA LENTA');
+    showCinemaOverlay(entry.crit ? 'crit' : 'fumble', entry.crit ? 'CRÍTICO · CÁMARA LENTA' : 'PIFIA · CÁMARA LENTA');
     ENGINE.playExternalRecording(lastRecording, {
       speed: 0.35,
       tailSeconds: 1.4,
@@ -499,17 +523,17 @@
     const isClosed = Boolean(payload.roomClosed);
     if (el.liveClosedBanner) el.liveClosedBanner.classList.toggle('hidden', !isClosed);
     if (isClosed) {
-      const who = payload.roomClosedBy ? ('Cerrada por ' + payload.roomClosedBy) : 'Cerrada por el anfitrion';
+      const who = payload.roomClosedBy ? ('Cerrada por ' + payload.roomClosedBy) : 'Cerrada por el anfitrión';
       const when = formatClosedDate(payload.roomClosedAt);
       if (el.liveClosedDetail) el.liveClosedDetail.textContent = who + (when ? (' · ' + when) : '') + '. Puedes ver el resultado final y el historial.';
       setConnStatus('closed', 'Sala cerrada');
       setActivityPill('closed', 'Sala cerrada');
     } else if (source === 'local') {
-      setConnStatus('local', 'En vivo · Instantaneo');
-      if (!isAnimatingRemote) setActivityPill('live', 'En vivo');
+      setConnStatus('local', 'En vivo · Instantáneo');
+      if (!isAnimatingRemote && !liveStreamedRollId) setActivityPill('live', 'En vivo');
     } else {
       setConnStatus('cloud', 'En vivo · Nube');
-      if (!isAnimatingRemote) setActivityPill('live', 'En vivo');
+      if (!isAnimatingRemote && !liveStreamedRollId) setActivityPill('live', 'En vivo');
     }
 
     // Reto activo
@@ -527,13 +551,29 @@
     updateLiveTimerUI();
     updateHostControls();
 
-    // Manejo de evento de tirada finalizada
+    // Manejo de evento de tirada finalizada y sincronizacion de bandeja en vivo
+    const nextTraySig = JSON.stringify(payload.tray || [6, 6]);
     const settledEntry = (ev && ev.phase === 'settled' && ev.entry) ? ev.entry : payload.lastRoll;
     if (ev && ev.phase === 'settled' && ev.id && ev.id !== lastRollEventId) {
+      const wasStreamedLive = liveStreamedRollId === ev.id;
       lastRollEventId = ev.id;
       if (ev.recording) lastRecording = ev.recording;
 
-      if (!hasLoadedOnce) {
+      if (wasStreamedLive) {
+        // Caso A: el invitado acaba de ver los dados moverse en vivo (30fps->60fps)
+        liveStreamedRollId = '';
+        if (ok3d && ev.recording && Array.isArray(ev.recording.frames) && ev.recording.frames.length) {
+          const finalPoses = ev.recording.frames[ev.recording.frames.length - 1].poses;
+          if (typeof ENGINE.endLiveFrameStream === 'function') ENGINE.endLiveFrameStream(finalPoses);
+          if (typeof ENGINE.showSettledRecording === 'function') ENGINE.showSettledRecording(ev.recording);
+        } else if (ok3d && typeof ENGINE.endLiveFrameStream === 'function') {
+          ENGINE.endLiveFrameStream();
+        }
+        setActivityPill(isClosed ? 'closed' : 'live', isClosed ? 'Sala cerrada' : 'En vivo');
+        showRollHud(settledEntry);
+        playRollSound(settledEntry);
+        runCinemaFollowUp(settledEntry);
+      } else if (!hasLoadedOnce) {
         // Carga inicial: mostrar el estado final quieto sin re-animar tiradas viejas
         if (ok3d && ev.recording && typeof ENGINE.showSettledRecording === 'function') {
           ENGINE.showSettledRecording(ev.recording);
@@ -542,10 +582,11 @@
         }
         showRollHud(settledEntry);
       } else if (ok3d && ev.recording && typeof ENGINE.playExternalRecording === 'function') {
+        // Caso B: invitado remoto por nube (reproduccion agil para compensar latencia)
         isAnimatingRemote = true;
         setActivityPill('rolling', 'Reproduciendo tirada...');
         ENGINE.playExternalRecording(ev.recording, {
-          speed: 1,
+          speed: 1.35,
           staticCamera: true,
           onDone: function () {
             isAnimatingRemote = false;
@@ -568,7 +609,15 @@
         ENGINE.setPreviewDice(payload.tray || [6, 6]);
       }
       if (settledEntry) showRollHud(settledEntry);
+    } else {
+      if (payload.lastRoll === null && !settledEntry && el.resultHud) {
+        el.resultHud.classList.add('hidden');
+      }
+      if (ok3d && nextTraySig !== lastTraySig && !isAnimatingRemote && !liveStreamedRollId && typeof ENGINE.setPreviewDice === 'function') {
+        ENGINE.setPreviewDice(payload.tray || [6, 6]);
+      }
     }
+    lastTraySig = nextTraySig;
 
     hasLoadedOnce = true;
   }
@@ -596,11 +645,11 @@
         if (local) {
           handleIncomingPayload(local, 'local');
         } else {
-          setConnStatus('warn', 'Sala sin datos aun (esperando anfitrion...)');
+          setConnStatus('warn', 'Sala sin datos aún (esperando anfitrión...)');
         }
       }
     } catch (_) {
-      if (!hasLoadedOnce) setConnStatus('warn', 'Sin conexion a la nube (modo local)');
+      if (!hasLoadedOnce) setConnStatus('warn', 'Sin conexión a la nube (modo local)');
     } finally {
       pollInFlight = false;
       if (force) showToast('Sala actualizada.');
@@ -640,7 +689,26 @@
       channel.onmessage = function (ev) {
         const msg = ev && ev.data;
         if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'dado3d_room_update' && msg.payload) {
+        if (msg.type === 'dado3d_live_start' && msg.rollId) {
+          lastLocalMsgAt = Date.now();
+          lastActivityAt = Date.now();
+          liveStreamedRollId = msg.rollId;
+          lastRollingEventId = msg.rollId;
+          setActivityPill('rolling', 'Lanzando dados...');
+          if (soundEnabled && AUDIO) AUDIO.playShake();
+        } else if (msg.type === 'dado3d_live_frame' && msg.rollId && Array.isArray(msg.specs) && Array.isArray(msg.poses)) {
+          lastLocalMsgAt = Date.now();
+          lastActivityAt = Date.now();
+          liveStreamedRollId = msg.rollId;
+          if (ok3d && typeof ENGINE.applyLiveFrame === 'function') {
+            ENGINE.applyLiveFrame(msg.specs, msg.poses);
+          }
+        } else if (msg.type === 'dado3d_live_bounce') {
+          lastLocalMsgAt = Date.now();
+          if (soundEnabled && AUDIO && typeof AUDIO.playBounce === 'function') {
+            AUDIO.playBounce(msg.intensity);
+          }
+        } else if (msg.type === 'dado3d_room_update' && msg.payload) {
           handleIncomingPayload(msg.payload, 'local');
         }
       };
@@ -663,16 +731,30 @@
     if (timerIntervalId) clearInterval(timerIntervalId);
     timerIntervalId = setInterval(updateLiveTimerUI, 250);
 
+    tryUnlockAudio(false);
     pollRoomCloud(false);
   }
 
   function bindEvents() {
+    if (el.liveAudioUnlockBanner) {
+      el.liveAudioUnlockBanner.addEventListener('click', function () {
+        tryUnlockAudio(true);
+      });
+    }
+    const autoUnlockOnce = function () {
+      if (soundEnabled && AUDIO && typeof AUDIO.isUnlocked === 'function' && !AUDIO.isUnlocked()) {
+        tryUnlockAudio(false);
+      }
+    };
+    document.addEventListener('pointerdown', autoUnlockOnce, { passive: true });
+    document.addEventListener('keydown', autoUnlockOnce, { passive: true });
+
     if (el.liveJoinForm) {
       el.liveJoinForm.addEventListener('submit', function (e) {
         e.preventDefault();
         const code = ROOMS.sanitizeRoomCode(el.liveJoinInput ? el.liveJoinInput.value : '');
         if (!code) {
-          showToast('Escribe un codigo valido (4 a 12 letras o numeros).');
+          showToast('Escribe un código válido (4 a 12 letras o números).');
           return;
         }
         try {
@@ -717,7 +799,7 @@
     if (el.liveReplayBtn) {
       el.liveReplayBtn.addEventListener('click', function () {
         if (!ok3d || !lastRecording || ENGINE.isReplaying()) return;
-        showCinemaOverlay('replay', 'REPETICION · 0.5x');
+        showCinemaOverlay('replay', 'REPETICIÓN · 0.5x');
         if (AUDIO && soundEnabled && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
         ENGINE.playExternalRecording(lastRecording, {
           speed: 0.5,

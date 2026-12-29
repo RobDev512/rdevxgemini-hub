@@ -25,8 +25,16 @@ window.DADO_AUDIO = (function () {
     return ctx;
   }
 
+  function isUnlocked() {
+    return Boolean(enabled && ctx && ctx.state === 'running');
+  }
+
   function unlock() {
-    ensureContext();
+    const c = ensureContext();
+    if (c && c.state === 'suspended' && typeof c.resume === 'function') {
+      return c.resume().then(function () { return isUnlocked(); }).catch(function () { return isUnlocked(); });
+    }
+    return isUnlocked();
   }
 
   function setEnabled(val) {
@@ -150,6 +158,7 @@ window.DADO_AUDIO = (function () {
 
   return {
     unlock,
+    isUnlocked,
     setEnabled,
     setMaterial,
     playClick,

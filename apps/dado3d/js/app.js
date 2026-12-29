@@ -32,6 +32,7 @@
   let liveChannel = null;
   let liveSyncTimer = null;
   let liveLastRollEvent = null;
+  let activeLiveRollId = '';
   let liveAuthTab = 'login';
   let activeTab = 'turns';
   let activeChallenge = null;
@@ -1953,12 +1954,24 @@
 
     const liveRollId = 'roll_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
     const liveRollStartedAt = Date.now();
+    activeLiveRollId = liveRollId;
     if (liveRoomCode && !liveRoomClosed && ROOMS) {
+      if (liveChannel && typeof liveChannel.postMessage === 'function') {
+        try {
+          liveChannel.postMessage({
+            type: 'dado3d_live_start',
+            roomCode: liveRoomCode,
+            rollId: liveRollId,
+            specs: launchSpecs,
+          });
+        } catch (_) {}
+      }
       const startEv = { id: liveRollId, startedAt: liveRollStartedAt, phase: 'rolling', specs: launchSpecs };
       ROOMS.publishLocal(liveRoomCode, buildCurrentLivePayload(startEv), liveChannel);
     }
 
     const outcome = await ENGINE.roll(launchSpecs);
+    activeLiveRollId = '';
     isBusy = false;
     el.rollBtn.disabled = false;
     if (!outcome) return;
@@ -3445,7 +3458,33 @@
   function init() {
     state = STORAGE.loadState();
     const ok3d = ENGINE.init(el.diceCanvas, {
-      onBounce: function (intensity) { AUDIO.playBounce(intensity); },
+      onBounce: function (intensity) {
+        AUDIO.playBounce(intensity);
+        if (liveRoomCode && !liveRoomClosed && liveChannel && activeLiveRollId) {
+          try {
+            liveChannel.postMessage({
+              type: 'dado3d_live_bounce',
+              roomCode: liveRoomCode,
+              rollId: activeLiveRollId,
+              intensity: Math.round(intensity * 100) / 100,
+            });
+          } catch (_) {}
+        }
+      },
+      onLiveFrame: function (poses, specs, elapsed) {
+        if (liveRoomCode && !liveRoomClosed && liveChannel && activeLiveRollId) {
+          try {
+            liveChannel.postMessage({
+              type: 'dado3d_live_frame',
+              roomCode: liveRoomCode,
+              rollId: activeLiveRollId,
+              specs: specs,
+              poses: poses,
+              t: Math.round(elapsed * 1000) / 1000,
+            });
+          } catch (_) {}
+        }
+      },
       onFlick: function () { executeRoll(); },
       onTap: function () { executeRoll(); },
     });

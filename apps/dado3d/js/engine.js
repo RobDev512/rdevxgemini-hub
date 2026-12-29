@@ -63,6 +63,10 @@ window.DADO_ENGINE = (function () {
   let flickVec = { x: 0, z: 0 };
   let dragStart = null;
   let onBounceCb = null;
+  let onLiveFrameCb = null;
+  let lastLiveFrameSent = 0;
+  let liveRemoteMode = false;
+  let liveRemoteTargets = null;
 
   function secureFloat() {
     if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
@@ -1344,6 +1348,63 @@ window.DADO_ENGINE = (function () {
     };
   }
 
+  function applyLiveFrame(specs, poses) {
+    if (!scene || !Array.isArray(specs) || !Array.isArray(poses) || !specs.length || poses.length !== specs.length) {
+      return false;
+    }
+    if (replayState) stopReplay();
+    const curSpecs = activeDice.map(function (d) { return d.sides; });
+    if (!specsEqual(curSpecs, specs)) {
+      spawnDice(specs, false);
+    }
+    if (!liveRemoteMode) {
+      applyPoseArray(poses);
+    }
+    liveRemoteMode = true;
+    liveRemoteTargets = poses;
+    return true;
+  }
+
+  function endLiveFrameStream(finalPoses) {
+    liveRemoteMode = false;
+    liveRemoteTargets = null;
+    if (Array.isArray(finalPoses) && finalPoses.length) {
+      applyPoseArray(finalPoses);
+    }
+  }
+
+  function stepLiveRemote(dt) {
+    if (!liveRemoteMode || !liveRemoteTargets || !THREE) return;
+    const f = Math.min(1, dt * 28);
+    const qTarget = new THREE.Quaternion();
+    for (let i = 0; i < activeDice.length && i < liveRemoteTargets.length; i++) {
+      const p = liveRemoteTargets[i];
+      if (!Array.isArray(p) || p.length !== 7) continue;
+      const m = activeDice[i].mesh;
+      if (Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2])) {
+        m.position.x += (p[0] - m.position.x) * f;
+        m.position.y += (p[1] - m.position.y) * f;
+        m.position.z += (p[2] - m.position.z) * f;
+      }
+      if (Number.isFinite(p[3]) && Number.isFinite(p[4]) && Number.isFinite(p[5]) && Number.isFinite(p[6])) {
+        qTarget.set(p[3], p[4], p[5], p[6]);
+        if (typeof m.quaternion.slerp === 'function') m.quaternion.slerp(qTarget, f);
+        else m.quaternion.copy(qTarget);
+      }
+    }
+  }
+
+  function emitLiveFrameNow() {
+    if (!onLiveFrameCb || !activeDice.length) return;
+    const poses = activeDice.map(function (d) {
+      const p = d.mesh.position;
+      const q = d.mesh.quaternion;
+      return [round3(p.x), round3(p.y), round3(p.z), round3(q.x), round3(q.y), round3(q.z), round3(q.w)];
+    });
+    const specs = activeDice.map(function (d) { return d.sides; });
+    onLiveFrameCb(poses, specs, rollElapsed);
+  }
+
   function finishRoll(fallbackRandom) {
     if (!rolling && !rollResolver) {
       clearRollSafetyTimer();
@@ -1438,6 +1499,10 @@ window.DADO_ENGINE = (function () {
     }
 
     if (currentRecording) captureRecordingFrame(rollElapsed);
+    if (onLiveFrameCb && (rollElapsed - lastLiveFrameSent >= 0.033 || rollElapsed === 0)) {
+      lastLiveFrameSent = rollElapsed;
+      emitLiveFrameNow();
+    }
 
     // Wait for true physical stop (zero slerp, zero auto-leveling)
     if (allStopped || rollElapsed > 6.0) {
@@ -1451,6 +1516,8 @@ window.DADO_ENGINE = (function () {
     lastTime = now;
     if (replayState) {
       stepReplay(dt);
+    } else if (liveRemoteMode) {
+      stepLiveRemote(dt);
     } else {
       stepPhysics(dt);
       if (cameraReturning && !rolling) stepCameraReturn(dt);
@@ -1477,6 +1544,7 @@ window.DADO_ENGINE = (function () {
     THREE = window.THREE;
     canvas = canvasEl;
     onBounceCb = callbacks && typeof callbacks.onBounce === 'function' ? callbacks.onBounce : null;
+    onLiveFrameCb = callbacks && typeof callbacks.onLiveFrame === 'function' ? callbacks.onLiveFrame : null;
 
     initPhysicsWorld();
 
@@ -1610,6 +1678,9 @@ window.DADO_ENGINE = (function () {
     clearRollSafetyTimer();
     rolling = true;
     rollElapsed = 0;
+    lastLiveFrameSent = -1;
+    liveRemoteMode = false;
+    liveRemoteTargets = null;
     spawnDice(traySpecs, true);
     currentRecording = {
       specs: activeDice.map(function (d) { return d.sides; }),
@@ -1618,6 +1689,10 @@ window.DADO_ENGINE = (function () {
       duration: 0,
     };
     captureRecordingFrame(0);
+    if (onLiveFrameCb) {
+      lastLiveFrameSent = 0;
+      emitLiveFrameNow();
+    }
     return new Promise(function (resolve) {
       rollResolver = resolve;
       rollSafetyTimer = setTimeout(function () {
@@ -1688,6 +1763,8 @@ window.DADO_ENGINE = (function () {
     exportCompactRecording,
     playExternalRecording,
     showSettledRecording,
+    applyLiveFrame,
+    endLiveFrameStream,
     getLastRecordingMeta,
     resize,
     getDieColor,
