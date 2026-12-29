@@ -139,7 +139,7 @@
       if (p.id === 'proj_tierlist' && (!p.version || p.version === 'v0.1' || p.version === 'v1.0' || p.version === 'v1.1' || p.version === 'v1.2' || p.version === 'v1.3' || p.version === 'v1.4' || p.version === 'v1.5' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
-      if (p.id === 'proj_pathfinding' && (!p.version || p.version === 'v0.1' || p.version === 'v1.0' || p.status === 'pending')) {
+      if (p.id === 'proj_pathfinding' && (!p.version || p.version === 'v0.1' || p.version === 'v1.0' || p.version === 'v1.1' || p.status === 'pending')) {
         return { ...p, emoji: def.emoji, title: def.title, version: def.version, status: def.status, progress: def.progress, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_logicgates' && (!p.version || p.version === 'v0.1' || p.status === 'pending')) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Carrera de Algoritmos en Laberintos v1.1 · RDev × Gemini • Hub</title>
+  <title>Carrera de Algoritmos en Laberintos v1.2 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Carrera de Algoritmos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.1</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Bidireccional &amp; Hex</span>
+              <span>v1.2</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Checkpoints &amp; Costos</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS en mallas cuadradas o hexagonales
+            Metas encadenadas, costos configurables por terreno y 7 algoritmos en mallas cuadradas o hexagonales
           </p>
         </div>
       </div>
@@ -119,6 +119,16 @@
           <svg id="sound-off-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
         </button>
 
+        <button
+          id="btn-guide"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 transition active:scale-95 shrink-0"
+          title="Guía: ¿cómo funciona y qué hace cada algoritmo?"
+          aria-label="Información y guía de algoritmos"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </button>
+
         <button id="rdev-auth-btn" type="button" class="rdev-auth-pill"></button>
       </div>
     </div>
@@ -178,15 +188,69 @@
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="3" x2="12" y2="9"/><line x1="8" y1="9" x2="8" y2="15"/><line x1="16" y1="9" x2="16" y2="15"/></svg>
             <span>Muro</span>
           </button>
-          <button type="button" data-tool="weight" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-            <span>Lodo ×5</span>
-          </button>
+
+          <div class="inline-flex items-center gap-1">
+            <button id="btn-tool-terrain" type="button" data-tool="weight" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5" title="Pintar terreno pesado con costo configurable">
+              <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              <span id="tool-terrain-label">Lodo ×5</span>
+            </button>
+            <div class="pf-dropdown" data-dd="terrain">
+              <button id="dd-terrain-trigger" type="button" data-dd-trigger="terrain" class="pf-dd-trigger px-2" aria-haspopup="dialog" aria-expanded="false" title="Configurar terrenos y costos por celda" aria-label="Configurar costos de terreno">
+                <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+              <div id="dd-terrain-menu" data-dd-menu="terrain" class="pf-dd-menu hidden min-w-[235px] p-2 space-y-1.5" role="dialog" aria-label="Costos por terreno">
+                <p class="px-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Terreno y costo (×2 a ×25)</p>
+                <div class="pf-terrain-row" data-terrain-row="3">
+                  <button type="button" data-pick-terrain="3" class="flex items-center gap-2 text-xs font-bold text-slate-200 flex-1 text-left">
+                    <span class="w-3 h-3 rounded-sm bg-yellow-300/60 border border-yellow-300"></span>
+                    <span>Arena</span>
+                  </button>
+                  <div class="pf-cost-stepper">
+                    <button type="button" data-cost-dec="3" aria-label="Bajar costo Arena">-</button>
+                    <span id="cost-val-3" class="tabular-nums">×3</span>
+                    <button type="button" data-cost-inc="3" aria-label="Subir costo Arena">+</button>
+                  </div>
+                </div>
+                <div class="pf-terrain-row is-active" data-terrain-row="2">
+                  <button type="button" data-pick-terrain="2" class="flex items-center gap-2 text-xs font-bold text-slate-200 flex-1 text-left">
+                    <span class="w-3 h-3 rounded-sm bg-amber-500/55 border border-amber-400"></span>
+                    <span>Lodo</span>
+                  </button>
+                  <div class="pf-cost-stepper">
+                    <button type="button" data-cost-dec="2" aria-label="Bajar costo Lodo">-</button>
+                    <span id="cost-val-2" class="tabular-nums">×5</span>
+                    <button type="button" data-cost-inc="2" aria-label="Subir costo Lodo">+</button>
+                  </div>
+                </div>
+                <div class="pf-terrain-row" data-terrain-row="4">
+                  <button type="button" data-pick-terrain="4" class="flex items-center gap-2 text-xs font-bold text-slate-200 flex-1 text-left">
+                    <span class="w-3 h-3 rounded-sm bg-emerald-700/75 border border-emerald-400"></span>
+                    <span>Pantano</span>
+                  </button>
+                  <div class="pf-cost-stepper">
+                    <button type="button" data-cost-dec="4" aria-label="Bajar costo Pantano">-</button>
+                    <span id="cost-val-4" class="tabular-nums">×10</span>
+                    <button type="button" data-cost-inc="4" aria-label="Subir costo Pantano">+</button>
+                  </div>
+                </div>
+                <button id="btn-reset-costs" type="button" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 transition">Restaurar costos</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center gap-1">
+            <button type="button" data-tool="checkpoint" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5" title="Añade hasta 6 puntos obligatorios antes de la meta">
+              <svg class="w-3.5 h-3.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              <span>Checkpoint</span>
+              <span id="checkpoint-count-badge" class="hidden px-1.5 py-0.2 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-100 text-[10px] font-black tabular-nums">0</span>
+            </button>
+            <button id="btn-clear-checkpoints" type="button" class="hidden px-2 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition" title="Quitar todos los checkpoints" aria-label="Quitar checkpoints">×</button>
+          </div>
+
           <button type="button" data-tool="erase" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.8 2.4c.8-.8 2-.8 2.8 0L21.6 7.4c.8.8.8 2 0 2.8L11 20"/></svg>
             <span>Borrador</span>
           </button>
-          <span class="hidden xl:inline text-[11px] text-slate-500 ml-1">· Arrastra Inicio o Meta en el tablero</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -248,9 +312,12 @@
     <!-- Leyenda visual -->
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-2 text-[11px] font-semibold text-slate-400">
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Inicio</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-full bg-sky-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center">1</span>Checkpoint</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Meta</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-600 border border-slate-500"></span>Muro</span>
-      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/45 border border-amber-400/70"></span>Lodo (costo ×5)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-yellow-300/55 border border-yellow-300/80"></span>Arena (<span id="legend-cost-3">×3</span>)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/45 border border-amber-400/70"></span>Lodo (<span id="legend-cost-2">×5</span>)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-700/75 border border-emerald-400/80"></span>Pantano (<span id="legend-cost-4">×10</span>)</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-400/70"></span>Frontera</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-400/40"></span>Visitado</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400/55 border border-rose-300/70"></span>Onda inversa (Bi)</span>
@@ -269,8 +336,63 @@
     <section id="race-summary" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-amber-400/30"></section>
   </main>
 
+  <!-- =========================================================================
+       MODAL SEGURA: GUÍA INFORMATIVA PARA USUARIOS NUEVOS (v1.2)
+       ========================================================================= -->
+  <div id="guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="glass-card animate-pop-in w-full max-w-2xl max-h-[90dvh] rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-cyan-400/40 flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+      <button id="guide-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar guía">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="pr-10">
+        <h2 id="guide-modal-title" class="text-lg sm:text-xl font-black text-white">Guía rápida: Carrera de Algoritmos</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Explicado en sencillo para entender cómo funcionan las rutas en GPS y videojuegos.</p>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll pr-1 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5">
+          <p class="text-[11px] font-black uppercase tracking-wider text-cyan-300">¿Para qué sirve esta página?</p>
+          <p>Cada vez que un mapa GPS busca llegar de tu casa a un destino, o un personaje de videojuego rodea paredes, usa un <strong>algoritmo de búsqueda de rutas</strong>. Aquí puedes dibujarle obstáculos y poner varios a competir al mismo tiempo para ver cuál llega más rápido, cuál revisa menos casillas y cuál encuentra el camino realmente más barato.</p>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5">
+          <p class="text-[11px] font-black uppercase tracking-wider text-emerald-300">Cómo probarla en 3 pasos</p>
+          <p><strong>1.</strong> Elige si quieres ver uno solo (<strong>Individual</strong>) o hasta 4 compitiendo (<strong>Carrera</strong>), y la forma del tablero (<strong>Cuadrada</strong> o <strong>Hexagonal</strong>).</p>
+          <p><strong>2.</strong> Pulsa <strong>Generar</strong> para crear un laberinto automático o usa los pinceles para pintar <strong>Muros</strong>, terrenos lentos (<strong>Arena</strong>, <strong>Lodo</strong>, <strong>Pantano</strong>) o <strong>Checkpoints</strong> (paradas obligatorias antes de la meta).</p>
+          <p><strong>3.</strong> Pulsa <strong>Iniciar</strong> (o la tecla <strong>Espacio</strong>). La línea amarilla neón es la ruta ganadora.</p>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+          <p class="text-[11px] font-black uppercase tracking-wider text-amber-300">¿Qué hace cada algoritmo?</p>
+          <div class="space-y-1.5 text-xs">
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 mr-1.5"></span><strong>A* (Estrella):</strong> el más equilibrado. Usa distancia real y hacia dónde está la meta para ahorrar trabajo y siempre encontrar la mejor ruta.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 mr-1.5"></span><strong>A* Bidireccional (Bi-A*):</strong> igual que A*, pero sale al mismo tiempo desde el Inicio y desde la Meta hasta encontrarse en el rombo central.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-400 mr-1.5"></span><strong>Dijkstra:</strong> el más cuidadoso. Revisa en círculo por costo acumulado; siempre da la ruta óptima, aunque revisa más casillas.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 mr-1.5"></span><strong>BFS (Amplitud):</strong> avanza por capas iguales. Encuentra menos pasos si no hay terrenos pesados, pero ignora el costo del lodo o pantano.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1.5"></span><strong>BFS Bidireccional (Bi-BFS):</strong> lanza dos olas por capas desde ambos extremos; muy rápido en laberintos sin pesos.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-pink-400 mr-1.5"></span><strong>Greedy Best-First:</strong> va directo hacia la meta sin fijarse en lo que ya recorrió. Velocísimo en campo abierto, pero puede caer en atajos falsos.</p>
+            <p><span class="inline-block w-2.5 h-2.5 rounded-full bg-purple-400 mr-1.5"></span><strong>DFS (Profundidad):</strong> camina hasta el fondo de un pasillo antes de regresar. Rara vez encuentra el camino más corto, pero crea rutas curiosas.</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5 text-xs">
+          <p class="text-[11px] font-black uppercase tracking-wider text-indigo-300">Terrenos, Checkpoints y atajos</p>
+          <p><strong>Costos por terreno:</strong> imagina que caminar en piso libre cuesta 1 punto. <strong>Arena</strong>, <strong>Lodo</strong> y <strong>Pantano</strong> cuestan más (puedes cambiar su valor desde el engrane junto al botón de terreno). Los algoritmos inteligentes prefieren rodear un pantano caro si sale más barato.</p>
+          <p><strong>Checkpoints (1–6):</strong> son paradas obligatorias en orden antes de llegar a la Meta. Puedes arrastrar Inicio, Meta y cada Checkpoint por todo el mapa.</p>
+          <p><strong>Atajos:</strong> <strong>Espacio</strong> inicia o pausa · <strong>Ctrl+Z</strong> deshace un trazo · <strong>Supr/Retroceso</strong> borra solo el recorrido dejando tu laberinto.</p>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800/80 flex justify-end">
+        <button id="guide-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs transition">Entendido</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.1 · Bidireccional &amp; Hex</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
+    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.2 · Checkpoints &amp; Costos</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></a>

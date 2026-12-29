@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.1 · MOTOR PURO (window.PATH_ALGO)
- * - Celdas: 0 = libre (costo 1), 1 = muro, 2 = lodo / terreno pesado (costo 5)
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.2 · MOTOR PURO (window.PATH_ALGO)
+ * - Celdas: 0 = libre (costo 1), 1 = muro, 2 = lodo, 3 = arena, 4 = pantano
+ * - Costos configurables por terreno (rango 2..25) y checkpoints encadenados (hasta 6)
  * - Geometrías: 'square' (4 u 8 direcciones) y 'hex' (malla hexagonal odd-r, 6 vecinos)
  * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy Best-First y DFS
  * - Generadores: Backtracker, Prim, División Recursiva y Terreno con Lodo ×5
@@ -11,6 +12,37 @@ window.PATH_ALGO = (function () {
   'use strict';
 
   const ALGO_ORDER = ['astar', 'bi_astar', 'dijkstra', 'bfs', 'bi_bfs', 'greedy', 'dfs'];
+
+  const DEFAULT_TERRAIN_COSTS = { 2: 5, 3: 3, 4: 10 };
+  const TERRAIN_META = {
+    3: { id: 3, name: 'Arena', defaultCost: 3, min: 2, max: 25 },
+    2: { id: 2, name: 'Lodo', defaultCost: 5, min: 2, max: 25 },
+    4: { id: 4, name: 'Pantano', defaultCost: 10, min: 2, max: 25 },
+  };
+  const MAX_CHECKPOINTS = 6;
+
+  function sanitizeTerrainCosts(raw) {
+    const out = {
+      2: DEFAULT_TERRAIN_COSTS[2],
+      3: DEFAULT_TERRAIN_COSTS[3],
+      4: DEFAULT_TERRAIN_COSTS[4],
+    };
+    if (!raw || typeof raw !== 'object') return out;
+    [2, 3, 4].forEach((k) => {
+      const n = parseInt(raw[k], 10);
+      if (Number.isFinite(n)) out[k] = Math.max(2, Math.min(25, n));
+    });
+    return out;
+  }
+
+  function getCellWeight(cellVal, terrainCosts) {
+    if (cellVal === 2 || cellVal === 3 || cellVal === 4) {
+      const costs = terrainCosts || DEFAULT_TERRAIN_COSTS;
+      const v = parseInt(costs[cellVal], 10);
+      return Number.isFinite(v) ? Math.max(2, Math.min(25, v)) : DEFAULT_TERRAIN_COSTS[cellVal];
+    }
+    return 1;
+  }
 
   const HEX_NEIGHBORS_EVEN = [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
   const HEX_NEIGHBORS_ODD = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]];
@@ -207,7 +239,7 @@ window.PATH_ALGO = (function () {
     return out;
   }
 
-  function ensureEndpointsClear(grid, start, goal, geometry) {
+  function ensureEndpointsClear(grid, start, goal, geometry, checkpoints) {
     const rows = grid.length;
     const cols = grid[0].length;
     const isHex = geometry === 'hex';
@@ -217,6 +249,7 @@ window.PATH_ALGO = (function () {
       }
     };
     const clearPoint = (pt) => {
+      if (!pt) return;
       if (pt.r >= 0 && pt.r < rows && pt.c >= 0 && pt.c < cols) {
         grid[pt.r][pt.c] = 0;
       }
@@ -237,6 +270,9 @@ window.PATH_ALGO = (function () {
       }
     };
     clearPoint(start);
+    if (Array.isArray(checkpoints)) {
+      checkpoints.forEach(clearPoint);
+    }
     clearPoint(goal);
   }
 
@@ -380,23 +416,28 @@ window.PATH_ALGO = (function () {
       for (let c = 1; c < cols - 1; c += 1) {
         const distCenter = Math.abs(c - midC);
         if (distCenter <= Math.max(2, Math.floor(cols * 0.14)) && r >= 2 && r <= rows - 3) {
-          if (Math.random() < 0.72) grid[r][c] = 2;
-        } else if (Math.random() < 0.2) {
+          const rnd = Math.random();
+          if (rnd < 0.25) grid[r][c] = 4; // pantano
+          else if (rnd < 0.72) grid[r][c] = 2; // lodo
+        } else if (Math.random() < 0.19) {
           grid[r][c] = 1;
-        } else if (Math.random() < 0.16) {
-          grid[r][c] = 2;
+        } else {
+          const rnd = Math.random();
+          if (rnd < 0.12) grid[r][c] = 3; // arena
+          else if (rnd < 0.2) grid[r][c] = 2;
         }
       }
     }
     for (let p = 0; p < 4; p += 1) {
       const cr = 2 + Math.floor(Math.random() * Math.max(1, rows - 4));
       const cc = 3 + Math.floor(Math.random() * Math.max(1, cols - 6));
+      const patchVal = p === 0 ? 4 : (p % 2 === 0 ? 3 : 2);
       if (cr >= 0 && cr < rows && cc >= 0 && cc < cols && grid[cr][cc] === 0) {
-        grid[cr][cc] = 2;
+        grid[cr][cc] = patchVal;
       }
       const nbrs = getHexCoords(cr, cc, rows, cols);
       nbrs.forEach(([nr, nc]) => {
-        if (grid[nr][nc] === 0) grid[nr][nc] = 2;
+        if (grid[nr][nc] === 0) grid[nr][nc] = patchVal;
       });
     }
     return grid;
@@ -524,23 +565,28 @@ window.PATH_ALGO = (function () {
       for (let c = 1; c < cols - 1; c += 1) {
         const distCenter = Math.abs(c - midC);
         if (distCenter <= Math.max(2, Math.floor(cols * 0.14)) && r >= 2 && r <= rows - 3) {
-          if (Math.random() < 0.72) grid[r][c] = 2;
-        } else if (Math.random() < 0.22) {
+          const rnd = Math.random();
+          if (rnd < 0.24) grid[r][c] = 4; // pantano
+          else if (rnd < 0.72) grid[r][c] = 2; // lodo
+        } else if (Math.random() < 0.2) {
           grid[r][c] = 1;
-        } else if (Math.random() < 0.16) {
-          grid[r][c] = 2;
+        } else {
+          const rnd = Math.random();
+          if (rnd < 0.12) grid[r][c] = 3; // arena
+          else if (rnd < 0.2) grid[r][c] = 2;
         }
       }
     }
     for (let p = 0; p < 4; p += 1) {
       const cr = 2 + Math.floor(Math.random() * Math.max(1, rows - 4));
       const cc = 3 + Math.floor(Math.random() * Math.max(1, cols - 6));
+      const patchVal = p === 0 ? 4 : (p % 2 === 0 ? 3 : 2);
       for (let dr = -2; dr <= 2; dr += 1) {
         for (let dc = -2; dc <= 2; dc += 1) {
           const nr = cr + dr;
           const nc = cc + dc;
           if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 0 && dr * dr + dc * dc <= 5) {
-            grid[nr][nc] = 2;
+            grid[nr][nc] = patchVal;
           }
         }
       }
@@ -640,10 +686,7 @@ window.PATH_ALGO = (function () {
     return first.concat(second);
   }
 
-  function computeTrace(algoId, grid, start, goal, allowDiagonals, geometry) {
-    const t0 = nowMs();
-    const geom = geometry === 'hex' ? 'hex' : 'square';
-    const useDiag = geom === 'hex' ? false : Boolean(allowDiagonals);
+  function computeSingleSegment(algoId, grid, start, goal, useDiag, geom, terrainCosts) {
     const rows = grid.length;
     const cols = grid[0].length;
     const total = rows * cols;
@@ -660,7 +703,7 @@ window.PATH_ALGO = (function () {
     let meetingPoint = null;
     let path = [];
 
-    const cellWeight = (r, c) => (grid[r][c] === 2 ? 5 : 1);
+    const cellWeight = (r, c) => getCellWeight(grid[r][c], terrainCosts);
 
     if (startK === goalK) {
       found = true;
@@ -974,15 +1017,89 @@ window.PATH_ALGO = (function () {
     }
 
     return {
-      algoId,
-      geometry: geom,
       events,
       path,
       found,
       meetingPoint,
       visitedCount,
-      pathLength: path.length > 0 ? path.length - 1 : 0,
-      pathCost: Math.round(pathCost * 10) / 10,
+      pathCost,
+    };
+  }
+
+  function computeTrace(algoId, grid, start, goal, allowDiagonals, geometry, options) {
+    const t0 = nowMs();
+    const geom = geometry === 'hex' ? 'hex' : 'square';
+    const useDiag = geom === 'hex' ? false : Boolean(allowDiagonals);
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const opts = options && typeof options === 'object' ? options : {};
+    const terrainCosts = sanitizeTerrainCosts(opts.terrainCosts);
+
+    const rawCps = Array.isArray(opts.checkpoints) ? opts.checkpoints : [];
+    const validCps = [];
+    for (let i = 0; i < rawCps.length && validCps.length < MAX_CHECKPOINTS; i += 1) {
+      const cp = rawCps[i];
+      if (!cp || !Number.isInteger(cp.r) || !Number.isInteger(cp.c)) continue;
+      if (cp.r < 0 || cp.r >= rows || cp.c < 0 || cp.c >= cols) continue;
+      if (grid[cp.r][cp.c] === 1) continue;
+      validCps.push({ r: cp.r, c: cp.c });
+    }
+
+    const waypoints = [start];
+    validCps.forEach((cp) => {
+      const prev = waypoints[waypoints.length - 1];
+      if (prev.r !== cp.r || prev.c !== cp.c) waypoints.push(cp);
+    });
+    const lastWp = waypoints[waypoints.length - 1];
+    if (lastWp.r !== goal.r || lastWp.c !== goal.c) waypoints.push(goal);
+
+    const allEvents = [];
+    const fullPath = [];
+    const segmentPaths = [];
+    const meetingPoints = [];
+    let totalVisited = 0;
+    let totalCost = 0;
+    let found = true;
+    let failedSegment = -1;
+
+    for (let s = 0; s < waypoints.length - 1; s += 1) {
+      if (s > 0) {
+        allEvents.push({
+          type: 'segment_start',
+          segment: s,
+          prevPath: segmentPaths[s - 1] || [],
+        });
+      }
+      const leg = computeSingleSegment(algoId, grid, waypoints[s], waypoints[s + 1], useDiag, geom, terrainCosts);
+      for (let i = 0; i < leg.events.length; i += 1) allEvents.push(leg.events[i]);
+      totalVisited += leg.visitedCount;
+      if (leg.meetingPoint) meetingPoints.push(leg.meetingPoint);
+      if (!leg.found) {
+        found = false;
+        failedSegment = s;
+        break;
+      }
+      segmentPaths.push(leg.path);
+      totalCost += leg.pathCost;
+      for (let i = (s === 0 ? 0 : 1); i < leg.path.length; i += 1) {
+        fullPath.push(leg.path[i]);
+      }
+    }
+
+    return {
+      algoId,
+      geometry: geom,
+      events: allEvents,
+      path: found ? fullPath : [],
+      segmentPaths,
+      found,
+      failedSegment,
+      meetingPoint: meetingPoints.length ? meetingPoints[meetingPoints.length - 1] : null,
+      meetingPoints,
+      visitedCount: totalVisited,
+      pathLength: found && fullPath.length > 0 ? fullPath.length - 1 : 0,
+      pathCost: found ? Math.round(totalCost * 10) / 10 : 0,
+      checkpointsCount: validCps.length,
       computeMs: Math.round((nowMs() - t0) * 100) / 100,
     };
   }
@@ -990,8 +1107,13 @@ window.PATH_ALGO = (function () {
   return {
     ALGO_ORDER,
     ALGO_META,
+    DEFAULT_TERRAIN_COSTS,
+    TERRAIN_META,
+    MAX_CHECKPOINTS,
     HEX_NEIGHBORS_EVEN,
     HEX_NEIGHBORS_ODD,
+    sanitizeTerrainCosts,
+    getCellWeight,
     hexDistance,
     getHexCoords,
     getNeighbors,

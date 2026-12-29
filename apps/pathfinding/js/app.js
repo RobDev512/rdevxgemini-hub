@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.1 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.2 · APP PRINCIPAL
+ * - Checkpoints encadenados (1..6), costos configurables por terreno y guía informativa
  * - Geometrías: Cuadrada (4/8 vecinos) y Hexagonal (odd-r, 6 vecinos)
  * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
  * - Modos: Carrera (2-4 algoritmos lado a lado) e Individual
@@ -52,6 +53,9 @@
     selectedAlgo: 'astar',
     raceAlgos: ['astar', 'bi_astar', 'bfs'],
     tool: 'wall',
+    activeTerrain: 2,
+    terrainCosts: { 2: 5, 3: 3, 4: 10 },
+    checkpoints: [],
     mazeType: 'backtracker',
     speed: 'normal',
     cols: 31,
@@ -85,6 +89,10 @@
     btnSound: document.getElementById('btn-sound'),
     soundOnIcon: document.getElementById('sound-on-icon'),
     soundOffIcon: document.getElementById('sound-off-icon'),
+    btnGuide: document.getElementById('btn-guide'),
+    guideModal: document.getElementById('guide-modal'),
+    guideCloseX: document.getElementById('guide-close-x'),
+    guideOkBtn: document.getElementById('guide-ok-btn'),
     btnAuth: document.getElementById('rdev-auth-btn'),
 
     modeRaceBtn: document.getElementById('mode-race-btn'),
@@ -95,6 +103,10 @@
     algoChips: document.getElementById('algo-chips'),
     ddAlgosDots: document.getElementById('dd-algos-dots'),
     ddAlgosLabel: document.getElementById('dd-algos-label'),
+    toolTerrainLabel: document.getElementById('tool-terrain-label'),
+    btnResetCosts: document.getElementById('btn-reset-costs'),
+    checkpointCountBadge: document.getElementById('checkpoint-count-badge'),
+    btnClearCheckpoints: document.getElementById('btn-clear-checkpoints'),
     ddMazeLabel: document.getElementById('dd-maze-label'),
     ddSpeedLabel: document.getElementById('dd-speed-label'),
     ddSizeLabel: document.getElementById('dd-size-label'),
@@ -135,6 +147,9 @@
       geometry: state.geometry,
       selectedAlgo: state.selectedAlgo,
       raceAlgos: state.raceAlgos,
+      activeTerrain: state.activeTerrain,
+      terrainCosts: state.terrainCosts,
+      checkpoints: state.checkpoints,
       mazeType: state.mazeType,
       speed: state.speed,
       cols: state.cols,
@@ -157,6 +172,8 @@
       cols: state.cols,
       start: state.start,
       goal: state.goal,
+      checkpoints: state.checkpoints,
+      terrainCosts: state.terrainCosts,
       grid: state.grid,
     });
   }
@@ -176,6 +193,8 @@
       state.cols = snap.cols;
       state.start = snap.start;
       state.goal = snap.goal;
+      state.checkpoints = Array.isArray(snap.checkpoints) ? snap.checkpoints : [];
+      if (snap.terrainCosts) state.terrainCosts = ALGO.sanitizeTerrainCosts(snap.terrainCosts);
       state.grid = snap.grid;
       syncControlsUI();
       buildArena();
@@ -220,7 +239,11 @@
     state.rows = rows;
     state.cols = cols;
     state.geometry = data.geometry === 'hex' ? 'hex' : 'square';
-    state.grid = data.grid.map((row) => row.map((v) => (v === 1 || v === 2 ? v : 0)));
+    state.grid = data.grid.map((row) => row.map((v) => (v === 1 || v === 2 || v === 3 || v === 4 ? v : 0)));
+    if (data.activeTerrain === 2 || data.activeTerrain === 3 || data.activeTerrain === 4) {
+      state.activeTerrain = data.activeTerrain;
+    }
+    state.terrainCosts = ALGO.sanitizeTerrainCosts(data.terrainCosts);
     if (data.mode === 'single' || data.mode === 'race') state.mode = data.mode;
     if (data.selectedAlgo && ALGO.ALGO_META[data.selectedAlgo]) state.selectedAlgo = data.selectedAlgo;
     if (Array.isArray(data.raceAlgos)) {
@@ -241,7 +264,14 @@
     if (state.start.r === state.goal.r && state.start.c === state.goal.c) {
       state.goal = { r: rows - 2, c: cols - 2 };
     }
-    ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry);
+    state.checkpoints = Array.isArray(data.checkpoints)
+      ? data.checkpoints
+          .filter((cp) => cp && Number.isInteger(cp.r) && Number.isInteger(cp.c) && cp.r >= 0 && cp.r < rows && cp.c >= 0 && cp.c < cols)
+          .filter((cp) => !(cp.r === state.start.r && cp.c === state.start.c) && !(cp.r === state.goal.r && cp.c === state.goal.c))
+          .slice(0, ALGO.MAX_CHECKPOINTS || 6)
+          .map((cp) => ({ r: cp.r, c: cp.c }))
+      : [];
+    ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry, state.checkpoints);
     return true;
   }
 
@@ -387,11 +417,35 @@
 
     document.querySelectorAll('[data-tool]').forEach((btn) => {
       const t = btn.getAttribute('data-tool');
-      btn.classList.remove('tool-pill-active', 'tool-pill-weight-active');
+      btn.classList.remove('tool-pill-active', 'tool-pill-weight-active', 'tool-pill-cp-active');
       if (t === state.tool) {
-        btn.classList.add(t === 'weight' ? 'tool-pill-weight-active' : 'tool-pill-active');
+        if (t === 'weight') btn.classList.add('tool-pill-weight-active');
+        else if (t === 'checkpoint') btn.classList.add('tool-pill-cp-active');
+        else btn.classList.add('tool-pill-active');
       }
     });
+
+    const activeTMeta = (ALGO.TERRAIN_META && ALGO.TERRAIN_META[state.activeTerrain]) || { name: 'Lodo' };
+    if (el.toolTerrainLabel) {
+      el.toolTerrainLabel.textContent = `${activeTMeta.name} ×${state.terrainCosts[state.activeTerrain]}`;
+    }
+    [2, 3, 4].forEach((tid) => {
+      const costEl = document.getElementById(`cost-val-${tid}`);
+      if (costEl) costEl.textContent = `×${state.terrainCosts[tid]}`;
+      const legEl = document.getElementById(`legend-cost-${tid}`);
+      if (legEl) legEl.textContent = `×${state.terrainCosts[tid]}`;
+      const rowEl = document.querySelector(`[data-terrain-row="${tid}"]`);
+      if (rowEl) rowEl.classList.toggle('is-active', state.activeTerrain === tid);
+    });
+
+    const cpCount = Array.isArray(state.checkpoints) ? state.checkpoints.length : 0;
+    if (el.checkpointCountBadge) {
+      el.checkpointCountBadge.textContent = String(cpCount);
+      el.checkpointCountBadge.classList.toggle('hidden', cpCount === 0);
+    }
+    if (el.btnClearCheckpoints) {
+      el.btnClearCheckpoints.classList.toggle('hidden', cpCount === 0);
+    }
 
     syncDropdownUI('maze', state.mazeType, MAZE_LABELS);
     syncDropdownUI('speed', state.speed, SPEED_LABELS);
@@ -472,6 +526,7 @@
       visitOrder: new Float32Array(total),
       visitedLive: 0,
       pathReveal: 0,
+      completedPaths: [],
       finished: false,
       found: false,
       finishRank: 0,
@@ -611,6 +666,12 @@
           if (val === 2) {
             ctx.fillStyle = 'rgba(180, 83, 9, 0.36)';
             ctx.fill();
+          } else if (val === 3) {
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
+            ctx.fill();
+          } else if (val === 4) {
+            ctx.fillStyle = 'rgba(4, 120, 87, 0.48)';
+            ctx.fill();
           } else {
             ctx.fillStyle = '#0a1020';
             ctx.fill();
@@ -660,6 +721,28 @@
               ctx.arc(x + cellPx * 0.7, y + cellPx * 0.65, dot, 0, Math.PI * 2);
               ctx.fill();
             }
+          } else if (val === 3) {
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+            ctx.fillRect(x, y, cellPx, cellPx);
+            if (cellPx >= 10) {
+              ctx.fillStyle = 'rgba(254, 240, 138, 0.36)';
+              const dot = Math.max(1.2, cellPx * 0.09);
+              ctx.beginPath();
+              ctx.arc(x + cellPx * 0.28, y + cellPx * 0.62, dot, 0, Math.PI * 2);
+              ctx.arc(x + cellPx * 0.72, y + cellPx * 0.38, dot, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (val === 4) {
+            ctx.fillStyle = 'rgba(4, 120, 87, 0.44)';
+            ctx.fillRect(x, y, cellPx, cellPx);
+            if (cellPx >= 10) {
+              ctx.fillStyle = 'rgba(52, 211, 153, 0.32)';
+              const dot = Math.max(1.5, cellPx * 0.13);
+              ctx.beginPath();
+              ctx.arc(x + cellPx * 0.35, y + cellPx * 0.35, dot, 0, Math.PI * 2);
+              ctx.arc(x + cellPx * 0.68, y + cellPx * 0.68, dot, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
 
           const st = cellState[idx];
@@ -694,6 +777,28 @@
 
     const markerUnit = isHex ? racer.hex.R * 1.15 : cellPx;
 
+    // Completed checkpoint leg paths during active search
+    if (Array.isArray(racer.completedPaths) && racer.completedPaths.length > 0 && !(trace && trace.found && pathReveal > 1)) {
+      ctx.save();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = Math.max(2.4, markerUnit * 0.28);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = Math.max(7, markerUnit * 0.6);
+      racer.completedPaths.forEach((seg) => {
+        if (!Array.isArray(seg) || seg.length < 2) return;
+        ctx.beginPath();
+        for (let i = 0; i < seg.length; i += 1) {
+          const pt = cellCenter(seg[i].r, seg[i].c, racer);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     // Neon yellow shortest path
     if (trace && trace.found && pathReveal > 1) {
       const count = Math.min(trace.path.length, Math.floor(pathReveal));
@@ -718,26 +823,52 @@
       ctx.restore();
     }
 
-    // Meeting point diamond marker for bidirectional algorithms
-    if (trace && trace.meetingPoint && pathReveal > 1) {
-      const mp = cellCenter(trace.meetingPoint.r, trace.meetingPoint.c, racer);
+    // Meeting point diamond markers for bidirectional algorithms
+    const meetList = (trace && Array.isArray(trace.meetingPoints) && trace.meetingPoints.length)
+      ? trace.meetingPoints
+      : (trace && trace.meetingPoint ? [trace.meetingPoint] : []);
+    if (meetList.length > 0 && pathReveal > 1) {
       const d = Math.max(4.5, markerUnit * 0.32);
-      ctx.save();
-      ctx.translate(mp.x, mp.y);
-      ctx.rotate(Math.PI / 4);
-      ctx.shadowColor = '#e0f2fe';
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = '#bae6fd';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
-      ctx.strokeRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
-      ctx.restore();
+      meetList.forEach((mpRaw) => {
+        const mp = cellCenter(mpRaw.r, mpRaw.c, racer);
+        ctx.save();
+        ctx.translate(mp.x, mp.y);
+        ctx.rotate(Math.PI / 4);
+        ctx.shadowColor = '#e0f2fe';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
+        ctx.strokeRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
+        ctx.restore();
+      });
+    }
+
+    // Numbered checkpoints (1..6)
+    const rad = Math.max(4, markerUnit * 0.36);
+    if (Array.isArray(state.checkpoints) && state.checkpoints.length > 0) {
+      state.checkpoints.forEach((cp, idx) => {
+        const cPos = cellCenter(cp.r, cp.c, racer);
+        ctx.save();
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(cPos.x, cPos.y, Math.max(5.5, rad * 1.05), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#082f49';
+        ctx.font = `900 ${Math.max(8, Math.round(rad * 1.3))}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(idx + 1), cPos.x, cPos.y + 0.5);
+        ctx.restore();
+      });
     }
 
     // Start marker (emerald)
     const sc = cellCenter(state.start.r, state.start.c, racer);
-    const rad = Math.max(4, markerUnit * 0.36);
     ctx.save();
     ctx.shadowColor = '#34d399';
     ctx.shadowBlur = 10;
@@ -790,6 +921,7 @@
       racer.badgeEl.className = 'hidden';
       racer.badgeEl.textContent = '';
       racer.visitedEl.textContent = '0';
+      racer.completedPaths = [];
       racer.stepsEl.textContent = '—';
       racer.costEl.textContent = '—';
       racer.statusEl.textContent = 'Listo';
@@ -807,13 +939,15 @@
         state.start,
         state.goal,
         state.allowDiagonals,
-        state.geometry
+        state.geometry,
+        { checkpoints: state.checkpoints, terrainCosts: state.terrainCosts }
       );
       racer.eventIdx = 0;
       racer.cellState.fill(0);
       racer.visitOrder.fill(0);
       racer.visitedLive = 0;
       racer.pathReveal = 0;
+      racer.completedPaths = [];
       racer.finished = false;
       racer.found = false;
       racer.finishRank = 0;
@@ -833,6 +967,15 @@
     for (let s = 0; s < count; s += 1) {
       if (racer.eventIdx < trace.events.length) {
         const ev = trace.events[racer.eventIdx++];
+        if (ev.type === 'segment_start') {
+          if (Array.isArray(ev.prevPath) && ev.prevPath.length > 0) {
+            racer.completedPaths.push(ev.prevPath);
+          }
+          racer.cellState.fill(0);
+          racer.visitOrder.fill(0);
+          changed = true;
+          continue;
+        }
         const idx = ev.r * cols + ev.c;
         const isRev = ev.side === 'b';
         if (ev.type === 'frontier') {
@@ -899,9 +1042,10 @@
     });
     const bestCost = sorted.reduce((acc, r) => (r.found && r.trace.pathCost < acc ? r.trace.pathCost : acc), Infinity);
     const fewestVisited = sorted.reduce((acc, r) => (r.trace && r.trace.visitedCount < acc ? r.trace.visitedCount : acc), Infinity);
-    const geomLabel = state.geometry === 'hex'
+    const cpLabel = state.checkpoints.length ? ` · ${state.checkpoints.length} ${state.checkpoints.length === 1 ? 'checkpoint' : 'checkpoints'}` : '';
+    const geomLabel = (state.geometry === 'hex'
       ? 'Malla Hexagonal (6 vecinos)'
-      : `Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · 8 direcciones' : ' · 4 direcciones'}`;
+      : `Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · 8 direcciones' : ' · 4 direcciones'}`) + cpLabel;
 
     const rowsHtml = sorted.map((r) => {
       const m = ALGO.ALGO_META[r.algoId];
@@ -1070,6 +1214,11 @@
     return { r, c };
   }
 
+  function findCheckpointAt(r, c) {
+    if (!Array.isArray(state.checkpoints)) return -1;
+    return state.checkpoints.findIndex((cp) => cp.r === r && cp.c === c);
+  }
+
   function handleCellInteraction(cell) {
     if (!cell || !sim.activePointer) return;
     const ap = sim.activePointer;
@@ -1079,7 +1228,7 @@
 
     if (ap.mode === 'start') {
       if (cell.r === state.goal.r && cell.c === state.goal.c) return;
-      if (state.grid[cell.r][cell.c] === 1) return;
+      if (state.grid[cell.r][cell.c] === 1 || findCheckpointAt(cell.r, cell.c) !== -1) return;
       state.start = { r: cell.r, c: cell.c };
       resetPathsOnly();
       saveState(true);
@@ -1088,16 +1237,39 @@
 
     if (ap.mode === 'goal') {
       if (cell.r === state.start.r && cell.c === state.start.c) return;
-      if (state.grid[cell.r][cell.c] === 1) return;
+      if (state.grid[cell.r][cell.c] === 1 || findCheckpointAt(cell.r, cell.c) !== -1) return;
       state.goal = { r: cell.r, c: cell.c };
       resetPathsOnly();
       saveState(true);
       return;
     }
 
+    if (ap.mode === 'checkpoint') {
+      if (cell.r === state.start.r && cell.c === state.start.c) return;
+      if (cell.r === state.goal.r && cell.c === state.goal.c) return;
+      if (state.grid[cell.r][cell.c] === 1) return;
+      const hitOther = findCheckpointAt(cell.r, cell.c);
+      if (hitOther !== -1 && hitOther !== ap.cpIndex) return;
+      if (state.checkpoints[ap.cpIndex]) {
+        state.checkpoints[ap.cpIndex] = { r: cell.r, c: cell.c };
+        resetPathsOnly();
+        saveState(true);
+      }
+      return;
+    }
+
     if ((cell.r === state.start.r && cell.c === state.start.c) || (cell.r === state.goal.r && cell.c === state.goal.c)) {
       return;
     }
+    const hitCp = findCheckpointAt(cell.r, cell.c);
+    if (ap.drawVal === 0 && hitCp !== -1) {
+      state.checkpoints.splice(hitCp, 1);
+      syncControlsUI();
+      resetPathsOnly();
+      saveState(true);
+      return;
+    }
+    if (ap.drawVal === 1 && hitCp !== -1) return;
     if (state.grid[cell.r][cell.c] === ap.drawVal) return;
     state.grid[cell.r][cell.c] = ap.drawVal;
     AUDIO.wall();
@@ -1114,12 +1286,38 @@
         const cell = pointerToCell(cv, e.clientX, e.clientY, racer);
         if (!cell) return;
         pushGridHistory();
+        const cpIdx = findCheckpointAt(cell.r, cell.c);
         if (cell.r === state.start.r && cell.c === state.start.c) {
           sim.activePointer = { mode: 'start', drawVal: 0, lastKey: null };
         } else if (cell.r === state.goal.r && cell.c === state.goal.c) {
           sim.activePointer = { mode: 'goal', drawVal: 0, lastKey: null };
+        } else if (state.tool === 'checkpoint') {
+          if (cpIdx !== -1) {
+            state.checkpoints.splice(cpIdx, 1);
+            syncControlsUI();
+            resetPathsOnly();
+            saveState(true);
+            AUDIO.click();
+            return;
+          }
+          if (state.grid[cell.r][cell.c] === 1) {
+            showToast('No puedes colocar un checkpoint sobre un muro.');
+            return;
+          }
+          if (state.checkpoints.length >= (ALGO.MAX_CHECKPOINTS || 6)) {
+            showToast('Máximo 6 checkpoints por recorrido.');
+            return;
+          }
+          state.checkpoints.push({ r: cell.r, c: cell.c });
+          syncControlsUI();
+          resetPathsOnly();
+          saveState(true);
+          AUDIO.click();
+          return;
+        } else if (cpIdx !== -1 && state.tool !== 'erase') {
+          sim.activePointer = { mode: 'checkpoint', cpIndex: cpIdx, drawVal: 0, lastKey: null };
         } else {
-          const targetVal = state.tool === 'erase' ? 0 : (state.tool === 'weight' ? 2 : 1);
+          const targetVal = state.tool === 'erase' ? 0 : (state.tool === 'weight' ? state.activeTerrain : 1);
           const actualVal = state.grid[cell.r][cell.c] === targetVal && targetVal !== 0 ? 0 : targetVal;
           sim.activePointer = { mode: 'draw', drawVal: actualVal, lastKey: null };
         }
@@ -1166,13 +1364,14 @@
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos v1.1 · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v1.2 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
     const subGeom = state.geometry === 'hex'
       ? `Malla Hexagonal (6 vecinos) · ${state.cols} × ${state.rows}`
       : `Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · Diagonales' : ' · 4 direcciones'}`;
-    ctx.fillText(`${subGeom} · Camino más corto en amarillo neón`, outerPad, 66);
+    const cpSuffix = state.checkpoints.length ? ` · ${state.checkpoints.length} checkpoints` : '';
+    ctx.fillText(`${subGeom}${cpSuffix} · Camino más corto en amarillo neón`, outerPad, 66);
 
     sim.racers.forEach((racer, idx) => {
       const col = idx % colsGrid;
@@ -1208,7 +1407,7 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-v1.1-rdev.png';
+    link.download = 'carrera-laberintos-v1.2-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();
@@ -1221,6 +1420,7 @@
     pushGridHistory();
     state.geometry = geom;
     state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal, state.geometry);
+    ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry, state.checkpoints);
     syncControlsUI();
     buildArena();
     saveState(true);
@@ -1238,11 +1438,85 @@
     el.btnClearAll.addEventListener('click', () => {
       pushGridHistory();
       state.grid = ALGO.createEmptyGrid(state.rows, state.cols);
+      state.checkpoints = [];
+      syncControlsUI();
       resetPathsOnly();
       saveState(true);
       AUDIO.click();
       showToast('Tablero limpio. Dibuja muros o genera un laberinto.');
     });
+    if (el.btnClearCheckpoints) {
+      el.btnClearCheckpoints.addEventListener('click', () => {
+        if (!state.checkpoints.length) return;
+        pushGridHistory();
+        state.checkpoints = [];
+        syncControlsUI();
+        resetPathsOnly();
+        saveState(true);
+        AUDIO.click();
+        showToast('Checkpoints eliminados.');
+      });
+    }
+    const openGuideModal = () => {
+      if (!el.guideModal) return;
+      closeAllDropdowns();
+      el.guideModal.classList.remove('hidden');
+      el.guideModal.classList.add('flex');
+    };
+    const closeGuideModal = () => {
+      if (!el.guideModal) return;
+      el.guideModal.classList.add('hidden');
+      el.guideModal.classList.remove('flex');
+    };
+    if (el.btnGuide) el.btnGuide.addEventListener('click', openGuideModal);
+    if (el.guideCloseX) el.guideCloseX.addEventListener('click', closeGuideModal);
+    if (el.guideOkBtn) el.guideOkBtn.addEventListener('click', closeGuideModal);
+
+    // Terrain picker & cost steppers
+    document.querySelectorAll('[data-pick-terrain]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tid = parseInt(btn.getAttribute('data-pick-terrain'), 10);
+        if (tid === 2 || tid === 3 || tid === 4) {
+          state.activeTerrain = tid;
+          state.tool = 'weight';
+          syncControlsUI();
+          saveState(true);
+          AUDIO.click();
+        }
+      });
+    });
+    document.querySelectorAll('[data-cost-dec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tid = parseInt(btn.getAttribute('data-cost-dec'), 10);
+        if (tid === 2 || tid === 3 || tid === 4) {
+          state.terrainCosts[tid] = Math.max(2, (state.terrainCosts[tid] || 2) - 1);
+          syncControlsUI();
+          resetPathsOnly();
+          saveState(true);
+        }
+      });
+    });
+    document.querySelectorAll('[data-cost-inc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tid = parseInt(btn.getAttribute('data-cost-inc'), 10);
+        if (tid === 2 || tid === 3 || tid === 4) {
+          state.terrainCosts[tid] = Math.min(25, (state.terrainCosts[tid] || 2) + 1);
+          syncControlsUI();
+          resetPathsOnly();
+          saveState(true);
+        }
+      });
+    });
+    if (el.btnResetCosts) {
+      el.btnResetCosts.addEventListener('click', () => {
+        state.terrainCosts = ALGO.sanitizeTerrainCosts(ALGO.DEFAULT_TERRAIN_COSTS);
+        syncControlsUI();
+        resetPathsOnly();
+        saveState(true);
+        AUDIO.click();
+        showToast('Costos restaurados (Arena ×3, Lodo ×5, Pantano ×10).');
+      });
+    }
     el.btnExportPng.addEventListener('click', exportArenaPNG);
     el.btnSound.addEventListener('click', () => {
       state.soundEnabled = !state.soundEnabled;
@@ -1347,8 +1621,10 @@
           const pts = defaultEndpoints(rows, cols);
           state.start = pts.start;
           state.goal = pts.goal;
+          state.checkpoints = [];
           state.grid = ALGO.generateMaze(state.mazeType, rows, cols, state.start, state.goal, state.geometry);
           syncDropdownUI('size', val, SIZE_LABELS);
+          syncControlsUI();
           buildArena();
           saveState(true);
           AUDIO.maze();
@@ -1363,6 +1639,7 @@
     el.btnGenerateMaze.addEventListener('click', () => {
       pushGridHistory();
       state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal, state.geometry);
+      ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry, state.checkpoints);
       resetPathsOnly();
       saveState(true);
       AUDIO.maze();
@@ -1378,7 +1655,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        closeAllDropdowns();
+        if (el.guideModal && !el.guideModal.classList.contains('hidden')) {
+          closeGuideModal();
+        } else {
+          closeAllDropdowns();
+        }
         return;
       }
       const tag = document.activeElement ? document.activeElement.tagName : '';
