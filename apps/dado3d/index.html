@@ -232,17 +232,33 @@
           <!-- Bandeja actual (clic en chip para quitar 1) -->
           <div id="tray-pills-wrap" class="flex flex-wrap items-center gap-1.5 min-h-[30px] p-2 rounded-2xl bg-slate-950/65 border border-slate-800/90"></div>
 
-          <!-- Barra rápida de Macros RPG fijadas -->
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Macros rápidas</span>
-              <div class="flex items-center gap-1.5">
-                <button id="quick-new-macro-btn" type="button" class="text-[10px] font-bold text-cyan-300 hover:text-cyan-200 transition">+ Macro</button>
-                <span class="text-slate-700 text-[10px]">|</span>
-                <button id="quick-open-macros-btn" type="button" class="text-[10px] font-bold text-slate-400 hover:text-white transition">Ver Macros</button>
+          <!-- Selector desplegable compacto de Tiradas rápidas (Macros) -->
+          <div class="flex items-center gap-2">
+            <div id="quick-macros-bar" class="quick-macro-dropdown flex-1 min-w-0">
+              <button id="quick-macro-trigger" type="button" class="quick-macro-trigger w-full" aria-haspopup="listbox" aria-expanded="false">
+                <span class="flex items-center gap-2 min-w-0">
+                  <svg class="w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span id="quick-macro-trigger-label" class="truncate">Tiradas rápidas</span>
+                </span>
+                <svg id="quick-macro-chevron" class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+
+              <div id="quick-macro-menu" class="quick-macro-menu hidden" role="listbox" aria-label="Tiradas rápidas">
+                <div id="quick-macro-options" class="max-h-60 overflow-y-auto custom-scroll p-1.5 space-y-1"></div>
+                <div class="flex items-center justify-between gap-2 px-2.5 py-2 border-t border-slate-800/90 bg-slate-950/70 rounded-b-2xl">
+                  <button id="quick-new-macro-btn" type="button" class="text-[11px] font-extrabold text-cyan-300 hover:text-cyan-200 transition">+ Nueva tirada</button>
+                  <button id="quick-open-macros-btn" type="button" class="text-[11px] font-bold text-slate-400 hover:text-white transition">Gestionar</button>
+                </div>
               </div>
             </div>
-            <div id="quick-macros-bar" class="flex flex-wrap items-center gap-1.5"></div>
+
+            <button
+              id="open-rpg-guide-btn"
+              type="button"
+              class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/50 text-cyan-200 font-black text-sm transition active:scale-95 shrink-0"
+              title="¿Qué son las Macros, Ventaja y Meta?"
+              aria-label="Abrir guía rápida de tiradas RPG"
+            >?</button>
           </div>
 
           <!-- Modificador, Ventaja/Desventaja y Lanzar -->
@@ -349,50 +365,58 @@
 
         <!-- TAB 2: MACROS RPG -->
         <div id="panel-macros" class="hidden space-y-3.5">
+          <div class="flex items-start justify-between gap-2 px-3 py-2.5 rounded-2xl bg-slate-950/65 border border-slate-800/90">
+            <p class="text-[11px] text-slate-300 leading-snug">Atajos de tiradas guardadas para no volver a armar los mismos dados cada vez.</p>
+            <button type="button" data-open-rpg-guide class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold transition shrink-0">¿Cómo funciona?</button>
+          </div>
+
           <!-- Lanzador rápido de fórmula -->
           <div class="p-3 rounded-2xl bg-cyan-500/8 border border-cyan-400/30 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-extrabold text-cyan-200">Lanzador de fórmula RPG</p>
-              <span class="text-[10px] font-semibold text-slate-400">kh / kl / +/- mod</span>
+              <p class="text-[11px] font-extrabold text-cyan-200">Tirar con fórmula</p>
+              <span class="text-[10px] font-semibold text-slate-400">Ej: 1d20+5 o 4d6kh3</span>
             </div>
             <form id="formula-form" class="flex gap-1.5">
               <input
                 id="formula-input"
                 type="text"
                 maxlength="48"
-                placeholder="Ej: 2d20kh1+5, 4d6kh3, 2d8+4"
+                placeholder="Ej: 1d20+5, 4d6kh3, 2d8+4"
                 autocomplete="off"
                 data-lpignore="true"
                 data-1p-ignore="true"
                 class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-bold text-white placeholder:text-slate-500"
               />
               <button id="formula-roll-btn" type="submit" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-xs font-black transition active:scale-95 shrink-0">Lanzar</button>
-              <button id="formula-save-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0" title="Guardar fórmula como macro">Guardar</button>
+              <button id="formula-save-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0" title="Guardar fórmula como tirada rápida">Guardar</button>
             </form>
-            <p id="formula-preview" class="text-[10px] font-semibold text-slate-400 min-h-[14px]">Soporta d4, d6, d8, d10, d12, d20, kh, kl y modificadores (-99 a +99).</p>
+            <p id="formula-preview" class="text-[10px] font-semibold text-slate-400 min-h-[14px]">Escribe los dados que quieres lanzar y aquí verás la explicación.</p>
           </div>
 
           <!-- Reglas RPG de la mesa -->
           <div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
-            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Reglas RPG de la mesa</p>
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Reglas opcionales de la mesa</p>
 
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="text-[11px] font-bold text-slate-300">Crítico D20</span>
+              <span class="text-[11px] font-bold text-slate-300">Crítico con D20</span>
               <div id="rpg-crit-threshold-row" class="flex items-center gap-1"></div>
             </div>
 
             <div class="space-y-1">
-              <span class="text-[11px] font-bold text-slate-300">Regla de crítico</span>
+              <span class="text-[11px] font-bold text-slate-300">Bono al sacar crítico</span>
               <div id="rpg-crit-rule-row" class="flex flex-wrap gap-1"></div>
             </div>
 
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="text-[11px] font-bold text-slate-300">CD objetivo</span>
+              <div>
+                <span class="text-[11px] font-bold text-slate-300 block leading-tight">Meta mínima (CD)</span>
+                <span class="text-[10px] text-slate-500">Número a superar para ganar</span>
+              </div>
               <div class="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900/95 border border-slate-800">
                 <button id="dc-dec-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">-</button>
                 <span id="dc-value" class="min-w-[46px] text-center text-[11px] font-black text-amber-200 tabular-nums">Off</span>
                 <button id="dc-inc-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">+</button>
-                <button id="dc-clear-btn" type="button" class="px-1.5 h-6 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-200 text-[10px] font-bold transition" title="Desactivar CD">Off</button>
+                <button id="dc-clear-btn" type="button" class="px-1.5 h-6 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-200 text-[10px] font-bold transition" title="Desactivar meta">Off</button>
               </div>
             </div>
           </div>
@@ -636,6 +660,61 @@
           <button id="macro-save-btn" type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 font-black text-xs transition">Guardar macro</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: GUÍA RÁPIDA EN LENGUAJE SENCILLO (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="rpg-guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="rpg-guide-title">
+    <div class="glass-card animate-pop-in w-full max-w-xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-cyan-400/40 max-h-[92dvh] flex flex-col">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-cyan-400 via-indigo-500 to-emerald-400"></div>
+
+      <button id="rpg-guide-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="mb-4 pr-8">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Guía rápida</p>
+        <h2 id="rpg-guide-title" class="text-lg font-black text-white">¿Cómo funcionan las tiradas RPG?</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Todo explicado sin matemáticas raras. Si solo quieres tirar dados normales, puedes ignorar estas opciones.</p>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-0.5">
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-cyan-200">1. Macros / Tiradas rápidas</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Son atajos guardados de dados y bonos. En lugar de añadir dados uno por uno cada turno, eliges tu tirada del menú y se lanza en un clic.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-indigo-200">2. Modificador (+N / -N)</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Un número fijo que se suma o resta al resultado de los dados. Por ejemplo: si sacas 4 y tienes +5, el total es 9.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-rose-200">3. Ventaja y Desventaja</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Lanza 2 dados iguales a la vez. Con Ventaja te quedas con el número más alto; con Desventaja, con el más bajo. El otro se tacha.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-sky-200">4. Mejores / Menores (kh / kl)</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Sirve para tirar varios dados y descartar algunos. Ejemplo: <strong>4d6kh3</strong> lanza 4 dados de 6 caras y suma solo los 3 más altos.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-emerald-200">5. Crítico y Bono de crítico</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Es un golpe o suerte máxima (normalmente sacar 20 en un D20). Puedes dejarlo en <strong>Solo avisar</strong> o elegir que duplique el daño automáticamente.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1">
+          <p class="text-xs font-black text-amber-200">6. Meta mínima (CD)</p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">Es el número que necesitas alcanzar para ganar la tirada. Si lo igualas o superas sale <strong>ÉXITO</strong>; si te quedas corto sale <strong>FALLO</strong>.</p>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-800/80 flex justify-end">
+        <button id="rpg-guide-done-btn" type="button" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 font-black text-xs transition">Entendido</button>
+      </div>
     </div>
   </div>
 

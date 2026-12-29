@@ -64,8 +64,17 @@
     dicePickerGrid: document.getElementById('dice-picker-grid'),
     trayPillsWrap: document.getElementById('tray-pills-wrap'),
     quickMacrosBar: document.getElementById('quick-macros-bar'),
+    quickMacroTrigger: document.getElementById('quick-macro-trigger'),
+    quickMacroTriggerLabel: document.getElementById('quick-macro-trigger-label'),
+    quickMacroChevron: document.getElementById('quick-macro-chevron'),
+    quickMacroMenu: document.getElementById('quick-macro-menu'),
+    quickMacroOptions: document.getElementById('quick-macro-options'),
     quickNewMacroBtn: document.getElementById('quick-new-macro-btn'),
     quickOpenMacrosBtn: document.getElementById('quick-open-macros-btn'),
+    openRpgGuideBtn: document.getElementById('open-rpg-guide-btn'),
+    rpgGuideModal: document.getElementById('rpg-guide-modal'),
+    rpgGuideCloseX: document.getElementById('rpg-guide-close-x'),
+    rpgGuideDoneBtn: document.getElementById('rpg-guide-done-btn'),
     modDec5Btn: document.getElementById('mod-dec5-btn'),
     modDecBtn: document.getElementById('mod-dec-btn'),
     modIncBtn: document.getElementById('mod-inc-btn'),
@@ -433,21 +442,59 @@
     }).join('');
   }
 
+  function closeQuickMacroMenu() {
+    if (el.quickMacroMenu) el.quickMacroMenu.classList.add('hidden');
+    if (el.quickMacroTrigger) el.quickMacroTrigger.setAttribute('aria-expanded', 'false');
+    if (el.quickMacroChevron) el.quickMacroChevron.style.transform = '';
+  }
+
+  function toggleQuickMacroMenu() {
+    if (!el.quickMacroMenu) return;
+    const willOpen = el.quickMacroMenu.classList.contains('hidden');
+    el.quickMacroMenu.classList.toggle('hidden', !willOpen);
+    if (el.quickMacroTrigger) el.quickMacroTrigger.setAttribute('aria-expanded', String(willOpen));
+    if (el.quickMacroChevron) el.quickMacroChevron.style.transform = willOpen ? 'rotate(180deg)' : '';
+  }
+
+  function openRpgGuideModal() {
+    closeQuickMacroMenu();
+    if (!el.rpgGuideModal) return;
+    el.rpgGuideModal.classList.remove('hidden');
+    el.rpgGuideModal.classList.add('flex');
+  }
+
+  function closeRpgGuideModal() {
+    if (!el.rpgGuideModal) return;
+    el.rpgGuideModal.classList.add('hidden');
+    el.rpgGuideModal.classList.remove('flex');
+  }
+
   function renderQuickMacros() {
-    if (!el.quickMacrosBar || !MACROS) return;
-    const pinned = (state.macros || []).filter(function (m) { return m && m.pinned !== false; }).slice(0, 8);
-    if (!pinned.length) {
-      el.quickMacrosBar.innerHTML = '<span class="text-[10px] text-slate-500">Sin macros fijadas. Crea una en la pestaña Macros.</span>';
+    if (!el.quickMacroOptions || !MACROS) return;
+    const pinned = (state.macros || []).filter(function (m) { return m && m.pinned !== false; });
+    const list = pinned.length ? pinned : (state.macros || []);
+    if (el.quickMacroTriggerLabel) {
+      el.quickMacroTriggerLabel.textContent = list.length
+        ? ('Tiradas rápidas (' + list.length + ')')
+        : 'Tiradas rápidas (0)';
+    }
+    if (!list.length) {
+      el.quickMacroOptions.innerHTML = '<p class="px-3 py-4 text-center text-[11px] text-slate-400">Aún no hay tiradas guardadas. Pulsa <strong>+ Nueva tirada</strong>.</p>';
       return;
     }
-    el.quickMacrosBar.innerHTML = pinned.map(function (m) {
+    el.quickMacroOptions.innerHTML = list.map(function (m) {
       const cat = MACROS.getCategory(m.cat);
-      const badge = m.mode === 'adv' ? ' · V' : (m.mode === 'dis' ? ' · D' : (m.dc ? (' · CD' + m.dc) : ''));
+      const human = MACROS.describeFormulaHuman(m.formula, m.mode, m.keepCount, m.dc) || m.formula;
       return (
-        '<button type="button" class="quick-macro-chip" data-run-macro="' + escapeHtml(m.id) + '" style="--macro-color:' + cat.color + ';" title="Lanzar ' + escapeHtml(m.name) + ' (' + escapeHtml(m.formula) + ')">' +
-          '<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:' + cat.color + ';"></span>' +
-          '<span>' + escapeHtml(m.name) + '</span>' +
-          '<span class="text-[10px] text-slate-400 font-bold">' + escapeHtml(m.formula + badge) + '</span>' +
+        '<button type="button" class="quick-macro-option" role="option" data-run-macro="' + escapeHtml(m.id) + '" style="--macro-color:' + cat.color + ';">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex items-center gap-1.5">' +
+              '<span class="w-2 h-2 rounded-full shrink-0" style="background:' + cat.color + ';"></span>' +
+              '<span class="text-xs font-black text-white truncate">' + escapeHtml(m.name) + '</span>' +
+            '</div>' +
+            '<p class="text-[10px] text-slate-400 truncate mt-0.5 pl-3.5">' + escapeHtml(human) + '</p>' +
+          '</div>' +
+          '<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700/80 text-cyan-200 shrink-0">' + escapeHtml(m.formula) + '</span>' +
         '</button>'
       );
     }).join('');
@@ -458,7 +505,7 @@
     if (el.rpgCritThresholdRow) {
       el.rpgCritThresholdRow.innerHTML = MACROS.CRIT_THRESHOLDS.map(function (t) {
         const active = (state.critThreshold || 20) === t;
-        const label = t === 20 ? '20' : (t + '–20');
+        const label = t === 20 ? 'Solo 20' : (t === 19 ? '19 o 20' : '18 a 20');
         return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-crit-th="' + t + '">' + label + '</button>';
       }).join('');
     }
@@ -508,6 +555,7 @@
       if (m.critRule && m.critRule !== 'standard') meta.push(rule.label);
       if (m.dc) meta.push('CD ' + m.dc);
 
+      const human = MACROS.describeFormulaHuman(m.formula, m.mode, m.keepCount, m.dc) || meta.join(' · ');
       return (
         '<div class="macro-card space-y-2" style="--macro-color:' + cat.color + ';">' +
           '<div class="flex items-start justify-between gap-2">' +
@@ -517,7 +565,8 @@
                 '<p class="text-xs font-black text-white truncate">' + escapeHtml(m.name) + '</p>' +
                 '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">' + escapeHtml(cat.label) + '</span>' +
               '</div>' +
-              '<p class="text-[10px] font-semibold text-cyan-200/90 mt-1 truncate">' + escapeHtml(meta.join(' · ')) + '</p>' +
+              '<p class="text-[11px] font-semibold text-slate-300 mt-1 leading-snug">' + escapeHtml(human) + '</p>' +
+              '<p class="text-[10px] font-semibold text-cyan-300/80 mt-0.5 truncate">' + escapeHtml(meta.join(' · ')) + '</p>' +
             '</div>' +
             '<div class="flex items-center gap-1 shrink-0">' +
               '<button type="button" data-pin-macro="' + escapeHtml(m.id) + '" class="p-1.5 rounded-lg border text-[10px] font-bold transition ' + (m.pinned ? 'bg-amber-500/20 border-amber-400/45 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-200') + '" title="' + (m.pinned ? 'Quitar de barra rápida' : 'Fijar en barra rápida') + '" aria-label="Fijar macro">' +
@@ -576,14 +625,14 @@
     const val = inputEl.value.trim();
     if (!val) {
       feedbackEl.className = 'text-[10px] font-semibold text-slate-400';
-      feedbackEl.textContent = 'Soporta d4, d6, d8, d10, d12, d20, kh, kl y modificadores (-99 a +99).';
+      feedbackEl.textContent = 'Escribe los dados que quieres lanzar y aquí verás la explicación.';
       return;
     }
     const parsed = MACROS.parseFormula(val);
     if (parsed.ok) {
       feedbackEl.className = 'text-[10px] font-semibold text-emerald-300';
-      const modeLbl = parsed.mode === 'adv' ? ' · Ventaja' : (parsed.mode === 'dis' ? ' · Desventaja' : ((parsed.mode === 'kh' || parsed.mode === 'kl') ? (' · ' + parsed.mode + parsed.keepCount) : ''));
-      feedbackEl.textContent = 'Válida: ' + parsed.normalized + ' (' + parsed.tray.length + ' dado' + (parsed.tray.length === 1 ? '' : 's') + modeLbl + ')';
+      const human = MACROS.describeFormulaHuman(parsed);
+      feedbackEl.textContent = 'Tirada: ' + (human || parsed.normalized);
     } else {
       feedbackEl.className = 'text-[10px] font-semibold text-rose-300';
       feedbackEl.textContent = parsed.error;
@@ -1217,17 +1266,48 @@
     el.tabChallengesBtn.addEventListener('click', function () { setTab('challenges'); AUDIO.playClick(); });
     el.tabHistoryBtn.addEventListener('click', function () { setTab('history'); AUDIO.playClick(); });
 
-    // Barra rápida y panel Macros RPG
-    if (el.quickNewMacroBtn) el.quickNewMacroBtn.addEventListener('click', function () { openMacroModal(null); });
-    if (el.quickOpenMacrosBtn) el.quickOpenMacrosBtn.addEventListener('click', function () { setTab('macros'); AUDIO.playClick(); });
-    if (el.quickMacrosBar) {
-      el.quickMacrosBar.addEventListener('click', function (e) {
+    // Selector desplegable de tiradas rápidas, guía RPG y panel Macros
+    if (el.quickMacroTrigger) {
+      el.quickMacroTrigger.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleQuickMacroMenu();
+        AUDIO.playClick();
+      });
+    }
+    if (el.quickMacroOptions) {
+      el.quickMacroOptions.addEventListener('click', function (e) {
         const btn = e.target.closest('[data-run-macro]');
         if (!btn) return;
+        closeQuickMacroMenu();
         const m = (state.macros || []).find(function (x) { return x.id === btn.getAttribute('data-run-macro'); });
         if (m) runMacro(m);
       });
     }
+    if (el.quickNewMacroBtn) {
+      el.quickNewMacroBtn.addEventListener('click', function () {
+        closeQuickMacroMenu();
+        openMacroModal(null);
+      });
+    }
+    if (el.quickOpenMacrosBtn) {
+      el.quickOpenMacrosBtn.addEventListener('click', function () {
+        closeQuickMacroMenu();
+        setTab('macros');
+        AUDIO.playClick();
+      });
+    }
+    document.addEventListener('click', function (e) {
+      if (!el.quickMacroMenu || el.quickMacroMenu.classList.contains('hidden')) return;
+      if (el.quickMacrosBar && !el.quickMacrosBar.contains(e.target)) {
+        closeQuickMacroMenu();
+      }
+    });
+    if (el.openRpgGuideBtn) el.openRpgGuideBtn.addEventListener('click', openRpgGuideModal);
+    document.querySelectorAll('[data-open-rpg-guide]').forEach(function (btn) {
+      btn.addEventListener('click', openRpgGuideModal);
+    });
+    if (el.rpgGuideCloseX) el.rpgGuideCloseX.addEventListener('click', closeRpgGuideModal);
+    if (el.rpgGuideDoneBtn) el.rpgGuideDoneBtn.addEventListener('click', closeRpgGuideModal);
     if (el.formulaInput) {
       el.formulaInput.addEventListener('input', function () {
         updateFormulaFeedback(el.formulaInput, el.formulaPreview);
@@ -1659,6 +1739,14 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
       if (e.key === 'Escape') {
+        if (el.quickMacroMenu && !el.quickMacroMenu.classList.contains('hidden')) {
+          closeQuickMacroMenu();
+          return;
+        }
+        if (el.rpgGuideModal && !el.rpgGuideModal.classList.contains('hidden')) {
+          closeRpgGuideModal();
+          return;
+        }
         if (el.macroModal && !el.macroModal.classList.contains('hidden')) {
           closeMacroModal();
           return;
@@ -1674,7 +1762,8 @@
       }
       const noModal = el.dataModal.classList.contains('hidden')
         && (!el.styleModal || el.styleModal.classList.contains('hidden'))
-        && (!el.macroModal || el.macroModal.classList.contains('hidden'));
+        && (!el.macroModal || el.macroModal.classList.contains('hidden'))
+        && (!el.rpgGuideModal || el.rpgGuideModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         executeRoll();

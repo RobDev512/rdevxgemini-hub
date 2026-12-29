@@ -27,7 +27,7 @@ window.DADO_MACROS = (function () {
   const CRIT_THRESHOLDS = [20, 19, 18];
 
   const CRIT_RULES = [
-    { id: 'standard', label: 'Normal', desc: 'Marca crítico sin multiplicar' },
+    { id: 'standard', label: 'Solo avisar', desc: 'Marca crítico sin multiplicar' },
     { id: 'double_dice', label: 'Dados ×2', desc: 'Duplica la suma de dados en crítico' },
     { id: 'double_total', label: 'Total ×2', desc: 'Duplica el total final en crítico' },
     { id: 'max_bonus', label: 'Máx + Dado', desc: 'Suma el valor máximo de los dados al crítico' },
@@ -428,6 +428,52 @@ window.DADO_MACROS = (function () {
     };
   }
 
+  function describeFormulaHuman(exprOrParsed, modeOverride, keepOverride, dcOverride) {
+    const parsed = (exprOrParsed && typeof exprOrParsed === 'object' && exprOrParsed.ok)
+      ? exprOrParsed
+      : parseFormula(exprOrParsed);
+    if (!parsed || !parsed.ok || !Array.isArray(parsed.tray) || !parsed.tray.length) {
+      return '';
+    }
+    const mode = modeOverride ? sanitizeMode(modeOverride) : parsed.mode;
+    const keepCount = keepOverride !== undefined ? sanitizeKeepCount(keepOverride) : parsed.keepCount;
+    const dc = dcOverride !== undefined ? sanitizeDC(dcOverride) : null;
+
+    const counts = {};
+    parsed.tray.forEach(function (s) {
+      counts[s] = (counts[s] || 0) + 1;
+    });
+    const keys = Object.keys(counts).map(Number).sort(function (a, b) { return b - a; });
+
+    let baseDesc = '';
+    if (keys.length === 1 && parsed.tray.length === 1 && (mode === 'adv' || mode === 'dis')) {
+      const s = keys[0];
+      baseDesc = '2 dados de ' + s + ' caras (' + (mode === 'adv' ? 'Ventaja: toma el mayor' : 'Desventaja: toma el menor') + ')';
+    } else if (keys.length === 1 && parsed.tray.length === 2 && mode === 'adv') {
+      baseDesc = '2 dados de ' + keys[0] + ' caras (Ventaja: toma el mayor)';
+    } else if (keys.length === 1 && parsed.tray.length === 2 && mode === 'dis') {
+      baseDesc = '2 dados de ' + keys[0] + ' caras (Desventaja: toma el menor)';
+    } else {
+      const parts = keys.map(function (s) {
+        const c = counts[s];
+        return c + (c === 1 ? ' dado de ' : ' dados de ') + s + ' caras';
+      });
+      baseDesc = parts.join(' + ');
+      if (mode === 'kh' && parsed.tray.length >= 2) {
+        const k = clamp(keepCount || 1, 1, parsed.tray.length);
+        baseDesc += ' (suma ' + (k === 1 ? 'el mejor' : ('los ' + k + ' mejores')) + ')';
+      } else if (mode === 'kl' && parsed.tray.length >= 2) {
+        const k = clamp(keepCount || 1, 1, parsed.tray.length);
+        baseDesc += ' (suma ' + (k === 1 ? 'el menor' : ('los ' + k + ' menores')) + ')';
+      }
+    }
+
+    if (parsed.modifier > 0) baseDesc += ' + ' + parsed.modifier;
+    else if (parsed.modifier < 0) baseDesc += ' - ' + Math.abs(parsed.modifier);
+    if (dc) baseDesc += ' · Meta ' + dc + '+';
+    return baseDesc;
+  }
+
   function getStarterMacros() {
     return STARTER_MACROS.map(function (m) { return Object.assign({}, m); });
   }
@@ -453,6 +499,7 @@ window.DADO_MACROS = (function () {
     sanitizeKeepCount: sanitizeKeepCount,
     sanitizeMacro: sanitizeMacro,
     buildNormalizedFormula: buildNormalizedFormula,
+    describeFormulaHuman: describeFormulaHuman,
     parseFormula: parseFormula,
     buildLaunchSpecs: buildLaunchSpecs,
     evaluateRoll: evaluateRoll,

@@ -391,3 +391,71 @@ input.no-spin[type='number'] {
   border: 1px solid rgba(251, 113, 133, 0.5);
   color: #fecdd3;
 }
+
+/* Selector desplegable personalizado de Tiradas rápidas */
+.quick-macro-dropdown {
+  position: relative;
+}
+
+.quick-macro-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.9);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.quick-macro-trigger:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(15, 23, 42, 0.95);
+  color: #ffffff;
+}
+
+.quick-macro-trigger[aria-expanded='true'] {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+}
+
+.quick-macro-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 35;
+  border-radius: 16px;
+  background: rgba(9, 14, 28, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.quick-macro-option {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.quick-macro-option:hover {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: var(--macro-color, rgba(34, 211, 238, 0.45));
+}
