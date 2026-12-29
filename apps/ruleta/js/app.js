@@ -2653,6 +2653,9 @@
     state.visualTheme = themeId;
     if (document.body) {
       document.body.dataset.theme = themeId;
+      document.body.dataset.material = STORAGE.VALID_WHEEL_MATERIALS.includes(state.wheelMaterial)
+        ? state.wheelMaterial
+        : 'classic';
     }
     const themeObj = WHEEL.getActiveTheme ? WHEEL.getActiveTheme() : null;
     if (el.wheelGlow && themeObj && themeObj.glowColor) {

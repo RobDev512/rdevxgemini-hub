@@ -485,20 +485,71 @@ body[data-theme="pastel"] #main-spin-btn:not(:disabled) {
 }
 .ruleta-mat-swatch.mat-wood {
   background:
-    repeating-linear-gradient(12deg, rgba(68, 32, 8, 0.45) 0 2px, transparent 2px 7px),
-    linear-gradient(120deg, #92400e, #b45309, #78350f);
+    repeating-linear-gradient(6deg, rgba(59, 29, 10, 0.55) 0 2px, rgba(217, 155, 86, 0.16) 2px 5px, transparent 5px 9px),
+    linear-gradient(125deg, #3b1d0a, #7c3f14 38%, #b4692b 68%, #d99b56 88%, #5a2d0f);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45);
 }
 .ruleta-mat-swatch.mat-glass {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.48), rgba(56, 189, 248, 0.22) 48%, rgba(255, 255, 255, 0.32));
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(186, 230, 253, 0.25) 38%, rgba(15, 23, 42, 0.35) 58%, rgba(255, 255, 255, 0.38) 100%);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(15, 23, 42, 0.45);
 }
 .ruleta-mat-swatch.mat-metal {
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 3px),
-    linear-gradient(125deg, #cbd5e1, #475569 48%, #e2e8f0 78%, #334155);
+    conic-gradient(from -45deg, #f8fafc, #64748b, #1e293b, #cbd5e1, #f8fafc, #475569, #1e293b, #e2e8f0, #f8fafc);
+  box-shadow: inset 0 0 0 1px rgba(248, 250, 252, 0.45);
 }
 .ruleta-mat-swatch.mat-matte {
-  background: linear-gradient(135deg, #334155, #1e293b);
+  background: #222938;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* Armonización de escenario y centro por material (compatible con los 5 temas) */
+body[data-material="wood"] .wheel-card {
+  border-color: rgba(217, 119, 6, 0.42);
+}
+body[data-material="wood"] #center-spin-btn,
+body[data-material="wood"] .mini-center-spin-btn {
+  box-shadow:
+    0 0 0 4px rgba(59, 29, 10, 0.96),
+    0 0 0 6px rgba(245, 158, 11, 0.58),
+    inset 0 2px 6px rgba(254, 240, 138, 0.32);
+}
+
+body[data-material="glass"] .wheel-card {
+  background: rgba(15, 23, 42, 0.52);
+  border-color: rgba(224, 242, 254, 0.32);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+body[data-material="glass"] #center-spin-btn,
+body[data-material="glass"] .mini-center-spin-btn {
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.55),
+    0 0 0 6px rgba(186, 230, 253, 0.25),
+    inset 0 2px 10px rgba(255, 255, 255, 0.65);
+}
+
+body[data-material="metal"] .wheel-card {
+  border-color: rgba(203, 213, 225, 0.34);
+}
+body[data-material="metal"] #center-spin-btn,
+body[data-material="metal"] .mini-center-spin-btn {
+  box-shadow:
+    0 0 0 4px rgba(15, 23, 42, 0.96),
+    0 0 0 6px rgba(226, 232, 240, 0.52),
+    inset 0 2px 8px rgba(255, 255, 255, 0.5);
+}
+
+body[data-material="matte"] .wheel-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(148, 163, 184, 0.14);
+}
+body[data-material="matte"] #center-spin-btn,
+body[data-material="matte"] .mini-center-spin-btn {
+  box-shadow: 0 0 0 4px rgba(9, 11, 18, 0.96), 0 0 0 6px rgba(71, 85, 105, 0.45);
 }
 
 .ruleta-fast-elim-pill {

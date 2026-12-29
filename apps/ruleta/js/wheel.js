@@ -255,56 +255,235 @@
   };
 
   const materialPatternCache = {};
+  let woodBaseCanvasCache = null;
+  let metalDiscCanvasCache = null;
   const imageCache = new Map();
+
+  function parseHexRgb(hex) {
+    const raw = String(hex || '#6366f1').replace('#', '').trim();
+    const full = raw.length === 3
+      ? raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2]
+      : raw.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (!Number.isFinite(num)) return [99, 102, 241];
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  }
+
+  function mixHex(hexA, hexB, t) {
+    const k = Math.max(0, Math.min(1, Number(t) || 0));
+    const [r1, g1, b1] = parseHexRgb(hexA);
+    const [r2, g2, b2] = parseHexRgb(hexB);
+    const r = Math.round(r1 + (r2 - r1) * k);
+    const g = Math.round(g1 + (g2 - g1) * k);
+    const b = Math.round(b1 + (b2 - b1) * k);
+    return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  function hexToRgba(hex, alpha) {
+    const [r, g, b] = parseHexRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
 
   function getActiveMaterial() {
     const id = deps && deps.state ? deps.state.wheelMaterial : 'classic';
     return WHEEL_MATERIALS[id] || WHEEL_MATERIALS.classic;
   }
 
-  function getMaterialPattern(kind, ctx) {
-    if (!ctx || typeof ctx.createPattern !== 'function' || typeof document === 'undefined') return null;
-    if (materialPatternCache[kind]) return materialPatternCache[kind];
+  function getWoodBaseCanvas() {
+    if (woodBaseCanvasCache) return woodBaseCanvasCache;
+    if (typeof document === 'undefined') return null;
     try {
+      const size = 256;
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      const tctx = cv.getContext && cv.getContext('2d');
+      if (!tctx) return null;
+
+      if (typeof tctx.createImageData === 'function' && typeof tctx.putImageData === 'function') {
+        const img = tctx.createImageData(size, size);
+        const data = img.data;
+        const stops = [
+          [59, 29, 10],
+          [102, 51, 18],
+          [124, 63, 20],
+          [180, 105, 43],
+          [217, 155, 86],
+          [138, 74, 24],
+        ];
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const nx = x / size;
+            const ny = y / size;
+            const warp = Math.sin(ny * Math.PI * 2 + Math.cos(nx * Math.PI * 2) * 0.5) * 0.45
+              + Math.sin(ny * Math.PI * 6 + nx * Math.PI * 2) * 0.12;
+            const dist = Math.hypot((nx - 0.5) * 0.6, (ny - 0.5) * 2.1);
+            const ringVal = (dist * 10 + warp + Math.sin(nx * 24) * 0.03) % 1;
+            const ring = Math.abs(ringVal < 0 ? ringVal + 1 : ringVal);
+            const cathedral = Math.pow(Math.sin(ring * Math.PI), 1.35);
+            const pores = (Math.sin(x * 1.9 + y * 0.22) * Math.cos(y * 0.85)) * 0.06;
+            const f = Math.max(0, Math.min(0.999, cathedral * 0.88 + 0.06 + pores));
+            const scaled = f * (stops.length - 1);
+            const idx0 = Math.floor(scaled);
+            const frac = scaled - idx0;
+            const c0 = stops[idx0];
+            const c1 = stops[Math.min(stops.length - 1, idx0 + 1)];
+            const p = (y * size + x) * 4;
+            data[p] = Math.round(c0[0] + (c1[0] - c0[0]) * frac);
+            data[p + 1] = Math.round(c0[1] + (c1[1] - c0[1]) * frac);
+            data[p + 2] = Math.round(c0[2] + (c1[2] - c0[2]) * frac);
+            data[p + 3] = 255;
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+      } else {
+        const g = tctx.createLinearGradient(0, 0, size, size);
+        g.addColorStop(0, '#3b1d0a');
+        g.addColorStop(0.35, '#7c3f14');
+        g.addColorStop(0.7, '#b4692b');
+        g.addColorStop(1, '#5a2d0f');
+        tctx.fillStyle = g;
+        tctx.fillRect(0, 0, size, size);
+      }
+      woodBaseCanvasCache = cv;
+      return cv;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getWoodStainPattern(ctx) {
+    if (!ctx || typeof ctx.createPattern !== 'function' || typeof document === 'undefined') return null;
+    if (materialPatternCache.woodStain) return materialPatternCache.woodStain;
+    try {
+      const size = 256;
       const tile = document.createElement('canvas');
-      tile.width = 128;
-      tile.height = 128;
+      tile.width = size;
+      tile.height = size;
       const tctx = tile.getContext && tile.getContext('2d');
       if (!tctx) return null;
 
-      if (kind === 'wood') {
-        tctx.clearRect(0, 0, 128, 128);
-        for (let y = 0; y < 128; y += 6) {
-          tctx.beginPath();
-          tctx.moveTo(0, y);
-          for (let x = 0; x <= 128; x += 16) {
-            const wave = Math.sin((x / 128) * Math.PI * 2 + y * 0.14) * 2.2;
-            tctx.lineTo(x, y + wave);
+      if (typeof tctx.createImageData === 'function' && typeof tctx.putImageData === 'function') {
+        const img = tctx.createImageData(size, size);
+        const data = img.data;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const nx = x / size;
+            const ny = y / size;
+            const warp = Math.sin(ny * Math.PI * 2) * 0.55 + Math.cos(nx * Math.PI * 4 + ny * Math.PI * 2) * 0.16;
+            const ringRaw = ((nx * 3.8 + warp) + Math.sin(ny * Math.PI * 8) * 0.04) % 1;
+            const ring = ringRaw < 0 ? ringRaw + 1 : ringRaw;
+            const vein = Math.pow(0.5 + 0.5 * Math.sin(ring * Math.PI * 2), 2.4);
+            const micro = 0.05 * Math.sin(x * 0.7 + y * 3.1);
+            // High-contrast gray-warm wood grain mask for 'multiply'
+            const shade = Math.max(0.32, Math.min(1.0, 0.96 - vein * 0.54 + micro));
+            const p = (y * size + x) * 4;
+            data[p] = Math.round(255 * shade);
+            data[p + 1] = Math.round(238 * shade);
+            data[p + 2] = Math.round(212 * shade);
+            data[p + 3] = 255;
           }
-          tctx.strokeStyle = y % 12 === 0 ? 'rgba(68, 32, 8, 0.25)' : 'rgba(254, 215, 170, 0.14)';
-          tctx.lineWidth = y % 12 === 0 ? 1.8 : 1.0;
-          tctx.stroke();
         }
-      } else if (kind === 'metal') {
-        tctx.clearRect(0, 0, 128, 128);
-        for (let y = 0; y < 128; y += 3) {
-          tctx.fillStyle = y % 6 === 0 ? 'rgba(255, 255, 255, 0.11)' : 'rgba(0, 0, 0, 0.14)';
-          tctx.fillRect(0, y, 128, 1);
-        }
-      } else if (kind === 'matte') {
-        tctx.clearRect(0, 0, 128, 128);
-        for (let i = 0; i < 240; i++) {
-          const x = (i * 53) % 128;
-          const y = (i * 97) % 128;
-          tctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.05)';
-          tctx.fillRect(x, y, 2, 2);
-        }
+        tctx.putImageData(img, 0, 0);
       } else {
-        return null;
+        tctx.fillStyle = '#e8d5bd';
+        tctx.fillRect(0, 0, size, size);
+      }
+      const pat = ctx.createPattern(tile, 'repeat');
+      if (pat) materialPatternCache.woodStain = pat;
+      return pat;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getMetalDiscCanvas() {
+    if (metalDiscCanvasCache) return metalDiscCanvasCache;
+    if (typeof document === 'undefined') return null;
+    try {
+      const size = 512;
+      const half = size / 2;
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      const mctx = cv.getContext && cv.getContext('2d');
+      if (!mctx) return null;
+
+      // Base neutral mid-gray for overlay/screen compositing
+      mctx.fillStyle = '#808080';
+      mctx.fillRect(0, 0, size, size);
+
+      // 1. Authentic conic anisotropic bow-tie reflection lobes (-45/+135 bright, +45/-135 dark)
+      if (typeof mctx.createConicGradient === 'function') {
+        const cg = mctx.createConicGradient(-Math.PI / 4, half, half);
+        cg.addColorStop(0.00, '#f8fafc');
+        cg.addColorStop(0.12, '#cbd5e1');
+        cg.addColorStop(0.25, '#334155');
+        cg.addColorStop(0.38, '#cbd5e1');
+        cg.addColorStop(0.50, '#f8fafc');
+        cg.addColorStop(0.62, '#cbd5e1');
+        cg.addColorStop(0.75, '#334155');
+        cg.addColorStop(0.88, '#cbd5e1');
+        cg.addColorStop(1.00, '#f8fafc');
+        mctx.fillStyle = cg;
+        mctx.beginPath();
+        mctx.arc(half, half, half, 0, Math.PI * 2);
+        mctx.fill();
+      } else {
+        const wedges = 36;
+        for (let i = 0; i < wedges; i++) {
+          const a0 = (i / wedges) * Math.PI * 2;
+          const a1 = ((i + 1) / wedges) * Math.PI * 2;
+          const wave = 0.5 + 0.5 * Math.cos(2 * (a0 + Math.PI / 4));
+          const v = Math.round(52 + wave * 196);
+          mctx.beginPath();
+          mctx.moveTo(half, half);
+          mctx.arc(half, half, half, a0, a1 + 0.02);
+          mctx.closePath();
+          mctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 6)})`;
+          mctx.fill();
+        }
       }
 
+      // 2. Concentric lathe-turned brushed circular micro-grooves
+      for (let r = 8; r < half; r += 2.2) {
+        const alpha = 0.06 + 0.05 * Math.sin(r * 0.65);
+        mctx.beginPath();
+        mctx.arc(half, half, r, 0, Math.PI * 2);
+        mctx.strokeStyle = (Math.floor(r) % 4 === 0)
+          ? `rgba(255, 255, 255, ${alpha.toFixed(3)})`
+          : `rgba(15, 23, 42, ${(alpha * 0.9).toFixed(3)})`;
+        mctx.lineWidth = 0.85;
+        mctx.stroke();
+      }
+
+      metalDiscCanvasCache = cv;
+      return cv;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getMatteGrainPattern(ctx) {
+    if (!ctx || typeof ctx.createPattern !== 'function' || typeof document === 'undefined') return null;
+    if (materialPatternCache.matteGrain) return materialPatternCache.matteGrain;
+    try {
+      const size = 128;
+      const tile = document.createElement('canvas');
+      tile.width = size;
+      tile.height = size;
+      const tctx = tile.getContext && tile.getContext('2d');
+      if (!tctx) return null;
+
+      tctx.clearRect(0, 0, size, size);
+      for (let i = 0; i < 620; i++) {
+        const x = (i * 53 + Math.floor(i / 17) * 7) % size;
+        const y = (i * 97 + Math.floor(i / 23) * 11) % size;
+        tctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.042)' : 'rgba(0, 0, 0, 0.065)';
+        tctx.fillRect(x, y, 1.5, 1.5);
+      }
       const pat = ctx.createPattern(tile, 'repeat');
-      if (pat) materialPatternCache[kind] = pat;
+      if (pat) materialPatternCache.matteGrain = pat;
       return pat;
     } catch (_) {
       return null;
@@ -329,7 +508,7 @@
     return null;
   }
 
-  function drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, materialId) {
+  function drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, materialId, baseColor) {
     if (!materialId || materialId === 'classic') return;
     c.save();
     c.beginPath();
@@ -339,45 +518,50 @@
     if (typeof c.clip === 'function') c.clip();
 
     if (materialId === 'wood') {
-      const pat = getMaterialPattern('wood', c);
+      const pat = getWoodStainPattern(c);
       if (pat) {
         c.save();
         c.translate(cx, cy);
         c.rotate((startA + endA) / 2);
+        c.globalCompositeOperation = 'multiply';
+        c.globalAlpha = 0.58;
         c.fillStyle = pat;
-        c.fillRect(rInner - 4, -(rOuter + 4), rOuter - rInner + 8, (rOuter + 4) * 2);
+        c.fillRect(rInner - 8, -(rOuter + 8), rOuter - rInner + 16, (rOuter + 8) * 2);
         c.restore();
       }
-      c.fillStyle = 'rgba(120, 53, 15, 0.14)';
-      c.fill();
+      // Subtle warm satin varnish edge highlight
+      c.strokeStyle = 'rgba(254, 215, 170, 0.24)';
+      c.lineWidth = 2.6;
+      c.stroke();
     } else if (materialId === 'glass') {
-      const g = c.createLinearGradient(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter);
-      g.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
-      g.addColorStop(0.45, 'rgba(255, 255, 255, 0.03)');
-      g.addColorStop(1, 'rgba(255, 255, 255, 0.16)');
-      c.fillStyle = g;
+      // Diagonal refractive specular bands
+      const bandGrad = c.createLinearGradient(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter);
+      bandGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.30)');
+      bandGrad.addColorStop(0.32, 'rgba(255, 255, 255, 0.04)');
+      bandGrad.addColorStop(0.55, 'rgba(224, 242, 254, 0.16)');
+      bandGrad.addColorStop(0.76, 'rgba(255, 255, 255, 0.02)');
+      bandGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.22)');
+      c.fillStyle = bandGrad;
       c.fill();
+
+      // Crisp beveled inner prism facet highlight
       c.beginPath();
-      c.arc(cx, cy, rOuter - 2, startA, endA);
-      c.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      c.arc(cx, cy, Math.max(rInner + 2, rOuter - 2.5), startA, endA);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      c.lineWidth = 2.0;
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, rInner + 2, startA, endA);
+      c.strokeStyle = hexToRgba(baseColor || '#e0f2fe', 0.45);
       c.lineWidth = 1.6;
       c.stroke();
     } else if (materialId === 'metal') {
-      const pat = getMaterialPattern('metal', c);
-      if (pat) {
-        c.fillStyle = pat;
-        c.fillRect(cx - rOuter, cy - rOuter, rOuter * 2, rOuter * 2);
-      }
-      const mg = c.createLinearGradient(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter);
-      mg.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
-      mg.addColorStop(0.5, 'rgba(0, 0, 0, 0.16)');
-      mg.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
-      c.fillStyle = mg;
-      c.fill();
+      // Subtle machined chamfer highlight along inner divider
+      c.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+      c.lineWidth = 1.4;
+      c.stroke();
     } else if (materialId === 'matte') {
-      c.fillStyle = 'rgba(15, 23, 42, 0.12)';
-      c.fill();
-      const pat = getMaterialPattern('matte', c);
+      const pat = getMatteGrainPattern(c);
       if (pat) {
         c.fillStyle = pat;
         c.fillRect(cx - rOuter, cy - rOuter, rOuter * 2, rOuter * 2);
@@ -386,58 +570,103 @@
     c.restore();
   }
 
+  function drawGlassBackdrop(c, cx, cy, outerR, hubR) {
+    c.save();
+    c.beginPath();
+    c.arc(cx, cy, outerR, 0, Math.PI * 2);
+    c.arc(cx, cy, hubR, 0, Math.PI * 2, true);
+    c.closePath();
+    if (typeof c.clip === 'function') c.clip();
+
+    const bg = c.createRadialGradient(cx - outerR * 0.25, cy - outerR * 0.25, hubR * 0.5, cx, cy, outerR);
+    bg.addColorStop(0, 'rgba(30, 41, 59, 0.92)');
+    bg.addColorStop(0.55, 'rgba(15, 23, 42, 0.96)');
+    bg.addColorStop(1, 'rgba(2, 6, 23, 0.98)');
+    c.fillStyle = bg;
+    c.fillRect(cx - outerR, cy - outerR, outerR * 2, outerR * 2);
+
+    // Subtle refraction grid beneath translucent glass slices
+    const step = Math.max(16, Math.round(outerR / 8));
+    c.strokeStyle = 'rgba(186, 230, 253, 0.08)';
+    c.lineWidth = 1;
+    for (let g = -outerR; g <= outerR; g += step) {
+      c.beginPath();
+      c.moveTo(cx + g, cy - outerR);
+      c.lineTo(cx + g, cy + outerR);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(cx - outerR, cy + g);
+      c.lineTo(cx + outerR, cy + g);
+      c.stroke();
+    }
+    c.restore();
+  }
+
   function drawWheelDomeFinish(c, cx, cy, outerRimOuter, outerR, hubR, materialId) {
     if (!materialId || materialId === 'classic') return;
     c.save();
-    if (materialId === 'glass') {
+    if (materialId === 'metal') {
+      const disc = getMetalDiscCanvas();
+      if (disc && typeof c.clip === 'function') {
+        c.beginPath();
+        c.arc(cx, cy, outerR, 0, Math.PI * 2);
+        c.arc(cx, cy, hubR, 0, Math.PI * 2, true);
+        c.closePath();
+        c.clip();
+
+        c.globalCompositeOperation = 'overlay';
+        c.globalAlpha = 0.52;
+        c.drawImage(disc, cx - outerR, cy - outerR, outerR * 2, outerR * 2);
+
+        c.globalCompositeOperation = 'screen';
+        c.globalAlpha = 0.22;
+        c.drawImage(disc, cx - outerR, cy - outerR, outerR * 2, outerR * 2);
+      }
+    } else if (materialId === 'glass') {
+      // Curved upper-left dome specular lens crescent
       c.beginPath();
-      c.arc(cx, cy, outerR, Math.PI * 1.05, Math.PI * 1.85);
-      c.arc(cx, cy, outerR * 0.72, Math.PI * 1.85, Math.PI * 1.05, true);
+      c.arc(cx, cy, outerR - 1, Math.PI * 1.03, Math.PI * 1.88);
+      c.arc(cx, cy, outerR * 0.64, Math.PI * 1.88, Math.PI * 1.03, true);
       c.closePath();
-      const sheen = c.createLinearGradient(cx - outerR * 0.8, cy - outerR, cx + outerR * 0.4, cy);
-      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+      const sheen = c.createLinearGradient(cx - outerR * 0.9, cy - outerR, cx + outerR * 0.35, cy * 0.95);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      sheen.addColorStop(0.5, 'rgba(224, 242, 254, 0.12)');
       sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
       c.fillStyle = sheen;
       c.fill();
 
+      // Razor-sharp top-left rim highlight arc
       c.beginPath();
-      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
-      c.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-      c.lineWidth = 1.6;
+      c.arc(cx, cy, outerR - 2, Math.PI * 1.08, Math.PI * 1.72);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+      c.lineWidth = 2.2;
       c.stroke();
-    } else if (materialId === 'metal') {
-      c.beginPath();
-      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
-      c.arc(cx, cy, outerR, 0, Math.PI * 2, true);
-      const bezel = c.createLinearGradient(cx - outerRimOuter, cy - outerRimOuter, cx + outerRimOuter, cy + outerRimOuter);
-      bezel.addColorStop(0, 'rgba(248, 250, 252, 0.45)');
-      bezel.addColorStop(0.5, 'rgba(100, 116, 139, 0.16)');
-      bezel.addColorStop(1, 'rgba(226, 232, 240, 0.35)');
-      c.fillStyle = bezel;
-      c.fill();
 
+      // Soft lower-right internal refraction bounce
       c.beginPath();
-      c.arc(cx, cy, outerR + 1, 0, Math.PI * 2);
-      c.strokeStyle = 'rgba(241, 245, 249, 0.36)';
-      c.lineWidth = 1.2;
+      c.arc(cx, cy, outerR * 0.92, Math.PI * 0.12, Math.PI * 0.44);
+      c.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+      c.lineWidth = 5;
       c.stroke();
     } else if (materialId === 'wood') {
+      // Warm lacquer varnish sheen over upper-left rim
       c.beginPath();
-      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
-      c.arc(cx, cy, outerR, 0, Math.PI * 2, true);
-      c.fillStyle = 'rgba(146, 64, 14, 0.34)';
-      c.fill();
+      c.arc(cx, cy, outerRimOuter - 1, Math.PI * 1.05, Math.PI * 1.8);
+      c.strokeStyle = 'rgba(254, 215, 170, 0.28)';
+      c.lineWidth = 3;
+      c.stroke();
 
+      // Subtle warm inner shadow lip
       c.beginPath();
-      c.arc(cx, cy, outerR, 0, Math.PI * 2);
-      c.strokeStyle = 'rgba(251, 191, 36, 0.52)';
-      c.lineWidth = 1.6;
+      c.arc(cx, cy, outerR - 1, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(42, 18, 6, 0.45)';
+      c.lineWidth = 4;
       c.stroke();
     } else if (materialId === 'matte') {
-      const vig = c.createRadialGradient(cx, cy, hubR, cx, cy, outerR);
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0.08)');
-      vig.addColorStop(0.75, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+      // Zero glare soft inner vignette
+      const vig = c.createRadialGradient(cx, cy, Math.max(hubR, outerR * 0.6), cx, cy, outerR);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.26)');
       c.beginPath();
       c.arc(cx, cy, outerR, 0, Math.PI * 2);
       c.fillStyle = vig;
@@ -866,24 +1095,86 @@
   function drawRingPins(c, cx, cy, orbitR, slices, angle, pinR, fillColor, strokeColor) {
     if (!slices || slices.length <= 1) return;
     const isNeon = getActiveTheme().id === 'neon';
-    c.save();
-    if (isNeon) {
-      c.shadowColor = '#00f5d4';
-      c.shadowBlur = 10;
-    }
+    const matId = getActiveMaterial().id;
+
     for (let i = 0; i < slices.length; i++) {
       const a = angle + slices[i].startOffset;
       const px = cx + Math.cos(a) * orbitR;
       const py = cy + Math.sin(a) * orbitR;
-      c.beginPath();
-      c.arc(px, py, pinR, 0, Math.PI * 2);
-      c.fillStyle = isNeon ? '#ffffff' : fillColor;
-      c.fill();
-      c.lineWidth = 0.9;
-      c.strokeStyle = isNeon ? '#00f5d4' : (strokeColor || 'rgba(8, 13, 26, 0.82)');
-      c.stroke();
+      c.save();
+
+      if (isNeon) {
+        const aura = c.createRadialGradient(px, py, 0, px, py, pinR * 3.2);
+        aura.addColorStop(0, 'rgba(0, 245, 212, 0.65)');
+        aura.addColorStop(0.45, 'rgba(0, 245, 212, 0.20)');
+        aura.addColorStop(1, 'rgba(0, 245, 212, 0)');
+        c.fillStyle = aura;
+        c.beginPath();
+        c.arc(px, py, pinR * 3.2, 0, Math.PI * 2);
+        c.fill();
+
+        c.beginPath();
+        c.arc(px, py, pinR, 0, Math.PI * 2);
+        c.fillStyle = '#ffffff';
+        c.shadowColor = '#00f5d4';
+        c.shadowBlur = 10;
+        c.fill();
+      } else if (matId === 'wood') {
+        const brass = c.createRadialGradient(px - pinR * 0.3, py - pinR * 0.3, pinR * 0.1, px, py, pinR * 1.15);
+        brass.addColorStop(0, '#fef08a');
+        brass.addColorStop(0.55, '#d97706');
+        brass.addColorStop(1, '#78350f');
+        c.beginPath();
+        c.arc(px, py, pinR * 1.12, 0, Math.PI * 2);
+        c.fillStyle = brass;
+        c.fill();
+        c.lineWidth = 0.9;
+        c.strokeStyle = 'rgba(42, 18, 6, 0.85)';
+        c.stroke();
+      } else if (matId === 'glass') {
+        const bead = c.createRadialGradient(px - pinR * 0.35, py - pinR * 0.35, 0, px, py, pinR * 1.15);
+        bead.addColorStop(0, '#ffffff');
+        bead.addColorStop(0.5, 'rgba(186, 230, 253, 0.72)');
+        bead.addColorStop(1, 'rgba(15, 23, 42, 0.55)');
+        c.beginPath();
+        c.arc(px, py, pinR * 1.12, 0, Math.PI * 2);
+        c.fillStyle = bead;
+        c.fill();
+        c.lineWidth = 0.8;
+        c.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        c.stroke();
+      } else if (matId === 'metal') {
+        const rivet = c.createRadialGradient(px - pinR * 0.35, py - pinR * 0.35, 0, px, py, pinR * 1.15);
+        rivet.addColorStop(0, '#ffffff');
+        rivet.addColorStop(0.4, '#cbd5e1');
+        rivet.addColorStop(0.8, '#475569');
+        rivet.addColorStop(1, '#0f172a');
+        c.beginPath();
+        c.arc(px, py, pinR * 1.12, 0, Math.PI * 2);
+        c.fillStyle = rivet;
+        c.fill();
+        c.lineWidth = 0.9;
+        c.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        c.stroke();
+      } else if (matId === 'matte') {
+        c.beginPath();
+        c.arc(px, py, pinR, 0, Math.PI * 2);
+        c.fillStyle = '#334155';
+        c.fill();
+        c.lineWidth = 1.1;
+        c.strokeStyle = 'rgba(9, 11, 18, 0.9)';
+        c.stroke();
+      } else {
+        c.beginPath();
+        c.arc(px, py, pinR, 0, Math.PI * 2);
+        c.fillStyle = fillColor;
+        c.fill();
+        c.lineWidth = 0.9;
+        c.strokeStyle = strokeColor || 'rgba(8, 13, 26, 0.82)';
+        c.stroke();
+      }
+      c.restore();
     }
-    c.restore();
   }
 
   function formatSliceLabel(itemObj) {
@@ -926,27 +1217,57 @@
     }
 
     if (n === 1) {
-      const baseColor = getWheelColor(wheelIdx, 0, 1);
-      const txtStyle = isNeon ? { fill: '#ffffff', shadow: baseColor } : getSliceTextColor(baseColor);
+      const rawBase = getWheelColor(wheelIdx, 0, 1);
+      const baseColor = material.id === 'wood'
+        ? mixHex(rawBase, isNeon ? '#1a0c05' : '#5c2d0c', isNeon ? 0.35 : 0.26)
+        : material.id === 'matte'
+        ? mixHex(rawBase, theme.id === 'pastel' ? '#e2e8f0' : '#1e293b', 0.14)
+        : rawBase;
+      const txtStyle = isNeon ? { fill: '#ffffff', shadow: rawBase } : getSliceTextColor(baseColor);
       const isHighlighted = !state.isSpinning && highlightIdx === 0;
       c.save();
       c.beginPath();
       c.arc(cx, cy, rOuter, 0, Math.PI * 2);
       c.arc(cx, cy, rInner, 0, Math.PI * 2, true);
-      const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 14 * blinkWave)) : (isNeon ? shadeColor(baseColor, -34) : baseColor));
-      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 8 * blinkWave)) : shadeColor(baseColor, shadeAmt));
-      c.fillStyle = grad;
+      if (material.id === 'glass') c.globalAlpha = 0.72;
+      if (material.id === 'matte' && !isNeon) {
+        c.fillStyle = baseColor;
+      } else if (isNeon) {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, mixHex('#060312', rawBase, 0.16));
+        grad.addColorStop(1, mixHex('#060312', rawBase, 0.44));
+        c.fillStyle = grad;
+      } else {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 14 * blinkWave)) : (material.id === 'metal' ? shadeColor(baseColor, 10) : baseColor));
+        grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 8 * blinkWave)) : shadeColor(baseColor, material.id === 'metal' ? -24 : shadeAmt));
+        c.fillStyle = grad;
+      }
       c.fill();
-      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, 0, Math.PI * 2, material.id);
+      c.globalAlpha = 1;
+      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, 0, Math.PI * 2, material.id, rawBase);
 
-      if (isHighlighted || isNeon) {
-        c.lineWidth = isHighlighted ? (state.isCelebrating ? 2.8 + 2.2 * blinkWave : 2.8) : 2.4;
-        c.strokeStyle = isHighlighted
-          ? (state.isCelebrating ? `rgba(254, 240, 138, ${0.45 + 0.55 * blinkWave})` : (theme.highlightStroke || '#fef08a'))
-          : shadeColor(baseColor, 35);
-        c.shadowColor = isHighlighted ? accent.glow : baseColor;
-        c.shadowBlur = isHighlighted ? (state.isCelebrating ? 10 + 14 * blinkWave : 14) : 14;
+      if (isNeon && !isHighlighted) {
+        c.strokeStyle = rawBase;
+        c.shadowColor = rawBase;
+        c.shadowBlur = 20;
+        c.lineWidth = 3.4;
+        c.stroke();
+        c.strokeStyle = shadeColor(rawBase, 35);
+        c.shadowBlur = 8;
+        c.lineWidth = 1.8;
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.shadowBlur = 0;
+        c.lineWidth = 0.95;
+        c.stroke();
+      } else if (isHighlighted) {
+        c.lineWidth = state.isCelebrating ? 2.8 + 2.2 * blinkWave : 2.8;
+        c.strokeStyle = state.isCelebrating
+          ? `rgba(254, 240, 138, ${0.45 + 0.55 * blinkWave})`
+          : (theme.highlightStroke || '#fef08a');
+        c.shadowColor = accent.glow;
+        c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 14;
         c.stroke();
         c.shadowBlur = 0;
       }
@@ -1012,7 +1333,12 @@
       const sl = slices[i];
       const startA = angle + sl.startOffset;
       const endA = angle + sl.endOffset;
-      const baseColor = getWheelColor(wheelIdx, i, n);
+      const rawBase = getWheelColor(wheelIdx, i, n);
+      const baseColor = material.id === 'wood'
+        ? mixHex(rawBase, isNeon ? '#1a0c05' : '#5c2d0c', isNeon ? 0.35 : 0.26)
+        : material.id === 'matte'
+        ? mixHex(rawBase, theme.id === 'pastel' ? '#e2e8f0' : '#1e293b', 0.14)
+        : rawBase;
       const isHighlighted = !state.isSpinning && i === highlightIdx;
 
       c.save();
@@ -1021,44 +1347,92 @@
       c.arc(cx, cy, rInner, endA, startA, true);
       c.closePath();
 
-      const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 16 * blinkWave)) : (isNeon ? shadeColor(baseColor, -34) : baseColor));
-      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 10 * blinkWave)) : shadeColor(baseColor, shadeAmt));
-      c.fillStyle = grad;
+      if (material.id === 'glass') c.globalAlpha = isHighlighted ? 0.88 : 0.72;
+      if (isNeon) {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, isHighlighted ? mixHex('#140826', rawBase, 0.45) : mixHex('#060312', rawBase, 0.16));
+        grad.addColorStop(1, isHighlighted ? mixHex('#0b041a', rawBase, 0.72) : mixHex('#060312', rawBase, 0.44));
+        c.fillStyle = grad;
+      } else if (material.id === 'matte') {
+        c.fillStyle = isHighlighted ? shadeColor(baseColor, 10) : baseColor;
+      } else if (material.id === 'glass') {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, shadeColor(baseColor, isHighlighted ? 22 : 12));
+        grad.addColorStop(1, shadeColor(baseColor, isHighlighted ? -4 : -14));
+        c.fillStyle = grad;
+      } else if (material.id === 'metal') {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, 20) : shadeColor(baseColor, 10));
+        grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, -8) : shadeColor(baseColor, -24));
+        c.fillStyle = grad;
+      } else {
+        const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 16 * blinkWave)) : baseColor);
+        grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 10 * blinkWave)) : shadeColor(baseColor, shadeAmt));
+        c.fillStyle = grad;
+      }
       c.fill();
-      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, material.id);
+      c.globalAlpha = 1;
+
+      // Soft inner neon bleed clipped inside the slice
+      if (isNeon) {
+        c.save();
+        if (typeof c.clip === 'function') c.clip();
+        c.strokeStyle = hexToRgba(rawBase, isHighlighted ? 0.45 : 0.24);
+        c.lineWidth = 9;
+        c.stroke();
+        c.restore();
+      }
+
+      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, material.id, rawBase);
 
       if (isHighlighted && state.isCelebrating) {
         c.fillStyle = `rgba(255, 255, 255, ${(0.06 + 0.22 * blinkWave).toFixed(3)})`;
         c.fill();
       }
 
-      c.lineWidth = isHighlighted
-        ? state.isCelebrating
-          ? 2.6 + 2.4 * blinkWave
-          : 2.6
-        : isNeon
-        ? 2.4
-        : Math.max(1.0, size * 0.0028);
-      c.strokeStyle = isHighlighted
-        ? state.isCelebrating
-          ? `rgba(254, 249, 195, ${0.42 + 0.58 * blinkWave})`
-          : (theme.highlightStroke || '#fef08a')
-        : isNeon
-        ? shadeColor(baseColor, 35)
-        : (theme.sliceStroke || 'rgba(8, 13, 26, 0.65)');
-      if (isHighlighted) {
-        c.shadowColor = accent.glow;
-        c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 11;
-      } else if (isNeon) {
-        c.shadowColor = baseColor;
-        c.shadowBlur = 14;
-      }
-      c.stroke();
       if (isNeon && !isHighlighted) {
+        // Multi-pass glowing neon tube border
+        c.strokeStyle = rawBase;
+        c.shadowColor = rawBase;
+        c.shadowBlur = 20;
+        c.lineWidth = 3.4;
+        c.stroke();
+
+        c.strokeStyle = shadeColor(rawBase, 35);
+        c.shadowBlur = 8;
+        c.lineWidth = 1.8;
+        c.stroke();
+
+        c.strokeStyle = '#ffffff';
         c.shadowBlur = 0;
-        c.lineWidth = 0.8;
-        c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        c.lineWidth = 0.95;
+        c.stroke();
+      } else {
+        c.lineWidth = isHighlighted
+          ? (state.isCelebrating ? 2.6 + 2.4 * blinkWave : 2.6)
+          : material.id === 'matte'
+          ? 2.2
+          : material.id === 'wood'
+          ? 2.0
+          : material.id === 'metal'
+          ? 1.8
+          : Math.max(1.0, size * 0.0028);
+        c.strokeStyle = isHighlighted
+          ? (state.isCelebrating ? `rgba(254, 249, 195, ${0.42 + 0.58 * blinkWave})` : (theme.highlightStroke || '#fef08a'))
+          : material.id === 'wood'
+          ? 'rgba(36, 16, 4, 0.82)'
+          : material.id === 'metal'
+          ? 'rgba(0, 0, 0, 0.75)'
+          : material.id === 'matte'
+          ? 'rgba(9, 11, 18, 0.78)'
+          : material.id === 'glass'
+          ? 'rgba(255, 255, 255, 0.52)'
+          : (theme.sliceStroke || 'rgba(8, 13, 26, 0.65)');
+        if (isHighlighted) {
+          c.shadowColor = accent.glow;
+          c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 11;
+        }
         c.stroke();
       }
       c.restore();
@@ -1118,13 +1492,13 @@
 
       const displayText = truncateText(c, label, maxTextW);
 
-      const txtStyle = isNeon ? { fill: '#ffffff', shadow: baseColor } : getSliceTextColor(baseColor);
+      const txtStyle = isNeon ? { fill: '#ffffff', shadow: rawBase } : getSliceTextColor(baseColor);
       c.textAlign = 'right';
       c.textBaseline = 'middle';
       c.fillStyle = txtStyle.fill;
       c.shadowColor = txtStyle.shadow;
-      c.shadowBlur = isNeon ? 10 : 4;
-      c.shadowOffsetY = isNeon ? 0 : 1;
+      c.shadowBlur = isNeon ? 14 : (material.id === 'matte' ? 0 : 4);
+      c.shadowOffsetY = (isNeon || material.id === 'matte') ? 0 : 1;
 
       c.fillText(displayText, textAnchorX, 0);
       c.restore();
@@ -1185,25 +1559,72 @@
     c.restore();
 
     const rimGrad = c.createLinearGradient(0, 0, size, size);
-    rimGrad.addColorStop(0, theme.rim[0]);
-    rimGrad.addColorStop(0.5, theme.rim[1]);
-    rimGrad.addColorStop(1, theme.rim[2]);
+    if (material.id === 'metal') {
+      rimGrad.addColorStop(0, '#f8fafc');
+      rimGrad.addColorStop(0.25, '#64748b');
+      rimGrad.addColorStop(0.5, '#1e293b');
+      rimGrad.addColorStop(0.75, '#e2e8f0');
+      rimGrad.addColorStop(1, '#334155');
+    } else if (material.id === 'glass') {
+      rimGrad.addColorStop(0, 'rgba(224, 242, 254, 0.34)');
+      rimGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.52)');
+      rimGrad.addColorStop(1, 'rgba(186, 230, 253, 0.28)');
+    } else if (material.id === 'matte') {
+      rimGrad.addColorStop(0, '#1e2433');
+      rimGrad.addColorStop(1, '#0f1420');
+    } else {
+      rimGrad.addColorStop(0, isNeon ? '#070414' : theme.rim[0]);
+      rimGrad.addColorStop(0.5, isNeon ? '#0c0622' : theme.rim[1]);
+      rimGrad.addColorStop(1, isNeon ? '#04020d' : theme.rim[2]);
+    }
     c.save();
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
-    c.fillStyle = rimGrad;
-    c.fill();
-    c.lineWidth = isNeon ? 2.6 : 2;
-    c.strokeStyle = state.gameFinished
-      ? 'rgba(52, 211, 153, 0.65)'
-      : isNeon
-      ? '#22d3ee'
-      : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
-    if (isNeon && !state.gameFinished) {
-      c.shadowColor = '#00f5d4';
-      c.shadowBlur = 22;
+    const woodCanvas = material.id === 'wood' ? getWoodBaseCanvas() : null;
+    if (woodCanvas && typeof c.createPattern === 'function') {
+      const wpat = c.createPattern(woodCanvas, 'repeat');
+      c.fillStyle = wpat || rimGrad;
+    } else {
+      c.fillStyle = rimGrad;
     }
-    c.stroke();
+    c.fill();
+    if (material.id === 'wood') {
+      // Polished brass inlay lip
+      c.lineWidth = 2.4;
+      c.strokeStyle = isNeon ? '#22d3ee' : '#d97706';
+      if (isNeon && !state.gameFinished) {
+        c.shadowColor = '#00f5d4';
+        c.shadowBlur = 22;
+      }
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, outerR + 0.5, 0, Math.PI * 2);
+      c.lineWidth = 1.6;
+      c.strokeStyle = '#fde047';
+      c.stroke();
+    } else if (isNeon && !state.gameFinished) {
+      c.strokeStyle = '#00f5d4';
+      c.shadowColor = '#00f5d4';
+      c.shadowBlur = 24;
+      c.lineWidth = 3.2;
+      c.stroke();
+      c.strokeStyle = '#ffffff';
+      c.shadowBlur = 0;
+      c.lineWidth = 1.0;
+      c.stroke();
+    } else {
+      c.lineWidth = 2;
+      c.strokeStyle = state.gameFinished
+        ? 'rgba(52, 211, 153, 0.65)'
+        : material.id === 'glass'
+        ? 'rgba(255, 255, 255, 0.72)'
+        : material.id === 'metal'
+        ? 'rgba(241, 245, 249, 0.72)'
+        : material.id === 'matte'
+        ? 'rgba(15, 23, 42, 0.95)'
+        : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
+      c.stroke();
+    }
     c.restore();
 
     if (isNeon && !state.gameFinished) {
@@ -1211,11 +1632,19 @@
       c.beginPath();
       c.arc(cx, cy, outerR + 1.5, 0, Math.PI * 2);
       c.strokeStyle = '#e879f9';
-      c.lineWidth = 1.6;
+      c.lineWidth = 2.0;
       c.shadowColor = '#e879f9';
-      c.shadowBlur = 14;
+      c.shadowBlur = 16;
+      c.stroke();
+      c.strokeStyle = '#fdf4ff';
+      c.shadowBlur = 0;
+      c.lineWidth = 0.75;
       c.stroke();
       c.restore();
+    }
+
+    if (material.id === 'glass' && !state.gameFinished) {
+      drawGlassBackdrop(c, cx, cy, outerR, hubR);
     }
 
     if (state.gameFinished) {
@@ -1319,13 +1748,22 @@
     c.save();
     c.beginPath();
     c.arc(cx, cy, hubR, 0, Math.PI * 2);
-    c.fillStyle = theme.hubFill || '#080d1a';
+    if (material.id === 'wood' && getWoodBaseCanvas() && typeof c.createPattern === 'function') {
+      c.fillStyle = c.createPattern(getWoodBaseCanvas(), 'repeat') || theme.hubFill || '#3b1d0a';
+    } else if (material.id === 'metal') {
+      const hg = c.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
+      hg.addColorStop(0, '#475569');
+      hg.addColorStop(1, '#0f172a');
+      c.fillStyle = hg;
+    } else {
+      c.fillStyle = theme.hubFill || '#080d1a';
+    }
     c.fill();
-    c.lineWidth = isNeon ? 2.4 : 2;
-    c.strokeStyle = isNeon ? '#00f5d4' : getWheelAccent(wheelIndices[ringCount - 1]).border;
+    c.lineWidth = isNeon ? 2.8 : 2;
+    c.strokeStyle = isNeon ? '#00f5d4' : (material.id === 'wood' ? '#fde047' : material.id === 'metal' ? '#e2e8f0' : material.id === 'glass' ? 'rgba(255,255,255,0.75)' : getWheelAccent(wheelIndices[ringCount - 1]).border);
     if (isNeon) {
       c.shadowColor = '#00f5d4';
-      c.shadowBlur = 16;
+      c.shadowBlur = 18;
     }
     c.stroke();
     c.restore();
@@ -1826,6 +2264,10 @@
     WHEEL_MATERIALS,
     CURATED_CUSTOM_PALETTES,
     WHEEL_ACCENTS,
+    mixHex,
+    hexToRgba,
+    getWoodBaseCanvas,
+    getMetalDiscCanvas,
     getActiveTheme,
     getActiveMaterial,
     getCachedSliceImage,
