@@ -49,6 +49,7 @@
     liveRoleDot: document.getElementById('live-role-dot'),
     liveRoleText: document.getElementById('live-role-text'),
     liveUpdatedAt: document.getElementById('live-updated-at'),
+    liveRoomToggleBtn: document.getElementById('live-room-toggle-btn'),
 
     liveEmpty: document.getElementById('live-empty'),
     liveEmptyTitle: document.getElementById('live-empty-title'),
@@ -125,6 +126,14 @@
       return Boolean(ROOMS && ROOMS.canEditRoom(roomOwner));
     }
     return isAdminMode();
+  }
+
+  function isRoomClosed() {
+    return Boolean(active && active.roomClosed === true);
+  }
+
+  function canEditLive() {
+    return canReferee() && !isRoomClosed();
   }
 
   function showToast(msg) {
@@ -304,7 +313,7 @@
   }
 
   async function pushLiveUpdate() {
-    if (!canReferee() || !active) return;
+    if (!canEditLive() || !active) return;
     isSaving = true;
     el.liveUpdatedAt.textContent = 'Guardando en vivo...';
     try {
@@ -335,7 +344,7 @@
   }
 
   function handlePickWinner(tree, roundIdx, matchIdx, side) {
-    if (!canReferee() || !active) return;
+    if (!canEditLive() || !active) return;
 
     if (tree === 'de_winners' || tree === 'de_losers' || tree === 'de_gf' || tree === 'de_gf_reset') {
       if (!DOUBLE_ELIM || !active.doubleElim) return;
@@ -397,14 +406,46 @@
   // =========================================================================
 
   function updateRoleUI() {
-    const admin = canReferee();
+    const owner = canReferee();
+    const closed = isRoomClosed();
+    const admin = owner && !closed;
     if (el.liveRoomBadge) {
       el.liveRoomBadge.classList.toggle('hidden', !roomCodeParam);
       if (roomCodeParam) el.liveRoomBadge.textContent = 'Sala: ' + roomCodeParam;
     }
 
+    if (el.liveStatusPill) {
+      if (closed) {
+        el.liveStatusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0';
+        el.liveStatusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>SALA CERRADA</span>';
+      } else {
+        el.liveStatusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-200 text-[10px] font-extrabold tracking-wide shrink-0';
+        el.liveStatusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span><span>EN VIVO</span>';
+      }
+    }
+
+    if (el.liveRoomToggleBtn) {
+      const canToggle = Boolean(roomCodeParam && owner && active && ROOMS && typeof ROOMS.closeRoom === 'function');
+      el.liveRoomToggleBtn.classList.toggle('hidden', !canToggle);
+      if (canToggle) {
+        el.liveRoomToggleBtn.disabled = false;
+        if (closed) {
+          el.liveRoomToggleBtn.textContent = 'Reabrir sala';
+          el.liveRoomToggleBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition shrink-0 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200';
+        } else {
+          el.liveRoomToggleBtn.textContent = 'Cerrar sala';
+          el.liveRoomToggleBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition shrink-0 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200';
+        }
+      }
+    }
+
     const roomTag = roomCodeParam ? (' · Sala ' + roomCodeParam) : '';
-    if (admin) {
+    if (closed) {
+      el.liveRoleBanner.className = 'px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-400/35 flex flex-wrap items-center justify-between gap-2 text-xs';
+      el.liveRoleDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      el.liveRoleText.innerHTML = '<strong>Sala cerrada por el organizador' + escapeHtml(roomTag) + '</strong> · Resultados finales en modo solo consulta.';
+      el.liveModeHint.textContent = 'Sala cerrada · Solo lectura';
+    } else if (admin) {
       el.liveRoleBanner.className = 'px-4 py-2.5 rounded-2xl bg-emerald-500/12 border border-emerald-400/40 flex flex-wrap items-center justify-between gap-2 text-xs';
       el.liveRoleDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
       el.liveRoleText.innerHTML = '<strong>Modo Árbitro / Organizador activo' + escapeHtml(roomTag) + '</strong> · Toca al ganador o edita marcadores para actualizar a todos en vivo.';
@@ -418,7 +459,7 @@
   }
 
   function buildMatchCardHtml(match, tree, roundKey, matchIdx, isFinal, isConsolation) {
-    const admin = canReferee();
+    const admin = canEditLive();
     const ready = Boolean(match.a && match.b && !match.a.bye && !match.b.bye);
     const aWon = Boolean(match.winner && match.a && match.winner.id === match.a.id);
     const bWon = Boolean(match.winner && match.b && match.winner.id === match.b.id);
@@ -678,7 +719,7 @@
       return;
     }
 
-    const admin = canReferee();
+    const admin = canEditLive();
     const allowDraws = gs.config && gs.config.allowDraws !== false;
     const summary = GROUPS.getGroupStageSummary(gs);
     if (el.liveGroupsProgress) el.liveGroupsProgress.textContent = summary.playedMatches + '/' + summary.totalMatches + ' jugados';
@@ -838,7 +879,7 @@
     const hasLg = Boolean(LEAGUE && lg && Array.isArray(lg.matchdays) && lg.matchdays.length > 0);
     el.liveLeagueSection.classList.toggle('hidden', !hasLg);
     if (!hasLg) return;
-    const admin = canReferee();
+    const admin = canEditLive();
     const allowD = lg.allowDraws !== false;
     if (el.liveLeagueSeasonBadge) el.liveLeagueSeasonBadge.textContent = lg.seasonName || 'Temporada 1';
     refreshLiveLeagueInPlace();
@@ -1068,6 +1109,37 @@
     });
 
     el.liveRefreshBtn.addEventListener('click', function () { fetchLiveData(true); });
+    if (el.liveRoomToggleBtn) {
+      el.liveRoomToggleBtn.addEventListener('click', async function () {
+        if (!roomCodeParam || !canReferee() || !active || !ROOMS) return;
+        const closing = !isRoomClosed();
+        el.liveRoomToggleBtn.disabled = true;
+        el.liveRoomToggleBtn.textContent = closing ? 'Cerrando...' : 'Reabriendo...';
+        try {
+          const res = closing
+            ? await ROOMS.closeRoom(roomCodeParam, active)
+            : await ROOMS.reopenRoom(roomCodeParam, active);
+          if (res && res.ok) {
+            if (closing) {
+              active = res.data || Object.assign({}, active, { roomClosed: true });
+              showToast('Sala ' + roomCodeParam + ' cerrada.');
+            } else {
+              active = Object.assign({}, active, { roomClosed: false });
+              delete active.roomClosedAt;
+              delete active.roomClosedBy;
+              showToast('Sala ' + roomCodeParam + ' reabierta en vivo.');
+            }
+            renderAll();
+          } else {
+            showToast((res && res.error) || 'No se pudo actualizar el estado de la sala.');
+            updateRoleUI();
+          }
+        } catch (_) {
+          showToast('Error de red al actualizar la sala.');
+          updateRoleUI();
+        }
+      });
+    }
     if (el.tvModeBtn) {
       el.tvModeBtn.addEventListener('click', function () {
         if (TV && typeof TV.open === 'function') TV.open();
@@ -1080,7 +1152,7 @@
     });
 
     function onPick(e) {
-      if (!canReferee()) return;
+      if (!canEditLive()) return;
       const btn = e.target.closest('[data-pick-tree]');
       if (!btn || btn.disabled) return;
       handlePickWinner(
@@ -1092,7 +1164,7 @@
     }
 
     function onScore(e) {
-      if (!canReferee() || !active) return;
+      if (!canEditLive() || !active) return;
       const inp = e.target.closest('[data-score-tree]');
       if (!inp) return;
       const tree = inp.getAttribute('data-score-tree');
@@ -1142,7 +1214,7 @@
     }
     if (el.liveLeagueMatchesList) {
       el.liveLeagueMatchesList.addEventListener('input', function (e) {
-        if (!canReferee() || !LEAGUE || !active || !active.league) return;
+        if (!canEditLive() || !LEAGUE || !active || !active.league) return;
         const inp = e.target.closest('[data-ll-score]');
         if (!inp) return;
         const mdIdx = parseInt(inp.getAttribute('data-ll-score'), 10);
@@ -1171,7 +1243,7 @@
       });
 
       el.liveGroupsGrid.addEventListener('input', function (e) {
-        if (!canReferee() || !GROUPS || !active || !active.groupStage) return;
+        if (!canEditLive() || !GROUPS || !active || !active.groupStage) return;
         const inp = e.target.closest('[data-lg-score]');
         if (!inp) return;
         const gIdx = parseInt(inp.getAttribute('data-lg-score'), 10);
@@ -1222,10 +1294,10 @@
     if (TV && typeof TV.init === 'function') {
       TV.init({
         getState: function () { return active || {}; },
-        canEdit: function () { return canReferee(); },
+        canEdit: function () { return canEditLive(); },
         getRoomCode: function () { return roomCodeParam || ''; },
         onScoreChange: function (target, side, val) {
-          if (!canReferee() || !active) return;
+          if (!canEditLive() || !active) return;
           if (target.kind === 'league' && active.league) {
             const lm = active.league.matchdays[target.matchdayIdx] && active.league.matchdays[target.matchdayIdx].matches[target.matchIdx];
             if (!lm) return;

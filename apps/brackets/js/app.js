@@ -92,6 +92,7 @@
     openPresetsBtn: document.getElementById('open-presets-btn'),
     presetsCountBadge: document.getElementById('presets-count-badge'),
     tvModeBtn: document.getElementById('tv-mode-btn'),
+    openGuideBtn: document.getElementById('open-guide-btn'),
     soundToggleBtn: document.getElementById('sound-toggle-btn'),
     soundIconOn: document.getElementById('sound-icon-on'),
     soundIconOff: document.getElementById('sound-icon-off'),
@@ -293,6 +294,10 @@
     matchStatsPlayersList: document.getElementById('match-stats-players-list'),
     matchStatsCancelBtn: document.getElementById('match-stats-cancel-btn'),
     matchStatsSaveBtn: document.getElementById('match-stats-save-btn'),
+
+    guideModal: document.getElementById('guide-modal'),
+    guideCloseX: document.getElementById('guide-close-x'),
+    guideOkBtn: document.getElementById('guide-ok-btn'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -2755,6 +2760,22 @@
         if (TV && typeof TV.open === 'function') TV.open();
       });
     }
+    function openGuideModal() {
+      if (!el.guideModal) return;
+      el.guideModal.classList.remove('hidden');
+      el.guideModal.classList.add('flex');
+    }
+    function closeGuideModal() {
+      if (!el.guideModal) return;
+      el.guideModal.classList.add('hidden');
+      el.guideModal.classList.remove('flex');
+    }
+    if (el.openGuideBtn) el.openGuideBtn.addEventListener('click', openGuideModal);
+    document.querySelectorAll('[data-open-guide]').forEach(function (btn) {
+      btn.addEventListener('click', openGuideModal);
+    });
+    if (el.guideCloseX) el.guideCloseX.addEventListener('click', closeGuideModal);
+    if (el.guideOkBtn) el.guideOkBtn.addEventListener('click', closeGuideModal);
     el.clearEverythingBtn.addEventListener('click', clearEverything);
 
     el.soundToggleBtn.addEventListener('click', function () {
@@ -3953,7 +3974,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (el.matchStatsModal && !el.matchStatsModal.classList.contains('hidden')) closeMatchStatsModal();
+        if (el.guideModal && !el.guideModal.classList.contains('hidden')) closeGuideModal();
+        else if (el.matchStatsModal && !el.matchStatsModal.classList.contains('hidden')) closeMatchStatsModal();
         else if (!el.presetsModal.classList.contains('hidden')) closePresetsModal();
         else if (!el.championModal.classList.contains('hidden')) closeChampionModal();
       }
@@ -4033,6 +4055,15 @@
         onSelectRoom: function (code) {
           updateRoomStatusUI();
           showToast('Sala activa: ' + code);
+        },
+        getCurrentState: function () {
+          return buildActiveStateSnapshot();
+        },
+        onCloseRoom: function (code) {
+          clearTimeout(roomAutoSaveTimer);
+          updateRoomStatusUI();
+          AUDIO.playRemove();
+          showToast('Sala ' + code + ' cerrada (quedó en solo consulta).');
         },
       });
     } else if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {

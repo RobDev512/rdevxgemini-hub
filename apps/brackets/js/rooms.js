@@ -243,10 +243,16 @@ window.BRACKETS_ROOMS = (function () {
     if (!isMaster && !org) {
       return { ok: false, authError: true, error: 'Inicia sesión como Organizador para publicar en vivo.' };
     }
+    let payloadData = activeState;
+    if (activeState && typeof activeState === 'object' && activeState.roomClosed !== true) {
+      payloadData = Object.assign({}, activeState, { roomClosed: false });
+      delete payloadData.roomClosedAt;
+      delete payloadData.roomClosedBy;
+    }
     const bodyObj = {
       action: 'room_save',
       roomCode: clean,
-      data: activeState,
+      data: payloadData,
     };
     if (isMaster) {
       bodyObj.user = window.RDEV_CLOUD.getAdminUser();
@@ -274,6 +280,84 @@ window.BRACKETS_ROOMS = (function () {
     } catch (err) {
       return { ok: false, error: String((err && err.message) || 'Error de conexión') };
     }
+  }
+
+  async function closeRoom(roomCode, currentState) {
+    const clean = sanitizeRoomCode(roomCode);
+    if (!clean) return { ok: false, error: 'Código de sala inválido.' };
+    if (!isCloudConfigured()) return { ok: false, error: 'Nube no configurada.' };
+    const isMaster = isMasterAdmin();
+    const org = getOrgUser();
+    if (!isMaster && !org) {
+      return { ok: false, authError: true, error: 'Inicia sesión como Organizador o Admin para cerrar la sala.' };
+    }
+
+    let baseData = null;
+    if (currentState && typeof currentState === 'object') {
+      baseData = Object.assign({}, currentState);
+    } else {
+      try {
+        const fetched = await fetchRoom(clean);
+        if (fetched && fetched.ok && fetched.data && typeof fetched.data === 'object') {
+          baseData = Object.assign({}, fetched.data);
+        }
+      } catch (_) {}
+    }
+    if (!baseData) {
+      baseData = { title: 'Torneo finalizado' };
+    }
+
+    const closedBy = isMaster
+      ? ((window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getDisplayUser === 'function') ? window.RDEV_CLOUD.getDisplayUser() : 'Admin')
+      : (org.displayName || org.username);
+    const closedAt = new Date().toISOString();
+    const closedPayload = Object.assign({}, baseData, {
+      roomClosed: true,
+      roomClosedAt: closedAt,
+      roomClosedBy: closedBy,
+    });
+
+    const bodyObj = {
+      action: 'room_save',
+      roomCode: clean,
+      data: closedPayload,
+    };
+    if (isMaster) {
+      bodyObj.user = window.RDEV_CLOUD.getAdminUser();
+      bodyObj.password = window.RDEV_CLOUD.getSavedPassword();
+    } else {
+      bodyObj.token = org.token;
+    }
+
+    try {
+      const json = await postCloud(bodyObj);
+      if (json && json.ok) {
+        const s = readSession() || {};
+        if (sanitizeRoomCode(s.activeRoom || '') === clean) {
+          s.activeRoom = '';
+        }
+        if (!isMaster && Array.isArray(json.rooms)) {
+          s.rooms = json.rooms;
+        }
+        writeSession(s);
+        emitChange();
+        return { ok: true, roomCode: clean, closedAt: closedAt, data: closedPayload };
+      }
+      return json || { ok: false, error: 'No se pudo cerrar la sala.' };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || 'Error de conexión') };
+    }
+  }
+
+  async function reopenRoom(roomCode, currentState) {
+    const clean = sanitizeRoomCode(roomCode);
+    if (!clean) return { ok: false, error: 'Código de sala inválido.' };
+    const reopened = Object.assign({}, (currentState && typeof currentState === 'object') ? currentState : {}, {
+      roomClosed: false,
+    });
+    delete reopened.roomClosedAt;
+    delete reopened.roomClosedBy;
+    return publishRoom(clean, reopened);
   }
 
   // =========================================================================
@@ -486,6 +570,7 @@ window.BRACKETS_ROOMS = (function () {
               '<div style="display:flex;gap:5px;flex-shrink:0;">' +
                 '<button type="button" class="br-org-room-btn" data-use-room="' + escapeHtml(r.roomCode) + '">' + (isAct ? 'Activa' : 'Usar') + '</button>' +
                 '<button type="button" class="br-org-room-btn" data-open-room="' + escapeHtml(r.roomCode) + '">Ver</button>' +
+                '<button type="button" class="br-org-room-btn" style="border-color:rgba(251,113,133,.4);background:rgba(244,63,94,.14);color:#fecdd3;" data-close-room="' + escapeHtml(r.roomCode) + '">Cerrar</button>' +
               '</div>' +
             '</div>'
           );
@@ -521,7 +606,11 @@ window.BRACKETS_ROOMS = (function () {
             ? '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary">Copiar link (' + escapeHtml(activeCode) + ')</button>'
             : '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary" disabled>Sin sala activa</button>') +
         '</div>' +
-        '<button type="button" id="br-org-logout-btn" class="br-org-btn br-org-btn-danger">Cerrar sesión de Organizador</button>' +
+        (activeCode
+          ? '<button type="button" id="br-close-room-btn" class="br-org-btn br-org-btn-danger" style="margin-bottom:8px;">Cerrar sala (' + escapeHtml(activeCode) + ')</button>'
+          : '') +
+        '<p id="br-org-err" class="br-org-error is-hidden"></p>' +
+        '<button type="button" id="br-org-logout-btn" class="br-org-btn br-org-btn-secondary">Cerrar sesión de Organizador</button>' +
       '</div>';
 
     modal.querySelector('[data-org-close]').addEventListener('click', closeOrgModal);
@@ -539,6 +628,48 @@ window.BRACKETS_ROOMS = (function () {
         window.open('./live.html?room=' + encodeURIComponent(code), '_blank', 'noopener,noreferrer');
       });
     });
+    modal.querySelectorAll('[data-close-room]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const code = btn.getAttribute('data-close-room');
+        const errEl = modal.querySelector('#br-org-err');
+        if (errEl) errEl.classList.add('is-hidden');
+        btn.disabled = true;
+        btn.textContent = 'Cerrando...';
+        const res = await closeRoom(code, typeof opts.getCurrentState === 'function' ? (code === activeCode ? opts.getCurrentState() : null) : null);
+        if (res && res.ok) {
+          if (typeof opts.onCloseRoom === 'function') opts.onCloseRoom(code);
+          renderProfileView(modal, opts);
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Cerrar';
+          if (errEl) {
+            errEl.textContent = (res && res.error) || 'No se pudo cerrar la sala.';
+            errEl.classList.remove('is-hidden');
+          }
+        }
+      });
+    });
+    const closeActiveBtn = modal.querySelector('#br-close-room-btn');
+    if (closeActiveBtn) {
+      closeActiveBtn.addEventListener('click', async function () {
+        const errEl = modal.querySelector('#br-org-err');
+        if (errEl) errEl.classList.add('is-hidden');
+        closeActiveBtn.disabled = true;
+        closeActiveBtn.textContent = 'Cerrando...';
+        const res = await closeRoom(activeCode, typeof opts.getCurrentState === 'function' ? opts.getCurrentState() : null);
+        if (res && res.ok) {
+          if (typeof opts.onCloseRoom === 'function') opts.onCloseRoom(activeCode);
+          closeOrgModal();
+        } else {
+          closeActiveBtn.disabled = false;
+          closeActiveBtn.textContent = 'Cerrar sala (' + activeCode + ')';
+          if (errEl) {
+            errEl.textContent = (res && res.error) || 'No se pudo cerrar la sala.';
+            errEl.classList.remove('is-hidden');
+          }
+        }
+      });
+    }
     modal.querySelector('#br-new-room-btn').addEventListener('click', function () {
       const code = generateRoomCode();
       setActiveRoom(code);
@@ -592,11 +723,36 @@ window.BRACKETS_ROOMS = (function () {
             ? '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary">Copiar link (' + escapeHtml(activeCode) + ')</button>'
             : '<button type="button" id="br-copy-room-btn" class="br-org-btn br-org-btn-secondary" disabled>Sin sala activa</button>') +
         '</div>' +
+        (activeCode
+          ? '<button type="button" id="br-close-room-btn" class="br-org-btn br-org-btn-danger" style="margin-bottom:8px;">Cerrar sala (' + escapeHtml(activeCode) + ')</button>'
+          : '') +
+        '<p id="br-org-err" class="br-org-error is-hidden"></p>' +
         '<button type="button" id="br-open-hub-admin-btn" class="br-org-btn br-org-btn-secondary" style="margin-bottom:8px;">Editar nombre visible / Hub Admin</button>' +
         '<button type="button" id="br-org-logout-btn" class="br-org-btn br-org-btn-danger">Cerrar sesión</button>' +
       '</div>';
 
     modal.querySelector('[data-org-close]').addEventListener('click', closeOrgModal);
+    const adminCloseRoomBtn = modal.querySelector('#br-close-room-btn');
+    if (adminCloseRoomBtn) {
+      adminCloseRoomBtn.addEventListener('click', async function () {
+        const errEl = modal.querySelector('#br-org-err');
+        if (errEl) errEl.classList.add('is-hidden');
+        adminCloseRoomBtn.disabled = true;
+        adminCloseRoomBtn.textContent = 'Cerrando...';
+        const res = await closeRoom(activeCode, typeof opts.getCurrentState === 'function' ? opts.getCurrentState() : null);
+        if (res && res.ok) {
+          if (typeof opts.onCloseRoom === 'function') opts.onCloseRoom(activeCode);
+          closeOrgModal();
+        } else {
+          adminCloseRoomBtn.disabled = false;
+          adminCloseRoomBtn.textContent = 'Cerrar sala (' + activeCode + ')';
+          if (errEl) {
+            errEl.textContent = (res && res.error) || 'No se pudo cerrar la sala.';
+            errEl.classList.remove('is-hidden');
+          }
+        }
+      });
+    }
     modal.querySelector('#br-new-room-btn').addEventListener('click', function () {
       const code = generateRoomCode();
       setActiveRoom(code);
@@ -685,6 +841,8 @@ window.BRACKETS_ROOMS = (function () {
     setActiveRoom,
     generateRoomCode,
     publishRoom,
+    closeRoom,
+    reopenRoom,
     fetchRoom,
     openOrgModal: openUnifiedModal,
     openUnifiedModal,

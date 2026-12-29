@@ -115,7 +115,10 @@
         <span id="live-role-dot" class="w-2 h-2 rounded-full bg-cyan-400"></span>
         <span id="live-role-text"><strong>Modo Espectador</strong> (solo lectura · se actualiza automáticamente cada 12s).</span>
       </div>
-      <span id="live-updated-at" class="text-[11px] font-bold text-slate-400">Cargando datos...</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="live-updated-at" class="text-[11px] font-bold text-slate-400">Cargando datos...</span>
+        <button id="live-room-toggle-btn" type="button" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition shrink-0"></button>
+      </div>
     </div>
 
     <!-- Estado vacío -->
