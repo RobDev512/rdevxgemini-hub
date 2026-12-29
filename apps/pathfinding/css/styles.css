@@ -141,7 +141,7 @@ select {
   left: 0;
   min-width: 100%;
   width: max-content;
-  z-index: 40;
+  z-index: 60;
   padding: 5px;
   border-radius: 14px;
   background: rgba(7, 11, 22, 0.98);
