@@ -1,10 +1,10 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.1 · PERSISTENCIA, BIBLIOTECA, IMÁGENES Y EXPORTACIÓN PNG
- * - localStorage key: rdev_tierlist_v1 (migración automática v1.0 -> v1.1)
+ * TIER LIST MAKER v1.2 · PERSISTENCIA, BIBLIOTECA, IMÁGENES Y EXPORTACIÓN PNG HD
+ * - localStorage key: rdev_tierlist_v1 (migración automática v1.0/v1.1 -> v1.2)
  * - Biblioteca de hasta 24 Tier Lists guardadas con categorías
+ * - Formatos de exportación PNG HD 2x: Auto, 1:1, 16:9, 9:16 + marcas de agua opcionales
  * - Compresión local de imágenes (<= 240px) sin subir nada a servidores externos
- * - Exportador nativo a imagen .png en alta definición (2x Canvas, sin CDNs)
  * =========================================================================
  */
 window.TIER_STORAGE = (function () {
@@ -13,6 +13,21 @@ window.TIER_STORAGE = (function () {
   const STORAGE_KEY = 'rdev_tierlist_v1';
   const MAX_LISTS = 24;
   const LIST_CATEGORIES = ['General', 'Juegos', 'Cine y TV', 'Comida', 'Tecnología', 'Otros'];
+  const DEFAULT_WATERMARK = 'Creado con Tier List Maker · RDev × Gemini • Hub';
+
+  const EXPORT_FORMATS = [
+    { id: 'auto', label: 'Auto', sub: 'Altura libre', w: 1080, h: 0, fileTag: 'auto' },
+    { id: '1:1', label: '1:1', sub: 'Post / Cuadrado', w: 1080, h: 1080, fileTag: '1x1' },
+    { id: '16:9', label: '16:9', sub: 'Video / Horizontal', w: 1280, h: 720, fileTag: '16x9' },
+    { id: '9:16', label: '9:16', sub: 'Story / Vertical', w: 1080, h: 1920, fileTag: '9x16' },
+  ];
+
+  const EXPORT_THEMES = [
+    { id: 'cyber', label: 'Estudio Cian', base: '#080d1a', glowA: 'rgba(34,211,238,0.16)', glowB: 'rgba(99,102,241,0.10)', rowBg: '#0b1224', stroke: 'rgba(148,163,184,0.22)', swatch: 'linear-gradient(135deg,#080d1a,#0ea5e9)' },
+    { id: 'midnight', label: 'Noche Índigo', base: '#0b0a1f', glowA: 'rgba(129,140,248,0.22)', glowB: 'rgba(192,132,252,0.12)', rowBg: '#121030', stroke: 'rgba(165,180,252,0.24)', swatch: 'linear-gradient(135deg,#0b0a1f,#6366f1)' },
+    { id: 'obsidian', label: 'Obsidiana', base: '#050507', glowA: 'rgba(148,163,184,0.10)', glowB: 'rgba(71,85,105,0.08)', rowBg: '#0f1014', stroke: 'rgba(255,255,255,0.14)', swatch: 'linear-gradient(135deg,#050507,#334155)' },
+    { id: 'sunset', label: 'Atardecer Neón', base: '#120718', glowA: 'rgba(244,63,94,0.20)', glowB: 'rgba(251,146,60,0.14)', rowBg: '#1b0d24', stroke: 'rgba(251,113,133,0.24)', swatch: 'linear-gradient(135deg,#120718,#f43f5e)' },
+  ];
 
   const TIER_PALETTE = [
     '#f43f5e',
@@ -43,6 +58,36 @@ window.TIER_STORAGE = (function () {
   function sanitizeCategory(cat) {
     const clean = String(cat || '').trim();
     return LIST_CATEGORIES.indexOf(clean) !== -1 ? clean : 'General';
+  }
+
+  function getDefaultExportSettings() {
+    return {
+      format: 'auto',
+      bgTheme: 'cyber',
+      watermarkEnabled: true,
+      watermarkText: DEFAULT_WATERMARK,
+      watermarkPos: 'footer',
+      watermarkOpacity: 0.65,
+      showCounter: true,
+    };
+  }
+
+  function sanitizeExportSettings(raw) {
+    const base = getDefaultExportSettings();
+    if (!raw || typeof raw !== 'object') return base;
+    const validFormats = EXPORT_FORMATS.map(function (f) { return f.id; });
+    const validThemes = EXPORT_THEMES.map(function (t) { return t.id; });
+    const validPositions = ['footer', 'corner', 'diagonal'];
+    const opacityNum = Number(raw.watermarkOpacity);
+    return {
+      format: validFormats.indexOf(raw.format) !== -1 ? raw.format : base.format,
+      bgTheme: validThemes.indexOf(raw.bgTheme) !== -1 ? raw.bgTheme : base.bgTheme,
+      watermarkEnabled: raw.watermarkEnabled !== false,
+      watermarkText: typeof raw.watermarkText === 'string' ? raw.watermarkText.slice(0, 64) : base.watermarkText,
+      watermarkPos: validPositions.indexOf(raw.watermarkPos) !== -1 ? raw.watermarkPos : base.watermarkPos,
+      watermarkOpacity: Number.isFinite(opacityNum) ? Math.max(0.15, Math.min(1, opacityNum)) : base.watermarkOpacity,
+      showCounter: raw.showCounter !== false,
+    };
   }
 
   function sanitizeItem(raw, idx) {
@@ -118,16 +163,17 @@ window.TIER_STORAGE = (function () {
   function getDefaultLibrary() {
     const main = getDefaultState();
     return {
-      version: 'v1.1',
+      version: 'v1.2',
       activeListId: main.id,
+      exportSettings: getDefaultExportSettings(),
       lists: [main],
     };
   }
 
   function normalizeLibrary(raw) {
     if (!raw || typeof raw !== 'object') return getDefaultLibrary();
+    const exportSettings = sanitizeExportSettings(raw.exportSettings);
 
-    // Formato v1.1 (biblioteca con multiples listas)
     if (Array.isArray(raw.lists) && raw.lists.length > 0) {
       const seen = {};
       const lists = [];
@@ -148,18 +194,19 @@ window.TIER_STORAGE = (function () {
         ? raw.activeListId
         : lists[0].id;
       return {
-        version: 'v1.1',
+        version: 'v1.2',
         activeListId: activeId,
+        exportSettings: exportSettings,
         lists: lists,
       };
     }
 
-    // Migracion automatica desde formato legado v1.0 (lista unica)
     if (Array.isArray(raw.tiers) && raw.tiers.length > 0) {
       const migrated = sanitizeList(raw, 'tl_main');
       return {
-        version: 'v1.1',
+        version: 'v1.2',
         activeListId: migrated.id,
+        exportSettings: exportSettings,
         lists: [migrated],
       };
     }
@@ -182,8 +229,9 @@ window.TIER_STORAGE = (function () {
     try {
       const clean = normalizeLibrary(lib);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 'v1.1',
+        version: 'v1.2',
         activeListId: clean.activeListId,
+        exportSettings: clean.exportSettings,
         lists: clean.lists,
       }));
       return true;
@@ -254,7 +302,6 @@ window.TIER_STORAGE = (function () {
     };
   }
 
-  // Compatibilidad con callers v1.0
   function loadState() {
     return getActiveList(loadLibrary());
   }
@@ -341,26 +388,68 @@ window.TIER_STORAGE = (function () {
     return lines;
   }
 
-  async function exportTierListPNG(state) {
-    const scale = 2;
-    const width = 1080;
-    const padX = 28;
-    const headerH = 82;
-    const footerH = 44;
-    const labelW = 118;
-    const rowGap = 10;
-    const innerPad = 10;
-    const cardGap = 10;
-    const isPill = state.cardStyle === 'pill';
-    const cardW = isPill ? 168 : 92;
-    const cardH = isPill ? 44 : 92;
-    const contentW = width - padX * 2 - labelW - innerPad * 2;
+  function getFormatDef(id) {
+    return EXPORT_FORMATS.find(function (f) { return f.id === id; }) || EXPORT_FORMATS[0];
+  }
+
+  function getThemeDef(id) {
+    return EXPORT_THEMES.find(function (t) { return t.id === id; }) || EXPORT_THEMES[0];
+  }
+
+  function computeLayout(tiers, width, fixedHeight, isPill, fitScale) {
+    const padX = Math.round(28 * Math.max(0.8, fitScale));
+    const headerH = fixedHeight > 0 ? Math.round((fixedHeight >= 1500 ? 116 : 78) * Math.max(0.82, fitScale)) : 82;
+    const footerH = fixedHeight > 0 ? Math.round((fixedHeight >= 1500 ? 64 : 46) * Math.max(0.82, fitScale)) : 46;
+    const labelW = Math.round(118 * fitScale);
+    const rowGap = Math.max(5, Math.round(10 * fitScale));
+    const innerPad = Math.max(5, Math.round(10 * fitScale));
+    const cardGap = Math.max(5, Math.round(10 * fitScale));
+    const cardW = Math.max(40, Math.round((isPill ? 168 : 92) * fitScale));
+    const cardH = Math.max(24, Math.round((isPill ? 44 : 92) * fitScale));
+    const minRowH = Math.max(42, Math.round(102 * fitScale));
+    const contentW = Math.max(80, width - padX * 2 - labelW - innerPad * 2);
     const cardsPerRow = Math.max(1, Math.floor((contentW + cardGap) / (cardW + cardGap)));
+
+    const rowMetrics = tiers.map(function (t) {
+      const len = (t.items && t.items.length) || 0;
+      const linesCount = Math.max(1, Math.ceil(len / cardsPerRow));
+      const h = Math.max(minRowH, innerPad * 2 + linesCount * cardH + Math.max(0, linesCount - 1) * cardGap);
+      return { height: h };
+    });
+
+    const totalRowsH = rowMetrics.reduce(function (s, m) { return s + m.height; }, 0) +
+      Math.max(0, tiers.length - 1) * rowGap;
+
+    return {
+      padX: padX,
+      headerH: headerH,
+      footerH: footerH,
+      labelW: labelW,
+      rowGap: rowGap,
+      innerPad: innerPad,
+      cardGap: cardGap,
+      cardW: cardW,
+      cardH: cardH,
+      cardsPerRow: cardsPerRow,
+      rowMetrics: rowMetrics,
+      totalRowsH: totalRowsH,
+      fitScale: fitScale,
+    };
+  }
+
+  async function renderTierListCanvas(state, options) {
+    const cfg = sanitizeExportSettings(options);
+    const scale = Math.max(1, Math.min(2, Number(options && options.scale) || 2));
+    const fmt = getFormatDef(cfg.format);
+    const theme = getThemeDef(cfg.bgTheme);
+    const tiers = Array.isArray(state && state.tiers) ? state.tiers : [];
+    const isPill = Boolean(state && state.cardStyle === 'pill');
+    const width = fmt.w;
 
     const imgMap = {};
     const urls = [];
-    state.tiers.forEach(function (t) {
-      t.items.forEach(function (it) {
+    tiers.forEach(function (t) {
+      (t.items || []).forEach(function (it) {
         if (it.image && !imgMap[it.id]) urls.push({ id: it.id, src: it.image });
       });
     });
@@ -368,15 +457,20 @@ window.TIER_STORAGE = (function () {
       imgMap[u.id] = await loadImageElement(u.src);
     }));
 
-    const rowMetrics = state.tiers.map(function (t) {
-      const linesCount = Math.max(1, Math.ceil(t.items.length / cardsPerRow));
-      const h = Math.max(106, innerPad * 2 + linesCount * cardH + Math.max(0, linesCount - 1) * cardGap);
-      return { height: h };
-    });
+    let layout = computeLayout(tiers, width, fmt.h, isPill, fmt.id === '9:16' ? 1.0 : 1.0);
+    if (fmt.h > 0) {
+      let fitScale = fmt.id === '9:16' ? 1.06 : 1.0;
+      while (fitScale >= 0.40) {
+        layout = computeLayout(tiers, width, fmt.h, isPill, fitScale);
+        const availH = fmt.h - layout.headerH - layout.footerH;
+        if (layout.totalRowsH <= availH) break;
+        fitScale = Math.round((fitScale - 0.06) * 100) / 100;
+      }
+    }
 
-    const totalRowsH = rowMetrics.reduce(function (s, m) { return s + m.height; }, 0) +
-      Math.max(0, state.tiers.length - 1) * rowGap;
-    const height = headerH + totalRowsH + footerH;
+    const height = fmt.h > 0 ? fmt.h : (layout.headerH + layout.totalRowsH + layout.footerH);
+    const availH = height - layout.headerH - layout.footerH;
+    const startY = fmt.h > 0 ? (layout.headerH + Math.max(0, Math.round((availH - layout.totalRowsH) / 2))) : layout.headerH;
 
     const canvas = document.createElement('canvas');
     canvas.width = width * scale;
@@ -384,139 +478,207 @@ window.TIER_STORAGE = (function () {
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = '#080d1a';
+    // Fondo temático
+    ctx.fillStyle = theme.base;
     ctx.fillRect(0, 0, width, height);
 
-    const bgGrad = ctx.createRadialGradient(width * 0.15, 0, 20, width * 0.5, height * 0.4, width * 0.9);
-    bgGrad.addColorStop(0, 'rgba(34,211,238,0.12)');
-    bgGrad.addColorStop(0.5, 'rgba(99,102,241,0.06)');
-    bgGrad.addColorStop(1, 'rgba(8,13,26,0)');
+    const bgGrad = ctx.createRadialGradient(width * 0.16, height * 0.04, 20, width * 0.5, height * 0.45, Math.max(width, height) * 0.85);
+    bgGrad.addColorStop(0, theme.glowA);
+    bgGrad.addColorStop(0.5, theme.glowB);
+    bgGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
+    // Encabezado
+    const titleSize = Math.round((fmt.id === '9:16' ? 36 : 28) * Math.max(0.82, layout.fitScale));
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 28px Inter, system-ui, sans-serif';
+    ctx.font = '900 ' + titleSize + 'px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(state.title || 'Mi Tier List', padX, 42);
+    const headerMidY = layout.headerH / 2;
+    ctx.fillText(String((state && state.title) || 'Mi Tier List'), layout.padX, headerMidY);
 
-    ctx.fillStyle = '#67e8f9';
-    ctx.font = '700 13px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    const totalRanked = state.tiers.reduce(function (s, t) { return s + t.items.length; }, 0);
-    ctx.fillText(totalRanked + ' elementos clasificados', width - padX, 42);
+    if (cfg.showCounter !== false) {
+      const totalRanked = tiers.reduce(function (s, t) { return s + ((t.items && t.items.length) || 0); }, 0);
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = '700 ' + Math.max(11, Math.round(13 * Math.max(0.85, layout.fitScale))) + 'px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(totalRanked + (totalRanked === 1 ? ' elemento clasificado' : ' elementos clasificados'), width - layout.padX, headerMidY);
+    }
 
-    let y = headerH;
-    state.tiers.forEach(function (tier, rIdx) {
-      const rh = rowMetrics[rIdx].height;
-      const rx = padX;
-      const rw = width - padX * 2;
+    // Filas y tarjetas
+    let y = startY;
+    const rowRadius = Math.max(8, Math.round(14 * layout.fitScale));
+    const cardRadius = Math.max(6, Math.round(10 * layout.fitScale));
+    const labelFont = Math.max(12, Math.round(20 * layout.fitScale));
+    const cardFont = Math.max(8, Math.round(12 * layout.fitScale));
 
-      drawRoundRect(ctx, rx, y, rw, rh, 14);
-      ctx.fillStyle = '#0b1224';
+    tiers.forEach(function (tier, rIdx) {
+      const rh = layout.rowMetrics[rIdx].height;
+      const rx = layout.padX;
+      const rw = width - layout.padX * 2;
+
+      drawRoundRect(ctx, rx, y, rw, rh, rowRadius);
+      ctx.fillStyle = theme.rowBg;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      ctx.strokeStyle = theme.stroke;
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
       ctx.save();
-      drawRoundRect(ctx, rx, y, rw, rh, 14);
+      drawRoundRect(ctx, rx, y, rw, rh, rowRadius);
       ctx.clip();
       ctx.fillStyle = tier.color || '#38bdf8';
-      ctx.fillRect(rx, y, labelW, rh);
+      ctx.fillRect(rx, y, layout.labelW, rh);
       ctx.restore();
 
       ctx.fillStyle = '#080d1a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 20px Inter, system-ui, sans-serif';
-      const lblLines = wrapCanvasText(ctx, tier.label || '?', labelW - 16, 3);
-      const lh = 22;
+      ctx.font = '900 ' + labelFont + 'px Inter, system-ui, sans-serif';
+      const lblLines = wrapCanvasText(ctx, tier.label || '?', layout.labelW - 12, 3);
+      const lh = Math.round(labelFont * 1.12);
       const lStartY = y + rh / 2 - ((lblLines.length - 1) * lh) / 2;
       lblLines.forEach(function (ln, li) {
-        ctx.fillText(ln, rx + labelW / 2, lStartY + li * lh);
+        ctx.fillText(ln, rx + layout.labelW / 2, lStartY + li * lh);
       });
 
-      tier.items.forEach(function (item, idx) {
-        const col = idx % cardsPerRow;
-        const row = Math.floor(idx / cardsPerRow);
-        const cx = rx + labelW + innerPad + col * (cardW + cardGap);
-        const cy = y + innerPad + row * (cardH + cardGap);
+      (tier.items || []).forEach(function (item, idx) {
+        const col = idx % layout.cardsPerRow;
+        const row = Math.floor(idx / layout.cardsPerRow);
+        const cx = rx + layout.labelW + layout.innerPad + col * (layout.cardW + layout.cardGap);
+        const cy = y + layout.innerPad + row * (layout.cardH + layout.cardGap);
 
         ctx.save();
-        drawRoundRect(ctx, cx, cy, cardW, cardH, 10);
+        drawRoundRect(ctx, cx, cy, layout.cardW, layout.cardH, cardRadius);
         ctx.fillStyle = item.color || '#1e293b';
         ctx.fill();
         ctx.clip();
 
         const loadedImg = imgMap[item.id];
         if (isPill) {
-          let tx = cx + 10;
+          let tx = cx + Math.round(10 * layout.fitScale);
           if (loadedImg) {
-            ctx.drawImage(loadedImg, cx + 8, cy + 8, 28, 28);
-            tx = cx + 44;
+            const icoS = Math.max(16, layout.cardH - Math.round(14 * layout.fitScale));
+            const icoY = cy + Math.round((layout.cardH - icoS) / 2);
+            ctx.drawImage(loadedImg, cx + Math.round(7 * layout.fitScale), icoY, icoS, icoS);
+            tx = cx + icoS + Math.round(14 * layout.fitScale);
           }
           ctx.fillStyle = '#f8fafc';
-          ctx.font = '800 12px Inter, system-ui, sans-serif';
+          ctx.font = '800 ' + cardFont + 'px Inter, system-ui, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          const shortTxt = String(item.text || '').slice(0, 18);
-          ctx.fillText(shortTxt, tx, cy + cardH / 2);
+          ctx.fillText(String(item.text || '').slice(0, 18), tx, cy + layout.cardH / 2);
         } else if (loadedImg) {
           const ir = loadedImg.width / Math.max(1, loadedImg.height);
-          let dw = cardW;
-          let dh = cardH;
+          let dw = layout.cardW;
+          let dh = layout.cardH;
           let dx = cx;
           let dy = cy;
           if (ir > 1) {
-            dw = cardH * ir;
-            dx = cx - (dw - cardW) / 2;
+            dw = layout.cardH * ir;
+            dx = cx - (dw - layout.cardW) / 2;
           } else {
-            dh = cardW / ir;
-            dy = cy - (dh - cardH) / 2;
+            dh = layout.cardW / ir;
+            dy = cy - (dh - layout.cardH) / 2;
           }
           ctx.drawImage(loadedImg, dx, dy, dw, dh);
           if (item.text) {
-            ctx.fillStyle = 'rgba(2,6,23,0.8)';
-            ctx.fillRect(cx, cy + cardH - 20, cardW, 20);
+            const capH = Math.max(14, Math.round(20 * layout.fitScale));
+            ctx.fillStyle = 'rgba(2,6,23,0.82)';
+            ctx.fillRect(cx, cy + layout.cardH - capH, layout.cardW, capH);
             ctx.fillStyle = '#ffffff';
-            ctx.font = '700 10px Inter, system-ui, sans-serif';
+            ctx.font = '700 ' + Math.max(8, Math.round(10 * layout.fitScale)) + 'px Inter, system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(String(item.text).slice(0, 15), cx + cardW / 2, cy + cardH - 10);
+            ctx.fillText(String(item.text).slice(0, 15), cx + layout.cardW / 2, cy + layout.cardH - capH / 2);
           }
         } else {
           ctx.fillStyle = '#f8fafc';
-          ctx.font = '800 12px Inter, system-ui, sans-serif';
+          ctx.font = '800 ' + cardFont + 'px Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const tLines = wrapCanvasText(ctx, item.text || '', cardW - 12, 4);
-          const tlh = 14;
-          const tStartY = cy + cardH / 2 - ((tLines.length - 1) * tlh) / 2;
+          const tLines = wrapCanvasText(ctx, item.text || '', layout.cardW - 8, 4);
+          const tlh = Math.round(cardFont * 1.18);
+          const tStartY = cy + layout.cardH / 2 - ((tLines.length - 1) * tlh) / 2;
           tLines.forEach(function (ln, li) {
-            ctx.fillText(ln, cx + cardW / 2, tStartY + li * tlh);
+            ctx.fillText(ln, cx + layout.cardW / 2, tStartY + li * tlh);
           });
         }
         ctx.restore();
 
-        drawRoundRect(ctx, cx, cy, cardW, cardH, 10);
+        drawRoundRect(ctx, cx, cy, layout.cardW, layout.cardH, cardRadius);
         ctx.strokeStyle = 'rgba(255,255,255,0.18)';
         ctx.lineWidth = 1;
         ctx.stroke();
       });
 
-      y += rh + rowGap;
+      y += rh + layout.rowGap;
     });
 
-    ctx.fillStyle = 'rgba(148,163,184,0.65)';
-    ctx.font = '700 12px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Creado con Tier List Maker v1.1 · RDev × Gemini • Hub', width / 2, height - 22);
+    // Marca de agua opcional
+    const wmText = String(cfg.watermarkText || '').trim();
+    if (cfg.watermarkEnabled && wmText) {
+      ctx.save();
+      if (cfg.watermarkPos === 'diagonal') {
+        ctx.globalAlpha = Math.max(0.06, cfg.watermarkOpacity * 0.22);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '800 ' + Math.round(width * 0.024) + 'px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate((-24 * Math.PI) / 180);
+        const stepX = Math.max(260, width * 0.42);
+        const stepY = Math.max(180, height * 0.24);
+        for (let dy = -height; dy <= height; dy += stepY) {
+          for (let dx = -width; dx <= width; dx += stepX) {
+            ctx.fillText(wmText, dx, dy);
+          }
+        }
+      } else if (cfg.watermarkPos === 'corner') {
+        ctx.font = '700 12px Inter, system-ui, sans-serif';
+        const metrics = ctx.measureText(wmText);
+        const pillW = Math.min(width - layout.padX * 2, metrics.width + 24);
+        const pillH = 26;
+        const px = width - layout.padX - pillW;
+        const py = height - pillH - 12;
+        ctx.globalAlpha = Math.max(0.2, cfg.watermarkOpacity * 0.92);
+        drawRoundRect(ctx, px, py, pillW, pillH, 999);
+        ctx.fillStyle = 'rgba(2,6,23,0.72)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148,163,184,0.38)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(wmText, px + pillW / 2, py + pillH / 2);
+      } else {
+        ctx.globalAlpha = cfg.watermarkOpacity;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 12px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(wmText, width / 2, height - Math.round(layout.footerH / 2));
+      }
+      ctx.restore();
+    }
 
-    const slug = String(state.title || 'tierlist').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tierlist';
-    const filename = slug + '_' + new Date().toISOString().slice(0, 10) + '.png';
-    const dataUrl = canvas.toDataURL('image/png');
+    return {
+      canvas: canvas,
+      width: width,
+      height: height,
+      pixelWidth: width * scale,
+      pixelHeight: height * scale,
+      format: fmt,
+    };
+  }
+
+  async function exportTierListPNG(state, options) {
+    const rendered = await renderTierListCanvas(state, Object.assign({}, options, { scale: 2 }));
+    const slug = String((state && state.title) || 'tierlist').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tierlist';
+    const filename = slug + '_' + rendered.format.fileTag + '_' + new Date().toISOString().slice(0, 10) + '.png';
+    const dataUrl = rendered.canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = filename;
@@ -526,6 +688,27 @@ window.TIER_STORAGE = (function () {
     return filename;
   }
 
+  async function copyTierListPNG(state, options) {
+    if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem !== 'function') {
+      return false;
+    }
+    try {
+      const rendered = await renderTierListCanvas(state, Object.assign({}, options, { scale: 2 }));
+      const blob = await new Promise(function (resolve) {
+        if (typeof rendered.canvas.toBlob === 'function') {
+          rendered.canvas.toBlob(resolve, 'image/png');
+        } else {
+          resolve(null);
+        }
+      });
+      if (!blob) return false;
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function exportJSON(stateOrLib, opts) {
     const isLibrary = Boolean(opts && opts.isLibrary);
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -533,14 +716,14 @@ window.TIER_STORAGE = (function () {
     const payload = isLibrary
       ? {
           app: 'tierlist',
-          version: 'v1.1',
+          version: 'v1.2',
           kind: 'library',
           exportedAt: new Date().toISOString(),
           library: normalizeLibrary(stateOrLib),
         }
       : {
           app: 'tierlist',
-          version: 'v1.1',
+          version: 'v1.2',
           kind: 'single',
           exportedAt: new Date().toISOString(),
           state: sanitizeList(stateOrLib, stateOrLib && stateOrLib.id ? stateOrLib.id : makeId('tl', 0)),
@@ -609,9 +792,14 @@ window.TIER_STORAGE = (function () {
   return {
     MAX_LISTS,
     LIST_CATEGORIES,
+    DEFAULT_WATERMARK,
+    EXPORT_FORMATS,
+    EXPORT_THEMES,
     TIER_PALETTE,
     CARD_COLORS,
     sanitizeCategory,
+    getDefaultExportSettings,
+    sanitizeExportSettings,
     sanitizeList,
     getDefaultState,
     getDefaultLibrary,
@@ -624,7 +812,9 @@ window.TIER_STORAGE = (function () {
     loadState,
     saveState,
     compressImageFile,
+    renderTierListCanvas,
     exportTierListPNG,
+    copyTierListPNG,
     exportJSON,
     parseImportedJSON,
     formatWhatsApp,

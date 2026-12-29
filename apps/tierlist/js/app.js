@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.1 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TIER LIST MAKER v1.2 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Estudio de Exportación PNG HD (Auto, 1:1, 16:9, 9:16), fondos y marcas de agua opcionales
  * - Biblioteca de múltiples Tier Lists guardadas con categorías, búsqueda y duplicación
  * - 10 plantillas rápidas (5 escalas y 5 packs listos para clasificar)
  * - Filas personalizables (etiqueta, color, orden, añadir/quitar)
@@ -101,6 +102,24 @@
     exportLibraryJsonBtn: document.getElementById('export-library-json-btn'),
     importJsonBtn: document.getElementById('import-json-btn'),
     importJsonFile: document.getElementById('import-json-file'),
+
+    exportModal: document.getElementById('export-modal'),
+    expCloseX: document.getElementById('exp-close-x'),
+    expDoneBtn: document.getElementById('exp-done-btn'),
+    expDimsBadge: document.getElementById('exp-dims-badge'),
+    expPreviewImg: document.getElementById('exp-preview-img'),
+    expPreviewLoading: document.getElementById('exp-preview-loading'),
+    expFormatsGrid: document.getElementById('exp-formats-grid'),
+    expThemesRow: document.getElementById('exp-themes-row'),
+    expWmToggle: document.getElementById('exp-wm-toggle'),
+    expWmOptions: document.getElementById('exp-wm-options'),
+    expWmText: document.getElementById('exp-wm-text'),
+    expWmReset: document.getElementById('exp-wm-reset'),
+    expWmPosRow: document.getElementById('exp-wm-pos-row'),
+    expWmOpacityRow: document.getElementById('exp-wm-opacity-row'),
+    expCounterToggle: document.getElementById('exp-counter-toggle'),
+    expCopyImgBtn: document.getElementById('exp-copy-img-btn'),
+    expDownloadBtn: document.getElementById('exp-download-btn'),
 
     toastContainer: document.getElementById('toast-container'),
   };
@@ -734,6 +753,115 @@
     }
   }
 
+  let exportPreviewTimer = null;
+
+  function getExportSettings() {
+    library.exportSettings = STORAGE.sanitizeExportSettings(library.exportSettings);
+    return library.exportSettings;
+  }
+
+  function renderExportControls() {
+    if (!el.exportModal) return;
+    const cfg = getExportSettings();
+
+    if (el.expFormatsGrid) {
+      el.expFormatsGrid.innerHTML = STORAGE.EXPORT_FORMATS.map(function (fmt) {
+        const active = cfg.format === fmt.id;
+        return (
+          '<button type="button" class="exp-format-card' + (active ? ' is-active' : '') + '" data-exp-format="' + escapeHtml(fmt.id) + '">' +
+            '<span class="exp-ratio-box is-' + escapeHtml(fmt.fileTag) + '"></span>' +
+            '<span class="min-w-0">' +
+              '<span class="block text-xs font-black leading-tight">' + escapeHtml(fmt.label) + '</span>' +
+              '<span class="block text-[10px] text-slate-400 truncate">' + escapeHtml(fmt.sub) + '</span>' +
+            '</span>' +
+          '</button>'
+        );
+      }).join('');
+    }
+
+    if (el.expThemesRow) {
+      el.expThemesRow.innerHTML = STORAGE.EXPORT_THEMES.map(function (t) {
+        const active = cfg.bgTheme === t.id;
+        return (
+          '<button type="button" class="exp-format-card' + (active ? ' is-active' : '') + '" data-exp-theme="' + escapeHtml(t.id) + '">' +
+            '<span class="w-5 h-5 rounded-md border border-white/25 shrink-0" style="background:' + escapeHtml(t.swatch) + ';"></span>' +
+            '<span class="text-[11px] font-extrabold truncate">' + escapeHtml(t.label) + '</span>' +
+          '</button>'
+        );
+      }).join('');
+    }
+
+    if (el.expWmToggle) el.expWmToggle.checked = Boolean(cfg.watermarkEnabled);
+    if (el.expWmOptions) {
+      el.expWmOptions.classList.toggle('opacity-45', !cfg.watermarkEnabled);
+      el.expWmOptions.classList.toggle('pointer-events-none', !cfg.watermarkEnabled);
+    }
+    if (el.expWmText && el.expWmText !== document.activeElement) {
+      el.expWmText.value = cfg.watermarkText;
+    }
+    if (el.expWmPosRow) {
+      el.expWmPosRow.querySelectorAll('[data-wm-pos]').forEach(function (btn) {
+        btn.classList.toggle('is-active', btn.getAttribute('data-wm-pos') === cfg.watermarkPos);
+      });
+    }
+    if (el.expWmOpacityRow) {
+      el.expWmOpacityRow.querySelectorAll('[data-wm-op]').forEach(function (btn) {
+        const val = Number(btn.getAttribute('data-wm-op'));
+        btn.classList.toggle('is-active', Math.abs(val - cfg.watermarkOpacity) < 0.08);
+      });
+    }
+    if (el.expCounterToggle) el.expCounterToggle.checked = cfg.showCounter !== false;
+  }
+
+  function refreshExportPreview(immediate) {
+    if (!el.exportModal || el.exportModal.classList.contains('hidden')) return;
+    if (exportPreviewTimer) clearTimeout(exportPreviewTimer);
+    const run = async function () {
+      try {
+        if (el.expPreviewLoading) el.expPreviewLoading.classList.remove('hidden');
+        const rendered = await STORAGE.renderTierListCanvas(state, Object.assign({}, getExportSettings(), { scale: 1 }));
+        if (el.expPreviewImg) {
+          el.expPreviewImg.src = rendered.canvas.toDataURL('image/png');
+          el.expPreviewImg.classList.remove('hidden');
+        }
+        if (el.expPreviewLoading) el.expPreviewLoading.classList.add('hidden');
+        if (el.expDimsBadge) {
+          el.expDimsBadge.textContent = (rendered.width * 2) + ' × ' + (rendered.height * 2) + ' px · 2× HD';
+        }
+      } catch (_) {
+        if (el.expPreviewLoading) el.expPreviewLoading.textContent = 'No se pudo generar la vista previa.';
+      }
+    };
+    if (immediate) run();
+    else exportPreviewTimer = setTimeout(run, 90);
+  }
+
+  function updateExportSetting(patch, immediate) {
+    library.exportSettings = STORAGE.sanitizeExportSettings(Object.assign({}, getExportSettings(), patch));
+    STORAGE.saveLibrary(library);
+    renderExportControls();
+    refreshExportPreview(Boolean(immediate));
+  }
+
+  function openExportModal() {
+    if (!el.exportModal) return;
+    closeListSwitcherMenu();
+    renderExportControls();
+    el.exportModal.classList.remove('hidden');
+    el.exportModal.classList.add('flex');
+    refreshExportPreview(true);
+  }
+
+  function closeExportModal() {
+    if (!el.exportModal) return;
+    if (exportPreviewTimer) {
+      clearTimeout(exportPreviewTimer);
+      exportPreviewTimer = null;
+    }
+    el.exportModal.classList.add('hidden');
+    el.exportModal.classList.remove('flex');
+  }
+
   function openDataModal() {
     updateAdminUI();
     el.dataModal.classList.remove('hidden');
@@ -779,17 +907,91 @@
       renderAll();
     });
 
-    el.exportPngBtn.addEventListener('click', async function () {
-      el.exportPngBtn.disabled = true;
-      try {
-        const filename = await STORAGE.exportTierListPNG(state);
-        showToast('Imagen descargada: ' + filename);
-      } catch (_) {
-        showToast('No se pudo generar la imagen PNG.');
-      } finally {
-        el.exportPngBtn.disabled = false;
+    el.exportPngBtn.addEventListener('click', function () {
+      if (el.exportModal) {
+        openExportModal();
+        return;
       }
+      STORAGE.exportTierListPNG(state, getExportSettings()).then(function (filename) {
+        showToast('Imagen descargada: ' + filename);
+      }).catch(function () {
+        showToast('No se pudo generar la imagen PNG.');
+      });
     });
+
+    // Estudio de Exportación PNG HD (v1.2, sin cierre al clic afuera)
+    if (el.expCloseX) el.expCloseX.addEventListener('click', closeExportModal);
+    if (el.expDoneBtn) el.expDoneBtn.addEventListener('click', closeExportModal);
+    if (el.expFormatsGrid) {
+      el.expFormatsGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-exp-format]');
+        if (!btn) return;
+        updateExportSetting({ format: btn.getAttribute('data-exp-format') }, true);
+      });
+    }
+    if (el.expThemesRow) {
+      el.expThemesRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-exp-theme]');
+        if (!btn) return;
+        updateExportSetting({ bgTheme: btn.getAttribute('data-exp-theme') }, true);
+      });
+    }
+    if (el.expWmToggle) {
+      el.expWmToggle.addEventListener('change', function () {
+        updateExportSetting({ watermarkEnabled: el.expWmToggle.checked }, true);
+      });
+    }
+    if (el.expWmText) {
+      el.expWmText.addEventListener('input', function () {
+        updateExportSetting({ watermarkText: el.expWmText.value }, false);
+      });
+    }
+    if (el.expWmReset) {
+      el.expWmReset.addEventListener('click', function () {
+        if (el.expWmText) el.expWmText.value = STORAGE.DEFAULT_WATERMARK;
+        updateExportSetting({ watermarkText: STORAGE.DEFAULT_WATERMARK }, true);
+      });
+    }
+    if (el.expWmPosRow) {
+      el.expWmPosRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-wm-pos]');
+        if (!btn) return;
+        updateExportSetting({ watermarkPos: btn.getAttribute('data-wm-pos') }, true);
+      });
+    }
+    if (el.expWmOpacityRow) {
+      el.expWmOpacityRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-wm-op]');
+        if (!btn) return;
+        updateExportSetting({ watermarkOpacity: Number(btn.getAttribute('data-wm-op')) }, true);
+      });
+    }
+    if (el.expCounterToggle) {
+      el.expCounterToggle.addEventListener('change', function () {
+        updateExportSetting({ showCounter: el.expCounterToggle.checked }, true);
+      });
+    }
+    if (el.expDownloadBtn) {
+      el.expDownloadBtn.addEventListener('click', async function () {
+        el.expDownloadBtn.disabled = true;
+        try {
+          const filename = await STORAGE.exportTierListPNG(state, getExportSettings());
+          showToast('PNG HD descargado: ' + filename);
+        } catch (_) {
+          showToast('No se pudo generar la imagen PNG.');
+        } finally {
+          el.expDownloadBtn.disabled = false;
+        }
+      });
+    }
+    if (el.expCopyImgBtn) {
+      el.expCopyImgBtn.addEventListener('click', async function () {
+        el.expCopyImgBtn.disabled = true;
+        const ok = await STORAGE.copyTierListPNG(state, getExportSettings());
+        el.expCopyImgBtn.disabled = false;
+        showToast(ok ? 'Imagen copiada al portapapeles.' : 'Tu navegador no permitió copiar la imagen. Usa Descargar PNG HD.');
+      });
+    }
 
     el.copyWhatsappBtn.addEventListener('click', function () {
       STORAGE.copyTextReliable(STORAGE.formatWhatsApp(state)).then(function (ok) {
@@ -1194,6 +1396,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (el.listSwitcherMenu && !el.listSwitcherMenu.classList.contains('hidden')) closeListSwitcherMenu();
+        else if (el.exportModal && !el.exportModal.classList.contains('hidden')) closeExportModal();
         else if (el.templatesModal && !el.templatesModal.classList.contains('hidden')) closeTemplatesModal();
         else if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) closeLibraryModal();
         else if (!el.quickRankModal.classList.contains('hidden')) closeQuickRankModal();
