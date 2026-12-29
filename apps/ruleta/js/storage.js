@@ -121,6 +121,9 @@
       subtitle: String(raw.subtitle || '').slice(0, 160),
       picks: cleanPicks,
       autoAssigned: Boolean(raw.autoAssigned),
+      nextAutoTitle: String(raw.nextAutoTitle || '').slice(0, 80),
+      nextAutoChain: String(raw.nextAutoChain || '').slice(0, 140),
+      showAt: Number(raw.showAt) || 0,
       createdAt: Number(raw.createdAt) || Date.now(),
     };
   }

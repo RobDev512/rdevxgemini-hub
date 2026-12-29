@@ -58,6 +58,9 @@
       pendingCloudPayload: null,
       activeSpinEvent: null,
       notice: null,
+      lastSaveMs: 950,
+      syncWaitingUntil: 0,
+      pendingSpinTimer: null,
     },
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
@@ -1073,7 +1076,6 @@
     closePreSpinModal();
     closeResultModal();
     closeCompleteModal();
-    AUDIO.playLaunch();
 
     state.hasConfirmedStart = true;
     state.isSpinning = true;
@@ -1125,10 +1127,19 @@
     }
 
     if (state.liveRoom && state.liveRoom.active) {
+      if (state.liveRoom.pendingSpinTimer) {
+        clearTimeout(state.liveRoom.pendingSpinTimer);
+        state.liveRoom.pendingSpinTimer = null;
+      }
       state.liveRoom.notice = null;
+      const canCloudSync = Boolean(isAdminMode() && window.RDEV_CLOUD && window.RDEV_CLOUD.isConfigured());
+      const leadMs = canCloudSync
+        ? Math.min(3400, Math.max(2000, Math.round((state.liveRoom.lastSaveMs || 950) + 1150)))
+        : 70;
+      const scheduledStartAt = Date.now() + leadMs;
       const spinEvent = {
         id: 'spin_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-        startedAt: Date.now(),
+        startedAt: scheduledStartAt,
         spinTarget,
         spinSpeed: state.spinSpeed,
         durations: state.anims.slice(0, state.wheelCount).map((a) => (a.active ? a.duration : 0)),
@@ -1136,8 +1147,23 @@
         targetAngles: state.anims.slice(0, state.wheelCount).map((a) => a.target),
       };
       state.liveRoom.activeSpinEvent = spinEvent;
+      state.liveRoom.syncWaitingUntil = scheduledStartAt;
       broadcastLiveRoom(spinEvent, true);
+      updateUI();
+      state.liveRoom.pendingSpinTimer = setTimeout(() => {
+        state.liveRoom.pendingSpinTimer = null;
+        state.liveRoom.syncWaitingUntil = 0;
+        if (!state.isSpinning) return;
+        AUDIO.playLaunch();
+        state.spinStartTime = performance.now();
+        state.lastFrameTime = state.spinStartTime;
+        updateUI();
+        requestAnimationFrame(animateSpin);
+      }, leadMs);
+      return;
     }
+
+    AUDIO.playLaunch();
     updateUI();
     requestAnimationFrame(animateSpin);
   }
@@ -1344,11 +1370,13 @@
     if (state.liveRoom && state.liveRoom.active) {
       state.liveRoom.activeSpinEvent = null;
       if (!state.fastElimination) {
+        const anyWillRemove = picks.some((p) => p.willRemove);
+        const nextAutoChain = anyWillRemove ? willNextBeAutoAssign(picks) : null;
         state.liveRoom.notice = {
           id: 'ntc_win_' + resultId,
           kind: 'winner',
-          title: picks.length > 1 ? `Resultados combinados (${picks.length})` : 'Opción seleccionada',
-          subtitle: picks.some((p) => p.willRemove) ? 'Se retirará al aceptar el anfitrión' : 'Giro completado',
+          title: picks.length > 1 ? `¡Resultados combinados (${picks.length})!` : '¡Opción seleccionada!',
+          subtitle: '',
           picks: picks.map((p) => ({
             wheelIdx: p.wheelIdx,
             wheelName: p.wheelName,
@@ -1356,6 +1384,11 @@
             color: p.color,
           })),
           autoAssigned: false,
+          nextAutoTitle: nextAutoChain
+            ? (state.wheelCount > 1 ? '¡Solo queda 1 combinación libre!' : '¡Solo queda 1 opción libre!')
+            : '',
+          nextAutoChain: nextAutoChain || '',
+          showAt: Date.now() + 1650,
           createdAt: Date.now(),
         };
       }
@@ -2706,12 +2739,22 @@
     el.mainSpinBtn.disabled = !canSpinMain && !state.gameFinished;
 
     if (state.isSpinning) {
-      el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0';
-      el.statusText.textContent = nWheels > 1 ? `Girando ${nWheels} ruletas...` : 'Girando... ¡suerte!';
-      el.centerSpinLabel.textContent = '...';
-      el.mainSpinIcon.textContent = '⏳';
-      el.mainSpinText.textContent = 'Girando...';
-      el.wheelGlow.classList.add('wheel-spinning-glow');
+      const waitingSync = Boolean(state.liveRoom && state.liveRoom.syncWaitingUntil > Date.now());
+      if (waitingSync) {
+        el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shrink-0';
+        el.statusText.textContent = 'Sincronizando giro con la sala...';
+        el.centerSpinLabel.textContent = 'SYNC';
+        el.mainSpinIcon.textContent = '⏱';
+        el.mainSpinText.textContent = 'Sincronizando sala...';
+        el.wheelGlow.classList.add('wheel-spinning-glow');
+      } else {
+        el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0';
+        el.statusText.textContent = nWheels > 1 ? `Girando ${nWheels} ruletas...` : 'Girando... ¡suerte!';
+        el.centerSpinLabel.textContent = '...';
+        el.mainSpinIcon.textContent = '⏳';
+        el.mainSpinText.textContent = 'Girando...';
+        el.wheelGlow.classList.add('wheel-spinning-glow');
+      }
     } else if (state.isCelebrating) {
       el.statusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping shrink-0';
       el.statusText.textContent = '🎉 ¡Opción ganadora seleccionada!';
@@ -3155,6 +3198,7 @@
       return { ok: true, queued: true };
     }
     state.liveRoom.cloudInFlight = true;
+    const reqStartMs = Date.now();
     try {
       const res = await fetch(window.RDEV_CLOUD.CLOUD_URL, {
         method: 'POST',
@@ -3170,6 +3214,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
       if (json && json.ok) {
+        state.liveRoom.lastSaveMs = Math.max(200, Math.min(2500, Date.now() - reqStartMs));
         state.liveRoom.lastSyncAt = Date.now();
         state.liveRoom.lastError = '';
         if (el.liveRoomSyncNote) el.liveRoomSyncNote.textContent = 'Sincronizado en Google Sheets · ' + getTimeStr();
@@ -3272,6 +3317,18 @@
   }
 
   function stopLiveRoom() {
+    if (state.liveRoom.pendingSpinTimer) {
+      clearTimeout(state.liveRoom.pendingSpinTimer);
+      state.liveRoom.pendingSpinTimer = null;
+      state.liveRoom.syncWaitingUntil = 0;
+      if (state.isSpinning) {
+        AUDIO.playLaunch();
+        state.spinStartTime = performance.now();
+        state.lastFrameTime = state.spinStartTime;
+        updateUI();
+        requestAnimationFrame(animateSpin);
+      }
+    }
     if (state.liveRoom.pushTimer) {
       clearTimeout(state.liveRoom.pushTimer);
       state.liveRoom.pushTimer = null;
@@ -4533,7 +4590,10 @@
     el.modalCloseX.addEventListener('click', () => applyPendingRemovals(true));
 
     // Modal 2: Sorteo Completo
-    el.completeCloseX.addEventListener('click', closeCompleteModal);
+    el.completeCloseX.addEventListener('click', () => {
+      closeCompleteModal();
+      setLiveNotice(null, true);
+    });
     el.completeCopyBtn.addEventListener('click', () => copyResultsToClipboard(el.completeCopyLabel));
     el.completeExcelBtn.addEventListener('click', handleExportExcel);
     el.completeNewGameBtn.addEventListener('click', startNewDraw);

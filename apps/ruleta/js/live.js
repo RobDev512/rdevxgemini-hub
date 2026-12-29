@@ -59,6 +59,9 @@
   let lastLayoutKey = '';
   let lastSidePanelSig = '';
   let eventBannerTimer = null;
+  let pendingSpinStartTimer = null;
+  let pendingNoticeTimer = null;
+  let celebrationRaf = null;
   let canvasInitialized = false;
   let channel = null;
   let multiCardDom = [];
@@ -82,12 +85,21 @@
     liveEventSub: document.getElementById('live-event-sub'),
     liveStageGrid: document.getElementById('live-stage-grid'),
     liveNoticeModal: document.getElementById('live-notice-modal'),
+    liveNoticeTopbar: document.getElementById('live-notice-topbar'),
     liveNoticeBadge: document.getElementById('live-notice-badge'),
+    liveNoticeTitleIcon: document.getElementById('live-notice-title-icon'),
     liveNoticeTitle: document.getElementById('live-notice-title'),
     liveNoticeSubtitle: document.getElementById('live-notice-subtitle'),
     liveNoticePicks: document.getElementById('live-notice-picks'),
+    liveNoticeLastPreview: document.getElementById('live-notice-last-preview'),
+    liveNoticeLastTitle: document.getElementById('live-notice-last-title'),
+    liveNoticeLastText: document.getElementById('live-notice-last-text'),
+    liveNoticeCompleteBody: document.getElementById('live-notice-complete-body'),
+    liveNoticeAutoBox: document.getElementById('live-notice-auto-box'),
+    liveNoticeAutoText: document.getElementById('live-notice-auto-text'),
+    liveNoticeSummaryList: document.getElementById('live-notice-summary-list'),
+    liveNoticeFooter: document.getElementById('live-notice-footer'),
     liveNoticeCloseX: document.getElementById('live-notice-close-x'),
-    liveNoticeCloseBtn: document.getElementById('live-notice-close-btn'),
     liveConnDot: document.getElementById('live-conn-dot'),
     liveStageStatus: document.getElementById('live-stage-status'),
     liveRemainingPill: document.getElementById('live-remaining-pill'),
@@ -236,12 +248,30 @@
   }
 
   function closeLiveNoticeModal(markDismissed = false) {
+    if (pendingNoticeTimer) {
+      clearTimeout(pendingNoticeTimer);
+      pendingNoticeTimer = null;
+    }
+    if (celebrationRaf) {
+      cancelAnimationFrame(celebrationRaf);
+      celebrationRaf = null;
+    }
+    state.isCelebrating = false;
     if (markDismissed && state.lastNoticeId) {
       state.dismissedNoticeId = state.lastNoticeId;
     }
     if (!el.liveNoticeModal) return;
     el.liveNoticeModal.classList.add('hidden');
     el.liveNoticeModal.classList.remove('flex');
+  }
+
+  function runLiveCelebrationBlink() {
+    if (!state.isCelebrating) {
+      celebrationRaf = null;
+      return;
+    }
+    WHEEL.drawWheel();
+    celebrationRaf = requestAnimationFrame(runLiveCelebrationBlink);
   }
 
   function showLiveEventBanner(title, subtitle) {
@@ -260,45 +290,180 @@
     }, 4500);
   }
 
+  function renderLiveWinnerModal(notice) {
+    if (el.liveNoticeTopbar) {
+      el.liveNoticeTopbar.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400';
+    }
+    if (el.liveNoticeBadge) el.liveNoticeBadge.classList.add('hidden');
+    if (el.liveNoticeTitleIcon) el.liveNoticeTitleIcon.classList.remove('hidden');
+    if (el.liveNoticeTitle) {
+      const picksLen = Array.isArray(notice.picks) ? notice.picks.length : 0;
+      el.liveNoticeTitle.className = 'text-xs font-extrabold uppercase tracking-widest text-cyan-300';
+      el.liveNoticeTitle.textContent = notice.title || (picksLen > 1 ? `¡Resultados combinados (${picksLen})!` : '¡Opción seleccionada!');
+    }
+    if (el.liveNoticeSubtitle) {
+      el.liveNoticeSubtitle.textContent = notice.subtitle || '';
+      el.liveNoticeSubtitle.classList.toggle('hidden', !notice.subtitle);
+    }
+    if (el.liveNoticeCompleteBody) el.liveNoticeCompleteBody.classList.add('hidden');
+    if (el.liveNoticePicks) {
+      el.liveNoticePicks.classList.remove('hidden');
+      const picks = Array.isArray(notice.picks) ? notice.picks : [];
+      if (picks.length <= 2) {
+        el.liveNoticePicks.innerHTML = picks.map((p, k) => {
+          const divider = k === 1
+            ? '<div class="text-slate-400 text-xs font-bold flex items-center justify-center gap-2 py-0.5"><span class="h-[1px] w-8 bg-slate-700"></span><span>ASIGNADO CON</span><span class="h-[1px] w-8 bg-slate-700"></span></div>'
+            : '';
+          return `${divider}<div class="p-4 rounded-2xl bg-slate-900/90 border relative overflow-hidden text-center" style="border-color:${escapeHtml(p.color)}66">
+            <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background:${escapeHtml(p.color)}"></div>
+            <p class="text-[11px] uppercase tracking-wider font-bold mb-1" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p>
+            <p class="text-xl sm:text-2xl font-black text-white break-words leading-tight">${escapeHtml(p.val)}</p>
+          </div>`;
+        }).join('');
+      } else {
+        const cards = picks.map((p) =>
+          `<div class="p-3.5 rounded-2xl bg-slate-900/90 border relative overflow-hidden" style="border-color:${escapeHtml(p.color)}66">
+            <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background:${escapeHtml(p.color)}"></div>
+            <p class="text-[10px] uppercase tracking-wider font-extrabold mb-0.5 pl-1.5 truncate" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p>
+            <p class="text-base sm:text-lg font-black text-white break-words leading-snug pl-1.5">${escapeHtml(p.val)}</p>
+          </div>`
+        ).join('');
+        el.liveNoticePicks.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">${cards}</div>`;
+      }
+    }
+    if (el.liveNoticeLastPreview) {
+      const chain = String(notice.nextAutoChain || '');
+      el.liveNoticeLastPreview.classList.toggle('hidden', !chain);
+      if (chain) {
+        if (el.liveNoticeLastTitle) {
+          const ttl = String(notice.nextAutoTitle || '¡Solo queda 1 combinación libre!');
+          el.liveNoticeLastTitle.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>${escapeHtml(ttl)}</span>`;
+        }
+        if (el.liveNoticeLastText) el.liveNoticeLastText.textContent = chain;
+      }
+    }
+    if (el.liveNoticeFooter) {
+      el.liveNoticeFooter.textContent = 'Esperando decisión del organizador...';
+    }
+    if (el.liveNoticeModal) {
+      el.liveNoticeModal.classList.remove('hidden');
+      el.liveNoticeModal.classList.add('flex');
+    }
+  }
+
+  function renderLiveCompleteModal(notice) {
+    if (el.liveNoticeTopbar) {
+      el.liveNoticeTopbar.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400';
+    }
+    if (el.liveNoticeBadge) el.liveNoticeBadge.classList.remove('hidden');
+    if (el.liveNoticeTitleIcon) el.liveNoticeTitleIcon.classList.add('hidden');
+    if (el.liveNoticeTitle) {
+      el.liveNoticeTitle.className = 'text-lg sm:text-xl font-black text-white leading-snug';
+      el.liveNoticeTitle.textContent = '¡Todas las opciones fueron asignadas!';
+    }
+    if (el.liveNoticeSubtitle) el.liveNoticeSubtitle.classList.add('hidden');
+    if (el.liveNoticePicks) el.liveNoticePicks.classList.add('hidden');
+    if (el.liveNoticeLastPreview) el.liveNoticeLastPreview.classList.add('hidden');
+    if (el.liveNoticeCompleteBody) el.liveNoticeCompleteBody.classList.remove('hidden');
+
+    if (el.liveNoticeAutoBox) {
+      const picks = Array.isArray(notice.picks) ? notice.picks : [];
+      const showAuto = Boolean(notice.autoAssigned && picks.length > 0);
+      el.liveNoticeAutoBox.classList.toggle('hidden', !showAuto);
+      if (showAuto && el.liveNoticeAutoText) {
+        el.liveNoticeAutoText.textContent = picks.map((p) => p.val).join(' → ');
+      }
+    }
+    if (el.liveNoticeSummaryList) {
+      if (state.wheelCount >= 2 && typeof STORAGE.buildGroupedResults === 'function') {
+        const grouped = STORAGE.buildGroupedResults(state.results, 0);
+        el.liveNoticeSummaryList.innerHTML = grouped.map((g) => {
+          const badges = g.values.map((v) =>
+            `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-100 text-xs font-bold">${escapeHtml(v.val)}${v.auto ? ' <span class="text-[10px] text-amber-300 font-extrabold">Auto</span>' : ''}</span>`
+          ).join('');
+          return `<div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800/90">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(g.color || '#6366f1')}"></span>
+                <span class="text-sm font-extrabold text-white truncate">${escapeHtml(g.key)}</span>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">${g.values.length}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${badges}</div>
+          </div>`;
+        }).join('');
+      } else {
+        const ordered = [...state.results].reverse();
+        el.liveNoticeSummaryList.innerHTML = ordered.map((r, idx) => {
+          const first = (r.picks && r.picks[0]) || { val: '—', color: '#6366f1' };
+          return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800/90">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-xs font-black text-slate-400 w-5">${idx + 1}.</span>
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(first.color)}"></span>
+              <span class="text-sm font-bold text-white truncate">${escapeHtml(first.val)}</span>
+            </div>
+            ${r.autoAssigned
+              ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-extrabold shrink-0">Auto</span>'
+              : `<span class="text-[10px] text-slate-500 font-semibold shrink-0">${escapeHtml(r.time || '')}</span>`}
+          </div>`;
+        }).join('');
+      }
+    }
+    if (el.liveNoticeFooter) {
+      el.liveNoticeFooter.textContent = 'Sorteo finalizado · Vista de espectador';
+    }
+    if (el.liveNoticeModal) {
+      el.liveNoticeModal.classList.remove('hidden');
+      el.liveNoticeModal.classList.add('flex');
+    }
+  }
+
   function applyLiveNotice(rawNotice) {
+    if (pendingNoticeTimer) {
+      clearTimeout(pendingNoticeTimer);
+      pendingNoticeTimer = null;
+    }
     const notice = STORAGE.sanitizeLiveNotice ? STORAGE.sanitizeLiveNotice(rawNotice) : rawNotice;
     if (!notice) {
       closeLiveNoticeModal(false);
       return;
     }
-    if (notice.kind === 'winner' || notice.kind === 'complete') {
+    if (notice.kind === 'winner') {
+      if (notice.id && notice.id === state.dismissedNoticeId) {
+        closeLiveNoticeModal(false);
+        return;
+      }
+      if (notice.id) state.lastNoticeId = notice.id;
+      const delayMs = notice.showAt ? (notice.showAt - Date.now()) : 0;
+      if (delayMs > 80 && delayMs <= 2000) {
+        state.isCelebrating = true;
+        state.celebrationStart = performance.now();
+        if (!celebrationRaf) celebrationRaf = requestAnimationFrame(runLiveCelebrationBlink);
+        pendingNoticeTimer = setTimeout(() => {
+          pendingNoticeTimer = null;
+          if (celebrationRaf) {
+            cancelAnimationFrame(celebrationRaf);
+            celebrationRaf = null;
+          }
+          state.isCelebrating = false;
+          WHEEL.drawWheel();
+          renderLiveWinnerModal(notice);
+        }, delayMs);
+      } else {
+        renderLiveWinnerModal(notice);
+      }
+      return;
+    }
+
+    if (notice.kind === 'complete') {
       if (notice.id && notice.id === state.dismissedNoticeId) {
         closeLiveNoticeModal(false);
         return;
       }
       const isNew = Boolean(notice.id && notice.id !== state.lastNoticeId);
       if (notice.id) state.lastNoticeId = notice.id;
-      if (el.liveNoticeBadge) {
-        el.liveNoticeBadge.textContent = notice.kind === 'complete' ? 'Sorteo finalizado' : 'Ganador';
-        el.liveNoticeBadge.className = notice.kind === 'complete'
-          ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[10px] font-extrabold uppercase tracking-wider'
-          : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[10px] font-extrabold uppercase tracking-wider';
-      }
-      if (el.liveNoticeTitle) el.liveNoticeTitle.textContent = notice.title || (notice.kind === 'complete' ? 'Sorteo completado' : 'Opción seleccionada');
-      if (el.liveNoticeSubtitle) {
-        el.liveNoticeSubtitle.textContent = notice.subtitle || '';
-        el.liveNoticeSubtitle.classList.toggle('hidden', !notice.subtitle);
-      }
-      if (el.liveNoticePicks) {
-        const picks = Array.isArray(notice.picks) ? notice.picks : [];
-        el.liveNoticePicks.innerHTML = picks.map((p) =>
-          `<div class="p-3.5 rounded-2xl bg-slate-950/85 border relative overflow-hidden text-center" style="border-color:${escapeHtml(p.color)}66">
-            <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background:${escapeHtml(p.color)}"></div>
-            <p class="text-[10px] font-bold uppercase tracking-wider" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p>
-            <p class="text-xl sm:text-2xl font-black text-white break-words mt-0.5">${escapeHtml(p.val)}</p>
-          </div>`
-        ).join('');
-      }
-      if (el.liveNoticeModal) {
-        el.liveNoticeModal.classList.remove('hidden');
-        el.liveNoticeModal.classList.add('flex');
-      }
-      if (isNew && notice.kind === 'complete') {
+      renderLiveCompleteModal(notice);
+      if (isNew) {
         if (state.soundEnabled && typeof AUDIO.playCompleteFanfare === 'function') {
           AUDIO.playCompleteFanfare();
         }
@@ -316,23 +481,10 @@
     }
   }
 
-  function startSynchronizedSpin(ev, payload, source) {
-    if (!ev || !ev.id || ev.id === state.lastSpinEventId) return;
-    closeLiveNoticeModal(false);
-    state.lastSpinEventId = ev.id;
+  function beginLiveSpinNow(ev, effectiveAge) {
     const starts = Array.isArray(ev.startAngles) ? ev.startAngles : [];
     const targets = Array.isArray(ev.targetAngles) ? ev.targetAngles : [];
     const durs = Array.isArray(ev.durations) ? ev.durations : [];
-
-    const nowMs = Date.now();
-    const startedAt = Number(ev.startedAt) || nowMs;
-    const updatedAt = Number(payload && payload.updatedAt) || startedAt;
-    const isLocal = source === 'En vivo local' || source === 'Local instantáneo';
-    const effectiveAge = isLocal
-      ? Math.max(0, nowMs - startedAt)
-      : Math.abs(nowMs - updatedAt) <= 15000
-        ? Math.max(0, nowMs - startedAt)
-        : Math.max(0, updatedAt - startedAt);
 
     let maxDur = 0;
     for (let i = 0; i < state.wheelCount; i++) {
@@ -416,6 +568,40 @@
       WHEEL.drawWheel();
       requestAnimationFrame(animateLiveSpin);
     }
+  }
+
+  function startSynchronizedSpin(ev, payload, source) {
+    if (!ev || !ev.id || ev.id === state.lastSpinEventId) return;
+    if (pendingSpinStartTimer) {
+      clearTimeout(pendingSpinStartTimer);
+      pendingSpinStartTimer = null;
+    }
+    closeLiveNoticeModal(false);
+    state.lastSpinEventId = ev.id;
+
+    const nowMs = Date.now();
+    const startedAt = Number(ev.startedAt) || nowMs;
+    const updatedAt = Number(payload && payload.updatedAt) || nowMs;
+    const isLocal = source === 'En vivo local' || source === 'Local instantáneo';
+    const clocksSynced = isLocal || Math.abs(nowMs - updatedAt) <= 15000;
+    const waitMs = clocksSynced ? (startedAt - nowMs) : 0;
+
+    if (waitMs > 15) {
+      const safeWait = Math.min(4000, waitMs);
+      state.isSpinning = true;
+      if (el.centerSpinLabel) el.centerSpinLabel.textContent = 'LISTO';
+      if (el.liveStageStatus) el.liveStageStatus.textContent = 'Sincronizando giro...';
+      pendingSpinStartTimer = setTimeout(() => {
+        pendingSpinStartTimer = null;
+        beginLiveSpinNow(ev, 0);
+      }, safeWait);
+      return;
+    }
+
+    const effectiveAge = clocksSynced
+      ? Math.max(0, nowMs - startedAt)
+      : Math.max(0, updatedAt - startedAt);
+    beginLiveSpinNow(ev, effectiveAge);
   }
 
   function renderSidePanel() {
@@ -720,9 +906,6 @@
 
     if (el.liveNoticeCloseX) {
       el.liveNoticeCloseX.addEventListener('click', () => closeLiveNoticeModal(true));
-    }
-    if (el.liveNoticeCloseBtn) {
-      el.liveNoticeCloseBtn.addEventListener('click', () => closeLiveNoticeModal(true));
     }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && el.liveNoticeModal && !el.liveNoticeModal.classList.contains('hidden')) {
