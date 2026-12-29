@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.4 · PERSISTENCIA, PRESETS JSON, LINK #RDEV Y EXPORTACIÓN
+ * RULETA UNIVERSAL v3.5 · PERSISTENCIA, PRESETS JSON, LINK #RDEV, AUDIO Y ESTADÍSTICAS
  * (window.RULETA_STORAGE)
  * - Conserva intactas y retrocompatibles las claves:
  *   • ruleta_universal_v3
@@ -13,11 +13,80 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v3.4';
+  const APP_VERSION = 'v3.5';
   const APP_CODENAME = 'Edición Estudio';
   const STORAGE_KEY = 'ruleta_universal_v3';
   const LEGACY_STORAGE_KEY = 'ruleta_universal_v2';
   const PRESETS_STORAGE_KEY = 'ruleta_universal_presets_v3';
+  const CUSTOM_AUDIO_STORAGE_KEY = 'ruleta_universal_audio_v3';
+  const MAX_STATS_HISTORY = 500;
+  const MAX_CUSTOM_AUDIO_LEN = 900000;
+
+  function sanitizeAudioDataUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    const s = raw.trim();
+    if (!s || s.length > MAX_CUSTOM_AUDIO_LEN) return '';
+    if (/^data:audio\/(mpeg|mp3|wav|x-wav|ogg|webm|mp4|aac|m4a|flac);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    return '';
+  }
+
+  function normalizeStatsHistory(arr) {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (let i = 0; i < arr.length && out.length < MAX_STATS_HISTORY; i++) {
+      const e = arr[i];
+      if (!e || typeof e !== 'object') continue;
+      const text = String(e.text || '').trim().slice(0, 44);
+      if (!text) continue;
+      out.push({
+        wheelIdx: Math.max(0, Math.min(MAX_WHEELS - 1, Math.round(Number(e.wheelIdx) || 0))),
+        text,
+        weight: clampWeight(e.weight),
+        totalWeight: Math.max(1, Math.round(Number(e.totalWeight) || 1)),
+        ts: Number(e.ts) || Date.now(),
+      });
+    }
+    return out;
+  }
+
+  function loadCustomAudio() {
+    const empty = { tick: null, win: null, complete: null };
+    try {
+      const raw = localStorage.getItem(CUSTOM_AUDIO_STORAGE_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return empty;
+      ['tick', 'win', 'complete'].forEach((slot) => {
+        const entry = parsed[slot];
+        if (entry && typeof entry === 'object') {
+          const dataUrl = sanitizeAudioDataUrl(entry.dataUrl);
+          if (dataUrl) {
+            empty[slot] = { name: String(entry.name || 'Audio personalizado').slice(0, 48), dataUrl };
+          }
+        }
+      });
+    } catch (_) {}
+    return empty;
+  }
+
+  function saveCustomAudio(mapObj) {
+    const clean = { tick: null, win: null, complete: null };
+    ['tick', 'win', 'complete'].forEach((slot) => {
+      const entry = mapObj && mapObj[slot];
+      if (entry && typeof entry === 'object') {
+        const dataUrl = sanitizeAudioDataUrl(entry.dataUrl);
+        if (dataUrl) {
+          clean[slot] = { name: String(entry.name || 'Audio personalizado').slice(0, 48), dataUrl };
+        }
+      }
+    });
+    try {
+      localStorage.setItem(CUSTOM_AUDIO_STORAGE_KEY, JSON.stringify(clean));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   const MAX_WHEELS = 6;
   const MAX_WEIGHT = 20;
   const VALID_SPEEDS = ['fast', 'normal', 'suspense'];
@@ -262,6 +331,7 @@
         state.fastElimination = Boolean(saved.fastElimination);
         state.customPalette = normalizeCustomPalette(saved.customPalette);
         state.savedPalettes = normalizeSavedPalettes(saved.savedPalettes);
+        state.statsHistory = normalizeStatsHistory(saved.statsHistory);
       }
 
       const rawPresets = localStorage.getItem(PRESETS_STORAGE_KEY);
@@ -309,6 +379,7 @@
           fastElimination: Boolean(state.fastElimination),
           customPalette: normalizeCustomPalette(state.customPalette),
           savedPalettes: normalizeSavedPalettes(state.savedPalettes),
+          statsHistory: normalizeStatsHistory(state.statsHistory),
         })
       );
     } catch (_) { /* Silenciar si cuota excedida */ }
@@ -698,6 +769,13 @@
     STORAGE_KEY,
     LEGACY_STORAGE_KEY,
     PRESETS_STORAGE_KEY,
+    CUSTOM_AUDIO_STORAGE_KEY,
+    MAX_STATS_HISTORY,
+    MAX_CUSTOM_AUDIO_LEN,
+    sanitizeAudioDataUrl,
+    normalizeStatsHistory,
+    loadCustomAudio,
+    saveCustomAudio,
     MAX_WHEELS,
     MAX_WEIGHT,
     VALID_SPEEDS,

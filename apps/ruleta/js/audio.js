@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.2 · MOTOR DE AUDIO WEB AUDIO API (window.RULETA_AUDIO)
+ * RULETA UNIVERSAL v3.5 · MOTOR DE AUDIO WEB AUDIO API (window.RULETA_AUDIO)
  * - 7 estilos sintetizados en tiempo real (Feria, Arcade, Elegante, Casino, Madera, Sci-Fi, Pop)
+ * - Audios personalizados locales (tick, win, complete) con fallback automático al sintetizador
  * - Progresión tonal para 1 a 6 ruletas simultáneas
  * - Desbloqueo automático para iOS, Android y navegadores de escritorio
  * =========================================================================
@@ -10,6 +11,117 @@
   'use strict';
 
   const VALID_SOUND_THEMES = ['feria', 'arcade', 'elegante', 'casino', 'madera', 'scifi', 'pop'];
+  const CUSTOM_AUDIO_SLOTS = ['tick', 'win', 'complete'];
+
+  const customAudio = {
+    tick: null,
+    win: null,
+    complete: null,
+  };
+
+  function base64DataUrlToArrayBuffer(dataUrl) {
+    const comma = String(dataUrl || '').indexOf(',');
+    if (comma === -1) return null;
+    const bin = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function decodeCustomSlot(slot) {
+    const entry = customAudio[slot];
+    if (!entry || !entry.dataUrl || entry.buffer || entry.decoding || !audioCtx) return;
+    if (typeof audioCtx.decodeAudioData !== 'function') return;
+    entry.decoding = true;
+    try {
+      const ab = base64DataUrlToArrayBuffer(entry.dataUrl);
+      if (!ab) {
+        entry.decoding = false;
+        return;
+      }
+      audioCtx.decodeAudioData(
+        ab.slice(0),
+        (decoded) => {
+          entry.buffer = decoded;
+          entry.decoding = false;
+        },
+        () => {
+          entry.decoding = false;
+        }
+      );
+    } catch (_) {
+      entry.decoding = false;
+    }
+  }
+
+  function setCustomAudio(slot, entry) {
+    if (!CUSTOM_AUDIO_SLOTS.includes(slot)) return false;
+    if (!entry || !entry.dataUrl) {
+      customAudio[slot] = null;
+      return true;
+    }
+    customAudio[slot] = {
+      name: String(entry.name || 'Audio personalizado').slice(0, 48),
+      dataUrl: String(entry.dataUrl),
+      buffer: null,
+      decoding: false,
+    };
+    if (audioCtx) decodeCustomSlot(slot);
+    return true;
+  }
+
+  function loadCustomAudioMap(mapObj) {
+    CUSTOM_AUDIO_SLOTS.forEach((slot) => {
+      const raw = mapObj && mapObj[slot];
+      setCustomAudio(slot, raw && raw.dataUrl ? raw : null);
+    });
+  }
+
+  function getCustomAudioInfo() {
+    const info = {};
+    let count = 0;
+    CUSTOM_AUDIO_SLOTS.forEach((slot) => {
+      const entry = customAudio[slot];
+      const active = Boolean(entry && entry.dataUrl);
+      if (active) count++;
+      info[slot] = { active, name: active ? entry.name : '' };
+    });
+    return { slots: info, count };
+  }
+
+  function playCustomBuffer(slot, opts = {}) {
+    const entry = customAudio[slot];
+    if (!entry || !entry.dataUrl || !ready()) return false;
+    const maxDur = Number(opts.maxDuration) || 6;
+    const rate = Number(opts.playbackRate) || 1;
+    if (entry.buffer && audioCtx && masterGain) {
+      try {
+        const src = audioCtx.createBufferSource();
+        src.buffer = entry.buffer;
+        if (src.playbackRate) src.playbackRate.value = Math.max(0.5, Math.min(2, rate));
+        src.connect(masterGain);
+        const now = audioCtx.currentTime;
+        src.start(now);
+        const playDur = Math.min(entry.buffer.duration / Math.max(0.5, rate), maxDur);
+        src.stop(now + Math.max(0.05, playDur));
+        return true;
+      } catch (_) {}
+    }
+    if (typeof Audio === 'function') {
+      try {
+        const a = new Audio(entry.dataUrl);
+        a.volume = Math.max(0, Math.min(1, cfg.volume));
+        a.playbackRate = Math.max(0.5, Math.min(2, rate));
+        const p = a.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        setTimeout(() => {
+          try { a.pause(); a.currentTime = 0; } catch (_) {}
+        }, Math.round(maxDur * 1000));
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
 
   let audioCtx = null;
   let masterGain = null;
@@ -80,6 +192,7 @@
       }
 
       syncVolume();
+      CUSTOM_AUDIO_SLOTS.forEach((slot) => decodeCustomSlot(slot));
       return true;
     } catch (err) {
       console.warn('Web Audio API no disponible:', err);
@@ -186,6 +299,7 @@
     const theme = cfg.theme;
     const sf = Math.max(0, Math.min(1, speedFactor));
     const idx = ringOrIndex === 'inner' ? 1 : ringOrIndex === 'outer' ? 0 : Math.max(0, Math.min(5, Number(ringOrIndex) || 0));
+    if (playCustomBuffer('tick', { playbackRate: Math.min(1.5, 1 + idx * 0.08), maxDuration: 0.35 })) return;
     const isSecondary = idx > 0;
     const pitchMul = 1 + idx * 0.14;
 
@@ -238,6 +352,7 @@
 
   function playWin() {
     if (!ready()) return;
+    if (playCustomBuffer('win', { maxDuration: 6 })) return;
     const theme = cfg.theme;
     if (theme === 'feria') {
       const melody = [
@@ -292,6 +407,7 @@
 
   function playCompleteFanfare() {
     if (!ready()) return;
+    if (playCustomBuffer('complete', { maxDuration: 8 })) return;
     const theme = cfg.theme;
     if (theme === 'feria') {
       const fanfare = [
@@ -433,8 +549,23 @@
     window.addEventListener(evt, () => unlock(), { passive: true });
   });
 
+  function previewSlot(slot) {
+    unlock();
+    if (!cfg.enabled) cfg.enabled = true;
+    if (cfg.volume <= 0.01) cfg.volume = 0.8;
+    syncVolume();
+    if (slot === 'tick') playTick(0, 0.7);
+    else if (slot === 'win') playWin();
+    else if (slot === 'complete') playCompleteFanfare();
+  }
+
   window.RULETA_AUDIO = {
     VALID_SOUND_THEMES,
+    CUSTOM_AUDIO_SLOTS,
+    setCustomAudio,
+    loadCustomAudioMap,
+    getCustomAudioInfo,
+    previewSlot,
     configure,
     getConfig,
     unlock,

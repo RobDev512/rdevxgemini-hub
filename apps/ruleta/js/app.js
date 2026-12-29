@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.4 · CONTROLADOR PRINCIPAL DE APLICACIÓN
+ * RULETA UNIVERSAL v3.5 · CONTROLADOR PRINCIPAL DE APLICACIÓN
  * - De 1 a 6 ruletas simultáneas:
  *   • 1 Ruleta: Escenario individual grande
  *   • 2 Ruletas: Escenario concéntrico clásico (Exterior ↻ + Interior ↺)
@@ -30,7 +30,7 @@
     suspense: { baseMin: 7400, baseJitter: 900, stagger: 680, minSpins: 10, maxSpins: 14 },
   };
 
-  // Estado global v3.4
+  // Estado global v3.5
   const state = {
     appTitle: 'Ruleta Universal',
     wheelCount: 1, // 1..6
@@ -42,6 +42,12 @@
     imageTargetItemIdx: null,
     customPalette: STORAGE.normalizeCustomPalette(null),
     savedPalettes: [],
+    statsHistory: [],
+    statsScope: 'current', // 'current' | 'history' | 'sim'
+    statsWheelIdx: 0,
+    simStats: null,
+    customAudio: { tick: null, win: null, complete: null },
+    pendingAudioSlot: null,
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
     editingWheelIdx: 0, // 0..5
@@ -117,6 +123,8 @@
     volumeValue: document.getElementById('volume-value'),
     soundThemeSelect: document.getElementById('sound-theme-select'),
     testSoundBtn: document.getElementById('test-sound-btn'),
+    openAudioCustomBtn: document.getElementById('open-audio-custom-btn'),
+    customAudioDot: document.getElementById('custom-audio-dot'),
 
     // Escenario izquierdo
     statusDot: document.getElementById('status-dot'),
@@ -158,8 +166,20 @@
     tabBadgeWheels: document.getElementById('tab-badge-wheels'),
     tabBtnResults: document.getElementById('tab-btn-results'),
     tabBadgeResults: document.getElementById('tab-badge-results'),
+    tabBtnStats: document.getElementById('tab-btn-stats'),
     panelWheels: document.getElementById('panel-wheels'),
     panelResults: document.getElementById('panel-results'),
+    panelStats: document.getElementById('panel-stats'),
+    statsWheelTabs: document.getElementById('stats-wheel-tabs'),
+    statsScopeBar: document.getElementById('stats-scope-bar'),
+    statsRunSimBtn: document.getElementById('stats-run-sim-btn'),
+    statsClearHistoryBtn: document.getElementById('stats-clear-history-btn'),
+    statsKpiSpins: document.getElementById('stats-kpi-spins'),
+    statsKpiMae: document.getElementById('stats-kpi-mae'),
+    statsFairnessBadge: document.getElementById('stats-fairness-badge'),
+    statsKpiTop: document.getElementById('stats-kpi-top'),
+    statsRowsList: document.getElementById('stats-rows-list'),
+    statsEmptyState: document.getElementById('stats-empty-state'),
 
     // Editor unificado de ruleta activa
     wheelSelectorTabs: document.getElementById('wheel-selector-tabs'),
@@ -279,6 +299,13 @@
     savedPalettesList: document.getElementById('saved-palettes-list'),
     savedPalettesEmpty: document.getElementById('saved-palettes-empty'),
     themeActiveSummary: document.getElementById('theme-active-summary'),
+
+    customAudioModal: document.getElementById('custom-audio-modal'),
+    customAudioCloseX: document.getElementById('custom-audio-close-x'),
+    customAudioDoneBtn: document.getElementById('custom-audio-done-btn'),
+    customAudioFile: document.getElementById('custom-audio-file'),
+    customAudioSlotsList: document.getElementById('custom-audio-slots-list'),
+    customAudioResetAllBtn: document.getElementById('custom-audio-reset-all-btn'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -1237,8 +1264,25 @@
 
     state.pendingResult = { id: resultId, picks };
 
+    if (!Array.isArray(state.statsHistory)) state.statsHistory = [];
+    picks.forEach((p) => {
+      const w = state.wheels[p.wheelIdx];
+      const totalW = w ? w.items.reduce((acc, it) => acc + (it.weight || 1), 0) : 1;
+      state.statsHistory.push({
+        wheelIdx: p.wheelIdx,
+        text: p.val,
+        weight: (p.itemObj && p.itemObj.weight) || 1,
+        totalWeight: Math.max(1, totalW),
+        ts: Date.now(),
+      });
+    });
+    if (state.statsHistory.length > (STORAGE.MAX_STATS_HISTORY || 500)) {
+      state.statsHistory.splice(0, state.statsHistory.length - (STORAGE.MAX_STATS_HISTORY || 500));
+    }
+
     saveState();
     renderResults();
+    if (state.activeTab === 'stats') renderStatsPanel();
     AUDIO.playWin();
     WHEEL.launchConfetti(false);
 
@@ -2605,21 +2649,296 @@
   }
 
   function switchTab(tab) {
-    state.activeTab = tab === 'results' ? 'results' : 'wheels';
+    state.activeTab = (tab === 'results' || tab === 'stats') ? tab : 'wheels';
     const isWheels = state.activeTab === 'wheels';
+    const isResults = state.activeTab === 'results';
+    const isStats = state.activeTab === 'stats';
 
     el.panelWheels.classList.toggle('hidden', !isWheels);
     el.panelWheels.classList.toggle('flex', isWheels);
-    el.panelResults.classList.toggle('hidden', isWheels);
-    el.panelResults.classList.toggle('flex', !isWheels);
+    el.panelResults.classList.toggle('hidden', !isResults);
+    el.panelResults.classList.toggle('flex', isResults);
+    if (el.panelStats) {
+      el.panelStats.classList.toggle('hidden', !isStats);
+      el.panelStats.classList.toggle('flex', isStats);
+    }
 
     el.tabBtnWheels.className = isWheels
-      ? 'py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-indigo-500 text-white shadow-md min-w-0'
-      : 'py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white min-w-0';
+      ? 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 bg-indigo-500 text-white shadow-md min-w-0'
+      : 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 text-slate-400 hover:text-white min-w-0';
 
-    el.tabBtnResults.className = !isWheels
-      ? 'py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-emerald-500 text-slate-950 shadow-md min-w-0'
-      : 'py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white min-w-0';
+    el.tabBtnResults.className = isResults
+      ? 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 bg-emerald-500 text-slate-950 shadow-md min-w-0'
+      : 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 text-slate-400 hover:text-white min-w-0';
+
+    if (el.tabBtnStats) {
+      el.tabBtnStats.className = isStats
+        ? 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 bg-cyan-500 text-slate-950 shadow-md min-w-0'
+        : 'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 text-slate-400 hover:text-white min-w-0';
+    }
+
+    if (isStats) renderStatsPanel();
+  }
+
+  // =========================================================================
+  // 9A. ESTADÍSTICAS REAL VS ESPERADA, MONTE CARLO ×100 Y AUDIOS (v3.5)
+  // =========================================================================
+
+  function getStatsOptionUniverse(wheelIdx) {
+    const w = state.wheels[wheelIdx];
+    const map = new Map();
+    if (w) {
+      [...(w.items || []), ...(w.removed || [])].forEach((it) => {
+        if (!it || !it.text) return;
+        if (!map.has(it.text)) {
+          map.set(it.text, { text: it.text, weight: Math.max(1, Number(it.weight) || 1) });
+        }
+      });
+    }
+    return Array.from(map.values());
+  }
+
+  function computeWheelStats(wheelIdx, scope) {
+    const useScope = scope || state.statsScope || 'current';
+    const universe = getStatsOptionUniverse(wheelIdx);
+    const byText = new Map();
+    universe.forEach((opt) => byText.set(opt.text, { text: opt.text, weight: opt.weight, hits: 0 }));
+
+    let totalSpins = 0;
+    if (useScope === 'sim') {
+      if (state.simStats && state.simStats.wheelIdx === wheelIdx) {
+        totalSpins = state.simStats.totalSpins || 0;
+        Object.keys(state.simStats.counts || {}).forEach((txt) => {
+          if (!byText.has(txt)) byText.set(txt, { text: txt, weight: 1, hits: 0 });
+          byText.get(txt).hits = state.simStats.counts[txt];
+        });
+      }
+    } else if (useScope === 'history') {
+      (state.statsHistory || []).forEach((e) => {
+        if (!e || e.wheelIdx !== wheelIdx) return;
+        if (!byText.has(e.text)) byText.set(e.text, { text: e.text, weight: Math.max(1, Number(e.weight) || 1), hits: 0 });
+        byText.get(e.text).hits++;
+        totalSpins++;
+      });
+    } else {
+      (state.results || []).forEach((r) => {
+        const pick = (r.picks || []).find((p) => p.wheelIdx === wheelIdx);
+        if (!pick || !pick.val) return;
+        if (!byText.has(pick.val)) byText.set(pick.val, { text: pick.val, weight: 1, hits: 0 });
+        byText.get(pick.val).hits++;
+        totalSpins++;
+      });
+    }
+
+    const entries = Array.from(byText.values());
+    const totalWeight = entries.reduce((acc, e) => acc + e.weight, 0) || 1;
+
+    let absErrSum = 0;
+    let topOption = null;
+    const rows = entries.map((e) => {
+      const expectedPct = (e.weight / totalWeight) * 100;
+      const actualPct = totalSpins > 0 ? (e.hits / totalSpins) * 100 : 0;
+      const deltaPct = actualPct - expectedPct;
+      if (totalSpins > 0) absErrSum += Math.abs(deltaPct);
+      const row = { text: e.text, weight: e.weight, hits: e.hits, expectedPct, actualPct, deltaPct };
+      if (!topOption || row.hits > topOption.hits) topOption = row;
+      return row;
+    }).sort((a, b) => (b.hits - a.hits) || (b.expectedPct - a.expectedPct));
+
+    const mae = (totalSpins > 0 && rows.length > 0) ? (absErrSum / rows.length) : 0;
+    let fairness = 'Muestra pequeña';
+    if (totalSpins >= 10) {
+      if (mae <= 4.5) fairness = 'Balanceado';
+      else if (mae <= 9.5) fairness = 'Variación normal';
+      else fairness = 'Sesgo alto';
+    }
+
+    return {
+      wheelIdx,
+      scope: useScope,
+      totalSpins,
+      totalWeight,
+      mae,
+      fairness,
+      topOption: (topOption && topOption.hits > 0) ? topOption : null,
+      rows,
+    };
+  }
+
+  function runMonteCarloSim(wheelIdx, runs = 100) {
+    const idx = Math.max(0, Math.min(state.wheelCount - 1, Number(wheelIdx) || 0));
+    const opts = getStatsOptionUniverse(idx);
+    if (opts.length < 2) {
+      showToast('Agrega al menos 2 opciones para simular.');
+      return null;
+    }
+    const slices = WHEEL.getSlices(opts);
+    const twoPi = 2 * Math.PI;
+    const counts = {};
+    opts.forEach((o) => { counts[o.text] = 0; });
+
+    const nRuns = Math.max(10, Math.min(2000, Math.round(Number(runs) || 100)));
+    for (let i = 0; i < nRuns; i++) {
+      const target = WHEEL.secureRandom() * twoPi;
+      let hit = slices[slices.length - 1];
+      for (let s = 0; s < slices.length; s++) {
+        if (target >= slices[s].startOffset && target < slices[s].endOffset) {
+          hit = slices[s];
+          break;
+        }
+      }
+      counts[hit.text] = (counts[hit.text] || 0) + 1;
+    }
+
+    state.statsWheelIdx = idx;
+    state.simStats = { wheelIdx: idx, totalSpins: nRuns, counts };
+    state.statsScope = 'sim';
+    if (state.activeTab === 'stats') renderStatsPanel();
+    return state.simStats;
+  }
+
+  function renderStatsPanel() {
+    if (!el.panelStats) return;
+    if (state.statsWheelIdx >= state.wheelCount) state.statsWheelIdx = 0;
+    const idx = state.statsWheelIdx;
+
+    if (el.statsWheelTabs) {
+      const showTabs = state.wheelCount > 1;
+      el.statsWheelTabs.classList.toggle('hidden', !showTabs);
+      el.statsWheelTabs.classList.toggle('flex', showTabs);
+      if (showTabs) {
+        el.statsWheelTabs.innerHTML = Array.from({ length: state.wheelCount }, (_, i) => {
+          const active = i === idx;
+          return `<button type="button" data-stats-wheel="${i}" class="flex-1 min-w-[72px] py-1 px-2 rounded-xl text-[11px] font-bold transition truncate ${active ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40' : 'text-slate-400 hover:text-white border border-transparent'}">${escapeHtml(getWheelName(i))}</button>`;
+        }).join('');
+      }
+    }
+
+    if (el.statsScopeBar) {
+      el.statsScopeBar.querySelectorAll('[data-stats-scope]').forEach((btn) => {
+        const active = btn.getAttribute('data-stats-scope') === state.statsScope;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-cyan-500/20 text-cyan-200 border border-cyan-400/35'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+      });
+    }
+
+    const st = computeWheelStats(idx, state.statsScope);
+    if (el.statsKpiSpins) el.statsKpiSpins.textContent = String(st.totalSpins);
+    if (el.statsKpiMae) el.statsKpiMae.textContent = st.totalSpins > 0 ? st.mae.toFixed(1) + '%' : '—';
+    if (el.statsFairnessBadge) {
+      el.statsFairnessBadge.textContent = st.fairness;
+      const clsMap = {
+        'Balanceado': 'inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35',
+        'Variación normal': 'inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35',
+        'Sesgo alto': 'inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500/20 text-amber-200 border border-amber-400/35',
+      };
+      el.statsFairnessBadge.className = clsMap[st.fairness] || 'inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-slate-800 text-slate-300';
+    }
+    if (el.statsKpiTop) {
+      el.statsKpiTop.textContent = st.topOption ? `${st.topOption.text} (${st.topOption.hits})` : '—';
+    }
+
+    if (el.statsRowsList && el.statsEmptyState) {
+      const hasRows = st.rows.length > 0;
+      el.statsEmptyState.classList.toggle('hidden', hasRows);
+      el.statsRowsList.innerHTML = st.rows.map((r) => {
+        const expStr = r.expectedPct.toFixed(1).replace(/\.0$/, '') + '%';
+        const actStr = r.actualPct.toFixed(1).replace(/\.0$/, '') + '%';
+        const sign = r.deltaPct > 0.05 ? '+' : '';
+        const highDelta = st.totalSpins >= 10 && Math.abs(r.deltaPct) > 8;
+        const deltaStr = st.totalSpins > 0 ? `${sign}${r.deltaPct.toFixed(1)}%` : '—';
+        return `<div class="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800/90 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-slate-100 truncate">${escapeHtml(r.text)} <span class="text-[10px] text-slate-500 font-semibold">×${r.weight}</span></span>
+            <span class="text-[11px] font-bold tabular-nums shrink-0 ${highDelta ? 'text-amber-300' : 'text-emerald-300'}">${r.hits} (${actStr}) <span class="text-slate-500">/ ${expStr}</span></span>
+          </div>
+          <div class="ruleta-stat-track" title="Esperada: ${expStr}">
+            <div class="ruleta-stat-bar-exp" style="width:${Math.max(1, Math.min(100, r.expectedPct)).toFixed(1)}%"></div>
+          </div>
+          <div class="ruleta-stat-track" title="Real: ${actStr} (${deltaStr})">
+            <div class="ruleta-stat-bar-real${highDelta ? ' is-high' : ''}" style="width:${st.totalSpins > 0 ? Math.max(1, Math.min(100, r.actualPct)).toFixed(1) : '0'}%"></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  function updateCustomAudioDotUI() {
+    if (!el.customAudioDot || !AUDIO.getCustomAudioInfo) return;
+    const info = AUDIO.getCustomAudioInfo();
+    el.customAudioDot.classList.toggle('hidden', info.count === 0);
+  }
+
+  function setCustomAudioSlot(slot, name, dataUrl) {
+    if (!['tick', 'win', 'complete'].includes(slot)) return false;
+    const clean = STORAGE.sanitizeAudioDataUrl(dataUrl);
+    if (!clean) return false;
+    const entry = { name: String(name || 'Audio personalizado').slice(0, 48), dataUrl: clean };
+    state.customAudio[slot] = entry;
+    STORAGE.saveCustomAudio(state.customAudio);
+    if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(slot, entry);
+    updateCustomAudioDotUI();
+    if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) renderCustomAudioModal();
+    return true;
+  }
+
+  function clearCustomAudioSlot(slot) {
+    if (!['tick', 'win', 'complete'].includes(slot)) return false;
+    state.customAudio[slot] = null;
+    STORAGE.saveCustomAudio(state.customAudio);
+    if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(slot, null);
+    updateCustomAudioDotUI();
+    if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) renderCustomAudioModal();
+    return true;
+  }
+
+  function clearAllCustomAudio() {
+    ['tick', 'win', 'complete'].forEach((s) => {
+      state.customAudio[s] = null;
+      if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(s, null);
+    });
+    STORAGE.saveCustomAudio(state.customAudio);
+    updateCustomAudioDotUI();
+    renderCustomAudioModal();
+    showToast('Audios restaurados al sintetizador.');
+  }
+
+  function renderCustomAudioModal() {
+    if (!el.customAudioSlotsList) return;
+    const meta = [
+      { id: 'tick', title: 'Clic de pivote (tick)', desc: 'Sonido corto al cruzar cada opción (máx. 0.35s).' },
+      { id: 'win', title: 'Ganador de giro', desc: 'Se reproduce cuando sale una opción (máx. 6s).' },
+      { id: 'complete', title: 'Fanfarria final', desc: 'Se reproduce al terminar el sorteo completo (máx. 8s).' },
+    ];
+    el.customAudioSlotsList.innerHTML = meta.map((m) => {
+      const entry = state.customAudio && state.customAudio[m.id];
+      const active = Boolean(entry && entry.dataUrl);
+      return `<div class="ruleta-audio-slot">
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-extrabold text-white">${escapeHtml(m.title)}</p>
+          <p class="text-[11px] ${active ? 'text-cyan-300 font-semibold' : 'text-slate-400'} truncate">${active ? 'Activo: ' + escapeHtml(entry.name) : escapeHtml(m.desc)}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-audio-upload="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-100 text-[11px] font-bold transition">Subir</button>
+          <button type="button" data-audio-test="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold transition">Probar</button>
+          ${active ? `<button type="button" data-audio-clear="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-200 text-[11px] font-bold transition">Restaurar</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function openCustomAudioModal() {
+    if (!el.customAudioModal) return;
+    renderCustomAudioModal();
+    el.customAudioModal.classList.remove('hidden');
+    el.customAudioModal.classList.add('flex');
+  }
+
+  function closeCustomAudioModal() {
+    if (!el.customAudioModal) return;
+    el.customAudioModal.classList.add('hidden');
+    el.customAudioModal.classList.remove('flex');
   }
 
   function setWheelCount(count) {
@@ -3397,6 +3716,95 @@
     // Pestañas panel derecho
     el.tabBtnWheels.addEventListener('click', () => switchTab('wheels'));
     el.tabBtnResults.addEventListener('click', () => switchTab('results'));
+    if (el.tabBtnStats) el.tabBtnStats.addEventListener('click', () => switchTab('stats'));
+
+    // Estadísticas Real vs Esperada
+    if (el.statsWheelTabs) {
+      el.statsWheelTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-stats-wheel]');
+        if (!btn) return;
+        state.statsWheelIdx = parseInt(btn.getAttribute('data-stats-wheel'), 10) || 0;
+        renderStatsPanel();
+      });
+    }
+    if (el.statsScopeBar) {
+      el.statsScopeBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-stats-scope]');
+        if (!btn) return;
+        const sc = btn.getAttribute('data-stats-scope');
+        if (sc === 'sim' && (!state.simStats || state.simStats.wheelIdx !== state.statsWheelIdx)) {
+          runMonteCarloSim(state.statsWheelIdx, 100);
+          return;
+        }
+        state.statsScope = sc;
+        renderStatsPanel();
+      });
+    }
+    if (el.statsRunSimBtn) {
+      el.statsRunSimBtn.addEventListener('click', () => {
+        runMonteCarloSim(state.statsWheelIdx, 100);
+        AUDIO.playShuffle();
+        showToast('Simulación Monte Carlo (×100 giros) actualizada.');
+      });
+    }
+    if (el.statsClearHistoryBtn) {
+      el.statsClearHistoryBtn.addEventListener('click', () => {
+        state.statsHistory = [];
+        saveState();
+        renderStatsPanel();
+        AUDIO.playRemove();
+        showToast('Histórico de estadísticas borrado.');
+      });
+    }
+
+    // Audios personalizados
+    if (el.openAudioCustomBtn) el.openAudioCustomBtn.addEventListener('click', openCustomAudioModal);
+    if (el.customAudioCloseX) el.customAudioCloseX.addEventListener('click', closeCustomAudioModal);
+    if (el.customAudioDoneBtn) el.customAudioDoneBtn.addEventListener('click', closeCustomAudioModal);
+    if (el.customAudioResetAllBtn) el.customAudioResetAllBtn.addEventListener('click', clearAllCustomAudio);
+    if (el.customAudioSlotsList) {
+      el.customAudioSlotsList.addEventListener('click', (e) => {
+        const up = e.target.closest('[data-audio-upload]');
+        if (up && el.customAudioFile) {
+          state.pendingAudioSlot = up.getAttribute('data-audio-upload');
+          el.customAudioFile.value = '';
+          el.customAudioFile.click();
+          return;
+        }
+        const tst = e.target.closest('[data-audio-test]');
+        if (tst && AUDIO.previewSlot) {
+          AUDIO.previewSlot(tst.getAttribute('data-audio-test'));
+          return;
+        }
+        const clr = e.target.closest('[data-audio-clear]');
+        if (clr) {
+          clearCustomAudioSlot(clr.getAttribute('data-audio-clear'));
+          showToast('Audio restaurado al sintetizador.');
+        }
+      });
+    }
+    if (el.customAudioFile) {
+      el.customAudioFile.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        const slot = state.pendingAudioSlot;
+        state.pendingAudioSlot = null;
+        if (!file || !slot) return;
+        if (file.size > 650 * 1024) {
+          showToast('El audio supera el límite de 650 KB.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (setCustomAudioSlot(slot, file.name, reader.result)) {
+            AUDIO.previewSlot && AUDIO.previewSlot(slot);
+            showToast(`Audio cargado: ${file.name}`);
+          } else {
+            showToast('Formato de audio no compatible.');
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    }
 
     // Editor unificado de la ruleta activa (`state.editingWheelIdx`)
     el.wheelNameInput.addEventListener('input', (e) => {
@@ -3671,7 +4079,8 @@
           el.resultModal.classList.contains('hidden') &&
           el.completeModal.classList.contains('hidden') &&
           el.presetsModal.classList.contains('hidden') &&
-          (!el.themeModal || el.themeModal.classList.contains('hidden'))
+          (!el.themeModal || el.themeModal.classList.contains('hidden')) &&
+          (!el.customAudioModal || el.customAudioModal.classList.contains('hidden'))
         ) {
           e.preventDefault();
           startSpin('all');
@@ -3679,6 +4088,8 @@
       } else if (e.key === 'Escape') {
         if (!el.preSpinModal.classList.contains('hidden')) {
           closePreSpinModal();
+        } else if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) {
+          closeCustomAudioModal();
         } else if (el.themeModal && !el.themeModal.classList.contains('hidden')) {
           closeThemeModal();
         } else if (!el.presetsModal.classList.contains('hidden')) {
@@ -3695,7 +4106,8 @@
           !el.preSpinModal.classList.contains('hidden') ||
           !el.presetsModal.classList.contains('hidden') ||
           !el.resultModal.classList.contains('hidden') ||
-          !el.completeModal.classList.contains('hidden');
+          !el.completeModal.classList.contains('hidden') ||
+          (el.customAudioModal && !el.customAudioModal.classList.contains('hidden'));
         if (!otherModalOpen) {
           e.preventDefault();
           if (el.themeModal && !el.themeModal.classList.contains('hidden')) closeThemeModal();
@@ -3707,7 +4119,8 @@
           !el.presetsModal.classList.contains('hidden') ||
           !el.resultModal.classList.contains('hidden') ||
           !el.completeModal.classList.contains('hidden') ||
-          (el.themeModal && !el.themeModal.classList.contains('hidden'));
+          (el.themeModal && !el.themeModal.classList.contains('hidden')) ||
+          (el.customAudioModal && !el.customAudioModal.classList.contains('hidden'));
         if (!anyModalOpen) {
           e.preventDefault();
           togglePresentationMode();
@@ -3722,6 +4135,8 @@
 
   function init() {
     STORAGE.loadStateInto(state, AUDIO.VALID_SOUND_THEMES);
+    state.customAudio = STORAGE.loadCustomAudio ? STORAGE.loadCustomAudio() : { tick: null, win: null, complete: null };
+    if (AUDIO.loadCustomAudioMap) AUDIO.loadCustomAudioMap(state.customAudio);
 
     // Si la URL trae un enlace directo compartido (#rdev=...), aplicarlo al instante
     const sharedCfg = STORAGE.readShareHash();
@@ -3771,6 +4186,7 @@
     el.speedSelect.value = state.spinSpeed;
 
     updateSoundUI();
+    updateCustomAudioDotUI();
     updatePresetsBadge();
     applyVisualThemeUI();
     renderResults();
@@ -3805,6 +4221,11 @@
     applyFastEliminationStep,
     finishSpin,
     setCustomPaletteEnabled,
+    computeWheelStats,
+    runMonteCarloSim,
+    setCustomAudioSlot,
+    clearCustomAudioSlot,
+    switchTab,
     addCustomColor,
     removeCustomColor,
     updateCustomColor,

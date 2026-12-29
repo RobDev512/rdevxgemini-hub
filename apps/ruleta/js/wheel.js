@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.4 · MOTOR GRÁFICO CANVAS HD, ANILLOS CONCÉNTRICOS, MATERIALES Y FÍSICA
+ * RULETA UNIVERSAL v3.5 · MOTOR GRÁFICO CANVAS ULTRA-HD, ANILLOS CONCÉNTRICOS, MATERIALES Y FÍSICA
  * (window.RULETA_WHEEL)
  * - Agrupación inteligente de 1 a 6 ruletas en máximo 2 ruedas concéntricas:
  *   • 1 -> [[0]]               (1 rueda, 1 anillo)
@@ -925,20 +925,30 @@
     };
   }
 
+  function getEffectiveCanvasScale(cssSize) {
+    const baseDpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+    const vvScale = (window.visualViewport && Number(window.visualViewport.scale) > 1)
+      ? Number(window.visualViewport.scale)
+      : 1;
+    const desired = Math.min(8, Math.max(2, baseDpr * vvScale));
+    const maxByPixels = 3072 / Math.max(180, Number(cssSize) || 440);
+    return Math.max(1, Math.min(desired, maxByPixels));
+  }
+
   function resizeCanvas() {
     if (!deps) return;
     const groups = getWheelGroups(deps.state.wheelCount);
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
     if (groups.length === 1) {
       if (deps.canvasWrapper && mainCtx) {
         const rect = deps.canvasWrapper.getBoundingClientRect();
         if (rect.width > 20 && rect.height > 20) {
           const size = Math.max(190, Math.floor(Math.min(rect.width, rect.height)));
+          const scale = getEffectiveCanvasScale(size);
           mainCanvasSize = size;
-          deps.canvas.width = Math.floor(size * dpr);
-          deps.canvas.height = Math.floor(size * dpr);
-          mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          deps.canvas.width = Math.round(size * scale);
+          deps.canvas.height = Math.round(size * scale);
+          mainCtx.setTransform(scale, 0, 0, scale, 0, 0);
           mainOuterPtrGeom = computeSvgPointerPlacement(size, deps.pointerWrap, deps.pointer, deps.stage);
         }
       }
@@ -949,10 +959,11 @@
         const rect = slot.wrapper.getBoundingClientRect();
         if (rect.width <= 20 || rect.height <= 20) continue;
         const size = Math.max(180, Math.floor(Math.min(rect.width, rect.height)));
+        const scale = getEffectiveCanvasScale(size);
         slot.size = size;
-        slot.canvas.width = Math.floor(size * dpr);
-        slot.canvas.height = Math.floor(size * dpr);
-        slot.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        slot.canvas.width = Math.round(size * scale);
+        slot.canvas.height = Math.round(size * scale);
+        slot.ctx.setTransform(scale, 0, 0, scale, 0, 0);
         slot.ptrGeom = computeSvgPointerPlacement(size, slot.pointerWrap, slot.pointer, slot.stage);
       }
     }
@@ -2253,6 +2264,16 @@
 
     window.addEventListener('resize', scheduleResize);
     window.addEventListener('orientationchange', scheduleResize);
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      let vvTimer = null;
+      window.visualViewport.addEventListener('resize', () => {
+        if (vvTimer) clearTimeout(vvTimer);
+        vvTimer = setTimeout(() => {
+          vvTimer = null;
+          scheduleResize();
+        }, 80);
+      });
+    }
     if ('ResizeObserver' in window && deps.canvasWrapper) {
       const ro = new ResizeObserver(scheduleResize);
       ro.observe(deps.canvasWrapper);
@@ -2287,6 +2308,7 @@
     getSlices,
     getIndexAtTop,
     easeOutQuart,
+    getEffectiveCanvasScale,
     resizeCanvas,
     scheduleResize,
     drawWheel,
