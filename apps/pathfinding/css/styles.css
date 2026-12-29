@@ -331,6 +331,95 @@ select {
   animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* =========================================================================
+   v1.3 · GALERÍA DE RETOS Y COMPARTIR #rdev
+   ========================================================================= */
+.pf-filter-pill {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(71, 85, 105, 0.8);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pf-filter-pill:hover {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #ffffff;
+}
+
+.pf-filter-pill.is-active {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fef3c7;
+  font-weight: 800;
+}
+
+.pf-challenge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(10, 16, 30, 0.88);
+  border: 1px solid rgba(51, 65, 85, 0.78);
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pf-challenge-card:hover {
+  border-color: rgba(34, 211, 238, 0.52);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+}
+
+.pf-challenge-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 12 / 7;
+  border-radius: 12px;
+  background: #060a14;
+  border: 1px solid rgba(51, 65, 85, 0.7);
+}
+
+.pf-diff-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.pf-diff-clasico {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+
+.pf-diff-intermedio {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.pf-diff-avanzado {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.pf-diff-experto {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fecdd3;
+}
+
 .rdev-hub-back {
   position: fixed;
   bottom: 6px;

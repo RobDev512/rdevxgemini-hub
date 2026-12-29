@@ -2604,7 +2604,7 @@
       const pfDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_pathfinding')
         : null;
-      if (pfDef && (!pathfinding.version || pathfinding.version === 'v0.1' || pathfinding.version === 'v1.0' || pathfinding.version === 'v1.1')) {
+      if (pfDef && (!pathfinding.version || pathfinding.version === 'v0.1' || pathfinding.version === 'v1.0' || pathfinding.version === 'v1.1' || pathfinding.version === 'v1.2')) {
         pathfinding.version = pfDef.version;
         pathfinding.description = pfDef.description;
         pathfinding.tags = cloneDeep(pfDef.tags);
@@ -2612,7 +2612,7 @@
         changed = true;
       }
       if (Array.isArray(pathfinding.versions)) {
-        ['v1.1', 'v1.2'].forEach((verTag) => {
+        ['v1.1', 'v1.2', 'v1.3'].forEach((verTag) => {
           const vNode = pathfinding.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

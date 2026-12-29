@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.2 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.3 · APP PRINCIPAL
+ * - Galería de 8 retos, enlaces directos (#rdev) con RLE y exportar/importar JSON
  * - Checkpoints encadenados (1..6), costos configurables por terreno y guía informativa
  * - Geometrías: Cuadrada (4/8 vecinos) y Hexagonal (odd-r, 6 vecinos)
  * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
@@ -15,6 +16,7 @@
   const STORAGE_KEY = 'rdev_pathfinding_v1';
   const ALGO = window.PATH_ALGO;
   const AUDIO = window.PATH_AUDIO;
+  const SHARE = window.PATH_SHARE;
 
   const SPEED_CONFIG = {
     slow: { stepsPerFrame: 1, intervalMs: 65 },
@@ -77,6 +79,9 @@
     activePointer: null,
   };
 
+  let activeChallengeFilter = 'all';
+  let currentMazeTitle = '';
+
   const el = {
     toastContainer: document.getElementById('toast-container'),
     btnRunPause: document.getElementById('btn-run-pause'),
@@ -86,6 +91,22 @@
     btnClearPath: document.getElementById('btn-clear-path'),
     btnClearAll: document.getElementById('btn-clear-all'),
     btnExportPng: document.getElementById('btn-export-png'),
+    btnChallenges: document.getElementById('btn-challenges'),
+    challengesModal: document.getElementById('challenges-modal'),
+    challengesCloseX: document.getElementById('challenges-close-x'),
+    challengesGrid: document.getElementById('challenges-grid'),
+    btnShare: document.getElementById('btn-share'),
+    shareModal: document.getElementById('share-modal'),
+    shareCloseX: document.getElementById('share-close-x'),
+    shareMazeTitle: document.getElementById('share-maze-title'),
+    shareLinkInput: document.getElementById('share-link-input'),
+    shareMetaBadge: document.getElementById('share-meta-badge'),
+    btnCopyShareLink: document.getElementById('btn-copy-share-link'),
+    btnExportJson: document.getElementById('btn-export-json'),
+    importMazeInput: document.getElementById('import-maze-input'),
+    btnImportMazeText: document.getElementById('btn-import-maze-text'),
+    btnImportJsonFile: document.getElementById('btn-import-json-file'),
+    importJsonFileInput: document.getElementById('import-json-file-input'),
     btnSound: document.getElementById('btn-sound'),
     soundOnIcon: document.getElementById('sound-on-icon'),
     soundOffIcon: document.getElementById('sound-off-icon'),
@@ -1390,7 +1411,7 @@
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos v1.2 · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v1.3 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
     const subGeom = state.geometry === 'hex'
@@ -1433,11 +1454,233 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-v1.2-rdev.png';
+    link.download = 'carrera-laberintos-v1.3-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();
     showToast('Imagen PNG HD descargada.');
+  }
+
+  function clearHashRdev() {
+    if (window.location.hash && /rdev=/.test(window.location.hash) && window.history && typeof window.history.replaceState === 'function') {
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+    }
+  }
+
+  function copyTextToClipboard(text, okMsg) {
+    if (!text) return;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(okMsg);
+      }).catch(() => {
+        fallbackCopyText(text, okMsg);
+      });
+    } else {
+      fallbackCopyText(text, okMsg);
+    }
+  }
+
+  function fallbackCopyText(text, okMsg) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(okMsg);
+    } catch (_) {
+      showToast('No se pudo copiar automáticamente.');
+    }
+    ta.remove();
+  }
+
+  function applySharedOrChallengeState(data, opts) {
+    if (!data) return false;
+    const options = opts || {};
+    if (options.pushHistory) pushGridHistory();
+    const ok = applyLoadedData(data);
+    if (!ok) return false;
+    currentMazeTitle = typeof data.title === 'string' ? data.title : '';
+    stopSimulation();
+    syncControlsUI();
+    buildArena();
+    saveState(options.syncCloud !== false);
+    return true;
+  }
+
+  function tryLoadFromUrlHash(showFeedback) {
+    if (!SHARE || !window.location.hash) return false;
+    const code = SHARE.extractHashCode(window.location.hash);
+    if (!code) return false;
+    const decoded = SHARE.decodeMazePayload(code);
+    if (!decoded) {
+      if (showFeedback) showToast('El enlace #rdev está dañado o es inválido.');
+      return false;
+    }
+    const ok = applySharedOrChallengeState(decoded, { pushHistory: false, syncCloud: false });
+    if (ok && showFeedback) {
+      showToast(decoded.title ? `Reto cargado: ${decoded.title}` : 'Laberinto compartido cargado.');
+    }
+    return ok;
+  }
+
+  function refreshShareLink() {
+    if (!SHARE || !el.shareLinkInput) return;
+    const titleVal = el.shareMazeTitle ? el.shareMazeTitle.value.trim() : currentMazeTitle;
+    const url = SHARE.buildShareUrl(window.location.href, buildSerializableState(), titleVal);
+    el.shareLinkInput.value = url;
+    if (el.shareMetaBadge) {
+      const geomLbl = state.geometry === 'hex' ? 'Hexagonal' : 'Cuadrada';
+      const cpLbl = state.checkpoints.length ? ` · ${state.checkpoints.length} CP` : '';
+      el.shareMetaBadge.textContent = `${geomLbl} ${state.cols}×${state.rows}${cpLbl} · ${url.length} caracteres`;
+    }
+  }
+
+  function openShareModal() {
+    if (!el.shareModal) return;
+    closeAllDropdowns();
+    if (el.shareMazeTitle) el.shareMazeTitle.value = currentMazeTitle;
+    if (el.importMazeInput) el.importMazeInput.value = '';
+    refreshShareLink();
+    el.shareModal.classList.remove('hidden');
+    el.shareModal.classList.add('flex');
+  }
+
+  function closeShareModal() {
+    if (!el.shareModal) return;
+    el.shareModal.classList.add('hidden');
+    el.shareModal.classList.remove('flex');
+  }
+
+  function diffBadgeClass(diff) {
+    if (diff === 'Clásico') return 'pf-diff-badge pf-diff-clasico';
+    if (diff === 'Intermedio') return 'pf-diff-badge pf-diff-intermedio';
+    if (diff === 'Avanzado') return 'pf-diff-badge pf-diff-avanzado';
+    return 'pf-diff-badge pf-diff-experto';
+  }
+
+  function drawChallengeMiniPreview(canvas, built) {
+    if (!canvas || !built || !Array.isArray(built.grid)) return;
+    const w = 240;
+    const h = 140;
+    const dpr = 2;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#060a14';
+    ctx.fillRect(0, 0, w, h);
+
+    const rows = built.rows;
+    const cols = built.cols;
+    const pad = 6;
+    const cellW = (w - pad * 2) / cols;
+    const cellH = (h - pad * 2) / rows;
+    const cell = Math.min(cellW, cellH);
+    const ox = (w - cell * cols) / 2;
+    const oy = (h - cell * rows) / 2;
+    const isHex = built.geometry === 'hex';
+
+    for (let r = 0; r < rows; r += 1) {
+      const hexShift = isHex && (r & 1) === 1 ? cell * 0.35 : 0;
+      for (let c = 0; c < cols; c += 1) {
+        const v = built.grid[r][c];
+        if (v === 0) continue;
+        if (v === 1) ctx.fillStyle = '#334155';
+        else if (v === 2) ctx.fillStyle = 'rgba(217, 119, 6, 0.72)';
+        else if (v === 3) ctx.fillStyle = 'rgba(253, 224, 71, 0.58)';
+        else if (v === 4) ctx.fillStyle = 'rgba(5, 150, 105, 0.8)';
+        const px = ox + c * cell + hexShift;
+        const py = oy + r * cell;
+        if (isHex) {
+          ctx.beginPath();
+          ctx.arc(px + cell * 0.5, py + cell * 0.5, Math.max(1.2, cell * 0.44), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(px, py, Math.max(1, cell - 0.3), Math.max(1, cell - 0.3));
+        }
+      }
+    }
+
+    const drawDot = (pt, color, rad) => {
+      if (!pt) return;
+      const hexShift = isHex && (pt.r & 1) === 1 ? cell * 0.35 : 0;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(ox + pt.c * cell + hexShift + cell * 0.5, oy + pt.r * cell + cell * 0.5, Math.max(2.6, rad), 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    if (Array.isArray(built.checkpoints)) {
+      built.checkpoints.forEach((cp) => drawDot(cp, '#38bdf8', cell * 0.52));
+    }
+    drawDot(built.start, '#34d399', cell * 0.65);
+    drawDot(built.goal, '#fb7185', cell * 0.65);
+  }
+
+  function renderChallengesGrid() {
+    if (!SHARE || !el.challengesGrid) return;
+    document.querySelectorAll('[data-challenge-filter]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-challenge-filter') === activeChallengeFilter);
+    });
+    const list = activeChallengeFilter === 'all'
+      ? SHARE.CHALLENGES
+      : SHARE.CHALLENGES.filter((ch) => ch.difficulty === activeChallengeFilter);
+
+    el.challengesGrid.innerHTML = list.map((ch) => {
+      const geomText = ch.geometry === 'hex' ? 'Hexagonal' : 'Cuadrada';
+      const cpText = ch.checkpointsCount > 0 ? ` · ${ch.checkpointsCount} CP` : '';
+      const algoTags = ch.recommendedAlgos
+        .map((id) => {
+          const m = ALGO.ALGO_META[id];
+          return m ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-300"><span class="w-1.5 h-1.5 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.short)}</span>` : '';
+        })
+        .join('');
+
+      return `
+        <article class="pf-challenge-card">
+          <canvas class="pf-challenge-preview" data-challenge-preview="${escapeHtml(ch.id)}"></canvas>
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="text-sm font-black text-white leading-snug">${escapeHtml(ch.title)}</h3>
+            <span class="${diffBadgeClass(ch.difficulty)}">${escapeHtml(ch.difficulty)}</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed flex-1">${escapeHtml(ch.summary)}</p>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 border-t border-slate-800/80 pt-2">
+            <span class="font-bold text-slate-300">${escapeHtml(geomText)} ${ch.cols}×${ch.rows}${escapeHtml(cpText)}</span>
+            <span class="inline-flex items-center gap-2">${algoTags}</span>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" data-load-challenge="${escapeHtml(ch.id)}" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs transition active:scale-95">Cargar reto</button>
+            <button type="button" data-copy-challenge="${escapeHtml(ch.id)}" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 transition active:scale-95 shrink-0" title="Copiar link #rdev de este reto" aria-label="Copiar link de ${escapeHtml(ch.title)}">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    list.forEach((ch) => {
+      const cv = el.challengesGrid.querySelector(`[data-challenge-preview="${ch.id}"]`);
+      if (cv) drawChallengeMiniPreview(cv, ch.build());
+    });
+  }
+
+  function openChallengesModal() {
+    if (!el.challengesModal) return;
+    closeAllDropdowns();
+    renderChallengesGrid();
+    el.challengesModal.classList.remove('hidden');
+    el.challengesModal.classList.add('flex');
+  }
+
+  function closeChallengesModal() {
+    if (!el.challengesModal) return;
+    el.challengesModal.classList.add('hidden');
+    el.challengesModal.classList.remove('flex');
   }
 
   function switchGeometry(nextGeom) {
@@ -1497,6 +1740,124 @@
     if (el.btnGuide) el.btnGuide.addEventListener('click', openGuideModal);
     if (el.guideCloseX) el.guideCloseX.addEventListener('click', closeGuideModal);
     if (el.guideOkBtn) el.guideOkBtn.addEventListener('click', closeGuideModal);
+
+    // Challenges gallery modal (v1.3)
+    if (el.btnChallenges) el.btnChallenges.addEventListener('click', openChallengesModal);
+    if (el.challengesCloseX) el.challengesCloseX.addEventListener('click', closeChallengesModal);
+    document.querySelectorAll('[data-challenge-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeChallengeFilter = btn.getAttribute('data-challenge-filter') || 'all';
+        renderChallengesGrid();
+        AUDIO.click();
+      });
+    });
+    if (el.challengesGrid) {
+      el.challengesGrid.addEventListener('click', (e) => {
+        const loadBtn = e.target.closest('[data-load-challenge]');
+        if (loadBtn && SHARE) {
+          const ch = SHARE.getChallengeById(loadBtn.getAttribute('data-load-challenge'));
+          if (ch) {
+            applySharedOrChallengeState(ch.build(), { pushHistory: true, syncCloud: true });
+            clearHashRdev();
+            closeChallengesModal();
+            AUDIO.maze();
+            showToast(`Reto cargado: ${ch.title}`);
+          }
+          return;
+        }
+        const copyBtn = e.target.closest('[data-copy-challenge]');
+        if (copyBtn && SHARE) {
+          const ch = SHARE.getChallengeById(copyBtn.getAttribute('data-copy-challenge'));
+          if (ch) {
+            const url = SHARE.buildShareUrl(window.location.href, ch.build(), ch.title);
+            copyTextToClipboard(url, `Link #rdev copiado: ${ch.title}`);
+            AUDIO.click();
+          }
+        }
+      });
+    }
+
+    // Share / Import #rdev & JSON modal (v1.3)
+    if (el.btnShare) el.btnShare.addEventListener('click', openShareModal);
+    if (el.shareCloseX) el.shareCloseX.addEventListener('click', closeShareModal);
+    if (el.shareMazeTitle) {
+      el.shareMazeTitle.addEventListener('input', () => {
+        currentMazeTitle = el.shareMazeTitle.value.trim();
+        refreshShareLink();
+      });
+    }
+    if (el.btnCopyShareLink) {
+      el.btnCopyShareLink.addEventListener('click', () => {
+        refreshShareLink();
+        copyTextToClipboard(el.shareLinkInput ? el.shareLinkInput.value : '', 'Link #rdev copiado al portapapeles.');
+        AUDIO.click();
+      });
+    }
+    if (el.btnExportJson) {
+      el.btnExportJson.addEventListener('click', () => {
+        if (!SHARE) return;
+        const titleVal = el.shareMazeTitle ? el.shareMazeTitle.value.trim() : currentMazeTitle;
+        const json = SHARE.exportMazeJson(buildSerializableState(), titleVal);
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'laberinto-rdev-v1.3.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        AUDIO.click();
+        showToast('Archivo JSON descargado.');
+      });
+    }
+    if (el.btnImportMazeText) {
+      el.btnImportMazeText.addEventListener('click', () => {
+        if (!SHARE || !el.importMazeInput) return;
+        const raw = el.importMazeInput.value.trim();
+        if (!raw) {
+          showToast('Pega un enlace #rdev, código o JSON primero.');
+          return;
+        }
+        const decoded = SHARE.decodeMazePayload(raw);
+        if (!decoded) {
+          showToast('Formato inválido. Verifica el enlace #rdev o JSON.');
+          return;
+        }
+        applySharedOrChallengeState(decoded, { pushHistory: true, syncCloud: true });
+        clearHashRdev();
+        closeShareModal();
+        AUDIO.maze();
+        showToast(decoded.title ? `Importado: ${decoded.title}` : 'Laberinto importado correctamente.');
+      });
+    }
+    if (el.btnImportJsonFile && el.importJsonFileInput) {
+      el.btnImportJsonFile.addEventListener('click', () => {
+        el.importJsonFileInput.value = '';
+        el.importJsonFileInput.click();
+      });
+      el.importJsonFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !SHARE) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const decoded = SHARE.decodeMazePayload(String(reader.result || ''));
+          if (!decoded) {
+            showToast('El archivo JSON no contiene un laberinto válido.');
+            return;
+          }
+          applySharedOrChallengeState(decoded, { pushHistory: true, syncCloud: true });
+          clearHashRdev();
+          closeShareModal();
+          AUDIO.maze();
+          showToast(decoded.title ? `Importado: ${decoded.title}` : 'Archivo JSON importado.');
+        };
+        reader.onerror = () => showToast('Error al leer el archivo JSON.');
+        reader.readAsText(file);
+      });
+    }
+
+    window.addEventListener('hashchange', () => {
+      tryLoadFromUrlHash(true);
+    });
 
     // Terrain picker & cost steppers
     document.querySelectorAll('[data-pick-terrain]').forEach((btn) => {
@@ -1681,7 +2042,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (el.guideModal && !el.guideModal.classList.contains('hidden')) {
+        if (el.shareModal && !el.shareModal.classList.contains('hidden')) {
+          closeShareModal();
+        } else if (el.challengesModal && !el.challengesModal.classList.contains('hidden')) {
+          closeChallengesModal();
+        } else if (el.guideModal && !el.guideModal.classList.contains('hidden')) {
           closeGuideModal();
         } else {
           closeAllDropdowns();
@@ -1727,13 +2092,16 @@
 
   function init() {
     loadInitialState();
+    const loadedFromHash = tryLoadFromUrlHash(true);
     syncControlsUI();
     bindEvents();
     buildArena();
     if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
       window.RDEV_CLOUD.bindAdminTrigger(el.btnAuth, null, { variant: 'header' });
     }
-    syncFromCloud();
+    if (!loadedFromHash) {
+      syncFromCloud();
+    }
   }
 
   window.addEventListener('DOMContentLoaded', init);
