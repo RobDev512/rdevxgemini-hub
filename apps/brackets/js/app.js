@@ -153,6 +153,7 @@
     groupsOpenLiveLabel: document.getElementById('groups-open-live-label'),
     simulateGroupRoundBtn: document.getElementById('simulate-group-round-btn'),
     resetGroupsBtn: document.getElementById('reset-groups-btn'),
+    deleteGroupsBtn: document.getElementById('delete-groups-btn'),
     copyGroupsBtn: document.getElementById('copy-groups-btn'),
     exportGroupsExcelBtn: document.getElementById('export-groups-excel-btn'),
     groupsSummaryBanner: document.getElementById('groups-summary-banner'),
@@ -952,6 +953,7 @@
     if (el.advanceGroupsToBracketBtn) el.advanceGroupsToBracketBtn.disabled = !hasGroups;
     if (el.simulateGroupRoundBtn) el.simulateGroupRoundBtn.disabled = !hasGroups;
     if (el.resetGroupsBtn) el.resetGroupsBtn.disabled = !hasGroups;
+    if (el.deleteGroupsBtn) el.deleteGroupsBtn.disabled = !hasGroups;
     if (el.copyGroupsBtn) el.copyGroupsBtn.disabled = !hasGroups;
     if (el.exportGroupsExcelBtn) el.exportGroupsExcelBtn.disabled = !hasGroups;
 
@@ -2321,6 +2323,27 @@
         renderGroups();
         AUDIO.playRemove();
         showToast('Marcadores de grupos reiniciados.');
+      });
+    }
+    if (el.deleteGroupsBtn) {
+      el.deleteGroupsBtn.addEventListener('click', function () {
+        if (!state.groupStage) return;
+        const backup = JSON.parse(JSON.stringify(state.groupStage));
+        state.groupStage = null;
+        activeGroupFilter = 'all';
+        Object.keys(activeJornadaByGroup).forEach(function (k) { delete activeJornadaByGroup[k]; });
+        saveState();
+        renderGroups();
+        AUDIO.playRemove();
+        showToast('Grupos sorteados eliminados.', {
+          actionLabel: 'Deshacer',
+          duration: 6000,
+          onAction: function () {
+            state.groupStage = backup;
+            saveState();
+            renderGroups();
+          },
+        });
       });
     }
     if (el.copyGroupsBtn) {
