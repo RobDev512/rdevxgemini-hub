@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Torneo &amp; Equipos v1.3 · RDev × Gemini • Hub</title>
+  <title>Torneo &amp; Equipos v1.4 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -54,12 +54,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[165px] sm:max-w-[260px]"
             >Torneo &amp; Equipos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.3</span>
+              <span>v1.4</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Equipos balanceados y llaves de eliminación directa con avance en un clic
+            Equipos balanceados, Fase de Grupos Round-Robin y llaves de eliminación directa
           </p>
         </div>
       </div>
@@ -75,6 +75,15 @@
           >
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span>Equipos</span>
+          </button>
+          <button
+            id="mode-groups-btn"
+            type="button"
+            role="tab"
+            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-400 hover:text-white"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 9v12"/></svg>
+            <span>Grupos</span>
           </button>
           <button
             id="mode-bracket-btn"
@@ -379,6 +388,15 @@
             </button>
 
             <button
+              id="send-teams-to-groups-btn"
+              type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 font-bold text-xs sm:text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 9v12"/></svg>
+              <span>Enviar a Grupos</span>
+            </button>
+
+            <button
               id="send-teams-to-bracket-btn"
               type="button"
               class="px-3.5 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-bold text-xs sm:text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
@@ -414,6 +432,171 @@
           <div id="teams-empty" class="py-14 px-4 text-center rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/35">
             <p class="text-sm font-bold text-slate-300">Aún no se han generado equipos</p>
             <p class="text-xs text-slate-500 mt-1">Añade al menos 2 participantes a la izquierda y pulsa <strong>Generar Equipos</strong>.</p>
+          </div>
+        </div>
+
+        <!-- ================= VISTA 1.5: FASE DE GRUPOS / ROUND-ROBIN ================= -->
+        <div id="view-groups" class="hidden glass-card rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 9v12"/></svg>
+                <span>Fase de Grupos · Round-Robin</span>
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Todos contra todos (1 a 8 grupos o Liga única) con tabla automática, desempates H2H y pase directo a Llaves.
+              </p>
+            </div>
+          </div>
+
+          <!-- Panel de configuración sin selects nativos -->
+          <div class="p-3.5 rounded-2xl bg-slate-950/65 border border-slate-800/90 space-y-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <!-- Stepper Grupos -->
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold text-slate-400">Grupos:</span>
+                <div class="group-stepper" role="group" aria-label="Cantidad de grupos">
+                  <button id="group-count-dec" type="button" class="group-stepper-btn" aria-label="Menos grupos">-</button>
+                  <span id="group-count-val" class="group-stepper-val tabular-nums">2</span>
+                  <button id="group-count-inc" type="button" class="group-stepper-btn" aria-label="Más grupos">+</button>
+                </div>
+                <div class="hidden sm:flex items-center gap-1">
+                  <button type="button" data-group-preset="1" class="group-pill-btn text-[10px]">Liga (1)</button>
+                  <button type="button" data-group-preset="2" class="group-pill-btn text-[10px]">2G</button>
+                  <button type="button" data-group-preset="4" class="group-pill-btn text-[10px]">4G</button>
+                </div>
+              </div>
+
+              <!-- Stepper Clasifican -->
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold text-slate-400">Clasifican/grupo:</span>
+                <div class="group-stepper" role="group" aria-label="Clasificados por grupo">
+                  <button id="group-qualify-dec" type="button" class="group-stepper-btn" aria-label="Menos clasificados">-</button>
+                  <span id="group-qualify-val" class="group-stepper-val tabular-nums">2</span>
+                  <button id="group-qualify-inc" type="button" class="group-stepper-btn" aria-label="Más clasificados">+</button>
+                </div>
+              </div>
+
+              <!-- Toggle Formato Ida / Vuelta -->
+              <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-700/80" role="group" aria-label="Formato de jornadas">
+                <button id="group-leg-single" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">Solo Ida</button>
+                <button id="group-leg-double" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white">Ida y Vuelta</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-800/75">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer select-none">
+                <input id="group-draws-toggle" type="checkbox" class="w-4 h-4 accent-cyan-400 rounded cursor-pointer" checked />
+                <span>Permitir empates</span>
+              </label>
+
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                <span class="font-bold">Puntos:</span>
+                <label class="inline-flex items-center gap-1">
+                  <span class="text-emerald-300 font-extrabold">G</span>
+                  <input id="group-pts-win" type="number" min="0" max="10" value="3" class="group-pts-input" aria-label="Puntos por victoria" />
+                </label>
+                <label class="inline-flex items-center gap-1">
+                  <span class="text-amber-300 font-extrabold">E</span>
+                  <input id="group-pts-draw" type="number" min="0" max="10" value="1" class="group-pts-input" aria-label="Puntos por empate" />
+                </label>
+                <label class="inline-flex items-center gap-1">
+                  <span class="text-rose-300 font-extrabold">P</span>
+                  <input id="group-pts-loss" type="number" min="0" max="10" value="0" class="group-pts-input" aria-label="Puntos por derrota" />
+                </label>
+              </div>
+            </div>
+
+            <p id="groups-live-preview" class="text-[11px] font-bold text-cyan-200 bg-cyan-500/10 border border-cyan-400/25 rounded-xl px-3 py-1.5">
+              Agrega al menos 2 competidores a la izquierda para calcular la fase de grupos.
+            </p>
+          </div>
+
+          <!-- Botones de acción Grupos -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="generate-groups-btn"
+              type="button"
+              class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+              <span>Sortear Grupos</span>
+            </button>
+
+            <button
+              id="advance-groups-to-bracket-btn"
+              type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 font-bold text-xs sm:text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              <span id="advance-groups-label">Pasar clasificados a Llaves</span>
+            </button>
+
+            <button
+              id="groups-open-live-btn"
+              type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-bold text-xs sm:text-sm transition active:scale-95 flex items-center gap-2"
+              title="Publicar y abrir vista en vivo de grupos y llaves"
+            >
+              <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+              <span id="groups-open-live-label">Vista en Vivo</span>
+            </button>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                id="simulate-group-round-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Simular siguiente jornada"
+                aria-label="Simular siguiente jornada"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </button>
+
+              <button
+                id="reset-groups-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Reiniciar marcadores de grupos"
+                aria-label="Reiniciar marcadores de grupos"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+              </button>
+
+              <button
+                id="copy-groups-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Copiar tablas y resultados para WhatsApp"
+                aria-label="Copiar grupos para WhatsApp"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
+
+              <button
+                id="export-groups-excel-btn"
+                type="button"
+                class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Exportar posiciones y jornadas a Excel (.xlsx)"
+                aria-label="Exportar grupos a Excel (.xlsx)"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Banner de progreso / cierre -->
+          <div id="groups-summary-banner" class="hidden p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2"></div>
+
+          <!-- Filtros de grupo -->
+          <div id="groups-filter-bar" class="hidden flex flex-wrap items-center gap-1.5"></div>
+
+          <!-- Grid de grupos -->
+          <div id="groups-container" class="hidden grid grid-cols-1 gap-4"></div>
+
+          <div id="groups-empty" class="py-14 px-4 text-center rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/35">
+            <p class="text-sm font-bold text-slate-300">Aún no se ha sorteado la fase de grupos</p>
+            <p class="text-xs text-slate-500 mt-1">Configura el número de grupos arriba y pulsa <strong>Sortear Grupos</strong> (o envía los equipos desde la pestaña Equipos).</p>
           </div>
         </div>
 
@@ -665,7 +848,7 @@
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v1.3 Edición Estudio</span> · RDev × Gemini • Hub · Equipos Dinámicos, Salas Multi-Organizador y En Vivo
+    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 Edición Estudio</span> · RDev × Gemini • Hub · Equipos, Fase de Grupos Round-Robin, Llaves y En Vivo
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -676,6 +859,7 @@
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/audio.js"></script>
   <script src="./js/storage.js"></script>
+  <script src="./js/groups.js"></script>
   <script src="./js/rooms.js"></script>
   <script src="./js/app.js"></script>
 </body>

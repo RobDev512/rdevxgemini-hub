@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * TORNEO & EQUIPOS v1.0 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
+ * TORNEO & EQUIPOS v1.4 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
  * - localStorage (rdev_brackets_v1, rdev_brackets_presets_v1)
  * - Portapapeles para WhatsApp, respaldo JSON y Excel (.xlsx via SheetJS / CSV)
  * =========================================================================
@@ -77,6 +77,8 @@ window.BRACKETS_STORAGE = (function () {
       participants: state.participants,
       teamSettings: state.teamSettings,
       teams: state.teams,
+      groupSettings: state.groupSettings || null,
+      groupStage: state.groupStage || null,
       thirdPlaceEnabled: state.thirdPlaceEnabled,
       consolationEnabled: state.consolationEnabled,
       bracket: state.bracket,
@@ -336,10 +338,109 @@ window.BRACKETS_STORAGE = (function () {
     return exportCsvFallback(rows, base);
   }
 
+  function formatGroupsWhatsApp(state, summary) {
+    const gs = state && state.groupStage;
+    if (!gs || !Array.isArray(gs.groups) || !gs.groups.length) return '';
+    const groupsApi = window.BRACKETS_GROUPS;
+    const sum = summary || (groupsApi ? groupsApi.getGroupStageSummary(gs) : null);
+    if (!sum) return '';
+
+    const lines = ['*' + (state.title || 'Torneo & Equipos') + ' — Fase de Grupos*', ''];
+    sum.groupTables.forEach(function (gt) {
+      lines.push('*' + gt.group.name + '* (' + gt.played + '/' + gt.total + ' jugados)');
+      gt.standings.forEach(function (row) {
+        const dgText = row.dg > 0 ? ('+' + row.dg) : String(row.dg);
+        const qTag = row.qualified ? ' [Q]' : '';
+        lines.push(
+          '  ' + row.pos + '. ' + row.name + qTag + ' | ' + row.pts + ' pts' +
+          ' (PJ:' + row.pj + ' G:' + row.g + ' E:' + row.e + ' P:' + row.p + ' DG:' + dgText + ')'
+        );
+      });
+      const playedLines = [];
+      (gt.group.rounds || []).forEach(function (rnd) {
+        (rnd.matches || []).forEach(function (m) {
+          const played = groupsApi
+            ? groupsApi.isMatchPlayed(m, gs.config && gs.config.allowDraws)
+            : (m.scoreA !== '' && m.scoreA != null && m.scoreB !== '' && m.scoreB != null);
+          if (played) {
+            playedLines.push('  ' + rnd.label + ': ' + m.a.name + ' ' + m.scoreA + '-' + m.scoreB + ' ' + m.b.name);
+          }
+        });
+      });
+      if (playedLines.length) {
+        lines.push('  Resultados:');
+        lines.push.apply(lines, playedLines);
+      }
+      lines.push('');
+    });
+    return lines.join('\n').trim();
+  }
+
+  function exportGroupsExcel(state, summary) {
+    const gs = state && state.groupStage;
+    if (!gs || !Array.isArray(gs.groups) || !gs.groups.length) return { ok: false };
+    const groupsApi = window.BRACKETS_GROUPS;
+    const sum = summary || (groupsApi ? groupsApi.getGroupStageSummary(gs) : null);
+    if (!sum) return { ok: false };
+
+    const base = slugTitle(state.title) + '_grupos';
+    const standingsRows = [['Grupo', 'Pos', 'Equipo', 'PJ', 'G', 'E', 'P', 'GF', 'GC', 'DG', 'Pts', 'Clasifica']];
+    const matchRows = [['Grupo', 'Jornada', 'Local', 'Marcador A', 'Marcador B', 'Visitante', 'Estado']];
+
+    sum.groupTables.forEach(function (gt) {
+      gt.standings.forEach(function (row) {
+        standingsRows.push([
+          gt.group.name,
+          row.pos,
+          row.name,
+          row.pj,
+          row.g,
+          row.e,
+          row.p,
+          row.gf,
+          row.gc,
+          row.dg,
+          row.pts,
+          row.qualified ? 'Si' : 'No',
+        ]);
+      });
+
+      (gt.group.rounds || []).forEach(function (rnd) {
+        (rnd.matches || []).forEach(function (m) {
+          const played = groupsApi
+            ? groupsApi.isMatchPlayed(m, gs.config && gs.config.allowDraws)
+            : (m.scoreA !== '' && m.scoreA != null && m.scoreB !== '' && m.scoreB != null);
+          matchRows.push([
+            gt.group.name,
+            rnd.label,
+            m.a ? m.a.name : '',
+            m.scoreA !== '' && m.scoreA != null ? m.scoreA : '',
+            m.scoreB !== '' && m.scoreB != null ? m.scoreB : '',
+            m.b ? m.b.name : '',
+            played ? 'Jugado' : 'Pendiente',
+          ]);
+        });
+      });
+    });
+
+    if (window.XLSX && window.XLSX.utils) {
+      const wb = window.XLSX.utils.book_new();
+      const ws1 = window.XLSX.utils.aoa_to_sheet(standingsRows);
+      const ws2 = window.XLSX.utils.aoa_to_sheet(matchRows);
+      window.XLSX.utils.book_append_sheet(wb, ws1, 'Posiciones');
+      window.XLSX.utils.book_append_sheet(wb, ws2, 'Jornadas');
+      const filename = base + '.xlsx';
+      window.XLSX.writeFile(wb, filename);
+      return { ok: true, format: 'xlsx', filename: filename };
+    }
+
+    return exportCsvFallback(standingsRows.concat([[]], matchRows), base);
+  }
+
   function exportJSON(state) {
     const payload = {
       app: 'Torneo & Equipos',
-      version: 'v1.1',
+      version: 'v1.4',
       exportedAt: new Date().toISOString(),
       state: {
         title: state.title,
@@ -347,6 +448,8 @@ window.BRACKETS_STORAGE = (function () {
         participants: state.participants,
         teamSettings: state.teamSettings,
         teams: state.teams,
+        groupSettings: state.groupSettings || null,
+        groupStage: state.groupStage || null,
         thirdPlaceEnabled: state.thirdPlaceEnabled,
         consolationEnabled: state.consolationEnabled,
         bracket: state.bracket,
@@ -374,8 +477,10 @@ window.BRACKETS_STORAGE = (function () {
     savePresets: savePresets,
     copyTextReliable: copyTextReliable,
     formatTeamsWhatsApp: formatTeamsWhatsApp,
+    formatGroupsWhatsApp: formatGroupsWhatsApp,
     formatBracketWhatsApp: formatBracketWhatsApp,
     exportTeamsExcel: exportTeamsExcel,
+    exportGroupsExcel: exportGroupsExcel,
     exportBracketExcel: exportBracketExcel,
     exportJSON: exportJSON,
     parseImportedJSON: parseImportedJSON,

@@ -1,9 +1,10 @@
 /**
  * =========================================================================
- * TORNEO EN VIVO v1.3 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
+ * TORNEO EN VIVO v1.4 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
  * - Con ?room=CODIGO: consulta la sala Room_<CODIGO> cada 12s y permite arbitrar
  *   al Organizador dueño de la sala (o al Admin Maestro del Hub).
  * - Sin ?room=: conserva la compatibilidad con el torneo por defecto (App_brackets).
+ * - Soporta Fase de Grupos / Round-Robin en vivo y Llaves de Eliminación Directa.
  * =========================================================================
  */
 (function () {
@@ -11,6 +12,7 @@
 
   const AUDIO = window.BRACKETS_AUDIO;
   const STORAGE = window.BRACKETS_STORAGE;
+  const GROUPS = window.BRACKETS_GROUPS;
   const ROOMS = window.BRACKETS_ROOMS;
   const REFRESH_INTERVAL_MS = 12000;
   const roomCodeParam = ROOMS
@@ -25,6 +27,8 @@
   let scoreSaveTimer = null;
   let refreshTimer = null;
   let connectorRaf = null;
+  let liveGroupFilter = 'all';
+  const liveJornadaByGroup = {};
 
   const TEAM_COLORS = ['#818cf8', '#22d3ee', '#34d399', '#fbbf24', '#fb7185', '#c084fc', '#fb923c', '#2dd4bf'];
 
@@ -56,6 +60,11 @@
     liveUpNextSection: document.getElementById('live-up-next-section'),
     liveUpNextCount: document.getElementById('live-up-next-count'),
     liveUpNextGrid: document.getElementById('live-up-next-grid'),
+
+    liveGroupsSection: document.getElementById('live-groups-section'),
+    liveGroupsProgress: document.getElementById('live-groups-progress'),
+    liveGroupsFilterBar: document.getElementById('live-groups-filter-bar'),
+    liveGroupsGrid: document.getElementById('live-groups-grid'),
 
     liveBracketSection: document.getElementById('live-bracket-section'),
     liveModeHint: document.getElementById('live-mode-hint'),
@@ -378,7 +387,9 @@
       const isTbd = !entrant;
       const cls = 'bracket-slot' + (won ? ' is-winner' : '') + (lost ? ' is-loser' : '') + (isBye ? ' is-bye' : '') + (isTbd ? ' is-tbd' : '');
       const label = isTbd ? 'Por definir' : (isBye ? 'BYE' : entrant.name);
-      const seedText = entrant && entrant.seed && !isBye ? String(entrant.seed) : '–';
+      const seedText = entrant && !isBye
+        ? (entrant.groupTag ? String(entrant.groupTag) : (entrant.seed ? String(entrant.seed) : '–'))
+        : '–';
       const canAct = admin && ready && !isBye && !isTbd;
       const membersText = (!isTbd && !isBye && Array.isArray(entrant.members) && entrant.members.length)
         ? entrant.members.join(' · ')
@@ -472,30 +483,52 @@
   }
 
   function renderUpNext() {
-    if (!active || !active.bracket) {
+    const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
+    const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
+    if (!hasBracket && !hasGroups) {
       el.liveUpNextSection.classList.add('hidden');
       return;
     }
     const items = [];
-    const b = active.bracket;
-    b.rounds.forEach(function (rnd, rIdx) {
-      rnd.matches.forEach(function (m, mIdx) {
-        if (m.a && m.b && !m.a.bye && !m.b.bye && !m.winner) {
-          items.push({ label: rnd.label, tree: 'main', r: rIdx, m: mIdx, match: m, color: 'cyan' });
+    if (hasGroups) {
+      const gs = active.groupStage;
+      const allowDraws = gs.config && gs.config.allowDraws !== false;
+      gs.groups.forEach(function (g) {
+        const rounds = Array.isArray(g.rounds) ? g.rounds : [];
+        for (let r = 0; r < rounds.length; r++) {
+          const pending = (rounds[r].matches || []).filter(function (m) {
+            return m.a && m.b && !GROUPS.isMatchPlayed(m, allowDraws);
+          });
+          if (pending.length) {
+            pending.forEach(function (m) {
+              items.push({ label: g.name + ' · ' + rounds[r].label, match: m, color: 'cyan' });
+            });
+            break;
+          }
         }
       });
-    });
-    if (active.thirdPlaceEnabled !== false && b.thirdPlace && b.thirdPlace.a && b.thirdPlace.b && !b.thirdPlace.winner) {
-      items.push({ label: '3er Lugar', tree: 'third', r: 0, m: 0, match: b.thirdPlace, color: 'amber' });
     }
-    if (active.consolationEnabled !== false && b.consolation && Array.isArray(b.consolation.rounds)) {
-      b.consolation.rounds.forEach(function (rnd, rIdx) {
+    if (hasBracket) {
+      const b = active.bracket;
+      b.rounds.forEach(function (rnd, rIdx) {
         rnd.matches.forEach(function (m, mIdx) {
           if (m.a && m.b && !m.a.bye && !m.b.bye && !m.winner) {
-            items.push({ label: rnd.label, tree: 'cons', r: rIdx, m: mIdx, match: m, color: 'purple' });
+            items.push({ label: rnd.label, tree: 'main', r: rIdx, m: mIdx, match: m, color: 'cyan' });
           }
         });
       });
+      if (active.thirdPlaceEnabled !== false && b.thirdPlace && b.thirdPlace.a && b.thirdPlace.b && !b.thirdPlace.winner) {
+        items.push({ label: '3er Lugar', tree: 'third', r: 0, m: 0, match: b.thirdPlace, color: 'amber' });
+      }
+      if (active.consolationEnabled !== false && b.consolation && Array.isArray(b.consolation.rounds)) {
+        b.consolation.rounds.forEach(function (rnd, rIdx) {
+          rnd.matches.forEach(function (m, mIdx) {
+            if (m.a && m.b && !m.a.bye && !m.b.bye && !m.winner) {
+              items.push({ label: rnd.label, tree: 'cons', r: rIdx, m: mIdx, match: m, color: 'purple' });
+            }
+          });
+        });
+      }
     }
 
     el.liveUpNextSection.classList.toggle('hidden', items.length === 0);
@@ -516,6 +549,155 @@
             '<p class="font-extrabold text-white truncate">' + escapeHtml(m.b.name) + '<span class="text-slate-400 font-medium">' + escapeHtml(bMem) + '</span></p>' +
           '</div>' +
         '</div>'
+      );
+    }).join('');
+  }
+
+  function buildLiveStandingsRowsHtml(standings) {
+    return standings.map(function (row) {
+      const dgStr = row.dg > 0 ? ('+' + row.dg) : String(row.dg);
+      const dgCls = row.dg > 0 ? 'text-emerald-300' : (row.dg < 0 ? 'text-rose-300' : 'text-slate-400');
+      const formHtml = row.form.length
+        ? '<span class="form-strip">' + row.form.map(function (f) {
+            const cls = f === 'W' ? 'is-w' : (f === 'D' ? 'is-d' : 'is-l');
+            const lbl = f === 'W' ? 'G' : (f === 'D' ? 'E' : 'P');
+            return '<span class="form-dot ' + cls + '">' + lbl + '</span>';
+          }).join('') + '</span>'
+        : '<span class="text-slate-600">-</span>';
+      return (
+        '<tr class="' + (row.qualified ? 'is-qualified' : '') + '">' +
+          '<td><span class="pos-badge' + (row.qualified ? ' is-q' : '') + '">' + row.pos + '</span></td>' +
+          '<td class="col-team" title="' + escapeHtml(row.name) + '">' + escapeHtml(row.name) + '</td>' +
+          '<td>' + row.pj + '</td>' +
+          '<td class="text-emerald-300/90 font-semibold">' + row.g + '</td>' +
+          '<td class="text-amber-200/80">' + row.e + '</td>' +
+          '<td class="text-rose-300/80">' + row.p + '</td>' +
+          '<td>' + row.gf + '</td>' +
+          '<td>' + row.gc + '</td>' +
+          '<td class="font-bold ' + dgCls + '">' + dgStr + '</td>' +
+          '<td class="font-black text-white text-xs">' + row.pts + '</td>' +
+          '<td>' + formHtml + '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  }
+
+  function refreshLiveGroupStandingsInPlace(gIdx) {
+    if (!GROUPS || !active || !active.groupStage || !el.liveGroupsGrid) return;
+    const summary = GROUPS.getGroupStageSummary(active.groupStage);
+    const gt = summary.groupTables[gIdx];
+    if (!gt) return;
+    const tbody = el.liveGroupsGrid.querySelector('[data-live-standings-body="' + gIdx + '"]');
+    if (tbody) tbody.innerHTML = buildLiveStandingsRowsHtml(gt.standings);
+    const prog = el.liveGroupsGrid.querySelector('[data-live-group-progress="' + gIdx + '"]');
+    if (prog) prog.textContent = gt.played + '/' + gt.total + ' jugados';
+    if (el.liveGroupsProgress) el.liveGroupsProgress.textContent = summary.playedMatches + '/' + summary.totalMatches + ' jugados';
+  }
+
+  function renderGroups() {
+    if (!el.liveGroupsSection || !el.liveGroupsGrid) return;
+    const gs = active && active.groupStage;
+    const hasGroups = Boolean(GROUPS && gs && Array.isArray(gs.groups) && gs.groups.length > 0);
+    el.liveGroupsSection.classList.toggle('hidden', !hasGroups);
+    if (!hasGroups) {
+      el.liveGroupsGrid.innerHTML = '';
+      if (el.liveGroupsFilterBar) el.liveGroupsFilterBar.classList.add('hidden');
+      return;
+    }
+
+    const admin = canReferee();
+    const allowDraws = gs.config && gs.config.allowDraws !== false;
+    const summary = GROUPS.getGroupStageSummary(gs);
+    if (el.liveGroupsProgress) el.liveGroupsProgress.textContent = summary.playedMatches + '/' + summary.totalMatches + ' jugados';
+
+    const gCount = gs.groups.length;
+    if (liveGroupFilter !== 'all' && !gs.groups.some(function (_, idx) { return String(idx) === liveGroupFilter; })) {
+      liveGroupFilter = 'all';
+    }
+    if (el.liveGroupsFilterBar) {
+      el.liveGroupsFilterBar.classList.toggle('hidden', gCount <= 1);
+      if (gCount > 1) {
+        const pills = ['<button type="button" data-lg-filter="all" class="group-pill-btn' + (liveGroupFilter === 'all' ? ' is-active' : '') + '">Todos (' + gCount + ')</button>'];
+        gs.groups.forEach(function (g, idx) {
+          pills.push('<button type="button" data-lg-filter="' + idx + '" class="group-pill-btn' + (liveGroupFilter === String(idx) ? ' is-active' : '') + '">' + escapeHtml(g.name) + '</button>');
+        });
+        el.liveGroupsFilterBar.innerHTML = pills.join('');
+      }
+    }
+
+    el.liveGroupsGrid.className = (gCount > 1 && liveGroupFilter === 'all')
+      ? 'grid grid-cols-1 xl:grid-cols-2 gap-4'
+      : 'grid grid-cols-1 gap-4';
+
+    el.liveGroupsGrid.innerHTML = summary.groupTables.map(function (gt, gIdx) {
+      if (liveGroupFilter !== 'all' && liveGroupFilter !== String(gIdx)) return '';
+      const group = gt.group;
+      const rounds = Array.isArray(group.rounds) ? group.rounds : [];
+      if (liveJornadaByGroup[gIdx] == null || liveJornadaByGroup[gIdx] >= rounds.length) {
+        liveJornadaByGroup[gIdx] = 0;
+      }
+      const activeR = liveJornadaByGroup[gIdx];
+      const currentRound = rounds[activeR];
+
+      const jornadaTabsHtml = rounds.map(function (rnd, rIdx) {
+        const isAct = rIdx === activeR;
+        const doneCount = rnd.matches.filter(function (m) { return GROUPS.isMatchPlayed(m, allowDraws); }).length;
+        const isDone = doneCount === rnd.matches.length && rnd.matches.length > 0;
+        const labelShort = 'J' + (rIdx + 1) + (gs.config && gs.config.doubleRound ? (rnd.leg === 2 ? 'V' : 'I') : '');
+        return (
+          '<button type="button" data-lg-jornada="' + gIdx + '" data-lg-ridx="' + rIdx + '" class="group-pill-btn text-[10px] py-1 px-2' + (isAct ? ' is-active' : '') + '"' +
+          (isDone && !isAct ? ' style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;"' : '') + '>' +
+            labelShort +
+          '</button>'
+        );
+      }).join('');
+
+      const matchesHtml = currentRound
+        ? currentRound.matches.map(function (m, mIdx) {
+            const played = GROUPS.isMatchPlayed(m, allowDraws);
+            const warn = GROUPS.isMatchDrawBlocked(m, allowDraws);
+            const sA = GROUPS.parseScore(m.scoreA);
+            const sB = GROUPS.parseScore(m.scoreB);
+            const aWin = played && sA > sB;
+            const bWin = played && sB > sA;
+            return (
+              '<div class="group-match-row' + (played ? ' is-played' : '') + (warn ? ' is-draw-warn' : '') + '" data-lg-row="' + gIdx + '_' + activeR + '_' + mIdx + '">' +
+                '<button type="button" class="group-team-btn is-home' + (aWin ? ' is-winner' : '') + '" disabled>' + escapeHtml(m.a.name) + '</button>' +
+                '<input type="number" min="0" max="99" class="group-score-input" data-lg-score="' + gIdx + '" data-lg-ridx="' + activeR + '" data-lg-midx="' + mIdx + '" data-lg-side="a" value="' + escapeHtml(m.scoreA == null ? '' : m.scoreA) + '" placeholder="-"' + (admin ? '' : ' disabled') + ' />' +
+                '<span class="text-[10px] font-black text-slate-500">vs</span>' +
+                '<input type="number" min="0" max="99" class="group-score-input" data-lg-score="' + gIdx + '" data-lg-ridx="' + activeR + '" data-lg-midx="' + mIdx + '" data-lg-side="b" value="' + escapeHtml(m.scoreB == null ? '' : m.scoreB) + '" placeholder="-"' + (admin ? '' : ' disabled') + ' />' +
+                '<button type="button" class="group-team-btn is-away' + (bWin ? ' is-winner' : '') + '" disabled>' + escapeHtml(m.b.name) + '</button>' +
+                '<span class="w-4"></span>' +
+              '</div>'
+            );
+          }).join('')
+        : '';
+
+      return (
+        '<article class="group-card">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2">' +
+              '<span class="w-6 h-6 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-black inline-flex items-center justify-center">' + escapeHtml(group.letter) + '</span>' +
+              '<h3 class="text-sm font-black text-white">' + escapeHtml(group.name) + '</h3>' +
+            '</div>' +
+            '<span data-live-group-progress="' + gIdx + '" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 tabular-nums">' + gt.played + '/' + gt.total + ' jugados</span>' +
+          '</div>' +
+          '<div class="group-table-wrap custom-scroll">' +
+            '<table class="group-table">' +
+              '<thead><tr>' +
+                '<th>#</th><th class="col-team">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>Pts</th><th>Racha</th>' +
+              '</tr></thead>' +
+              '<tbody data-live-standings-body="' + gIdx + '">' + buildLiveStandingsRowsHtml(gt.standings) + '</tbody>' +
+            '</table>' +
+          '</div>' +
+          '<div class="space-y-2 pt-1">' +
+            '<div class="flex flex-wrap items-center justify-between gap-1.5">' +
+              '<p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">' + escapeHtml(currentRound ? currentRound.label : 'Jornadas') + '</p>' +
+              '<div class="flex flex-wrap gap-1">' + jornadaTabsHtml + '</div>' +
+            '</div>' +
+            '<div class="space-y-1.5">' + matchesHtml + '</div>' +
+          '</div>' +
+        '</article>'
       );
     }).join('');
   }
@@ -549,22 +731,33 @@
 
   function renderAll() {
     updateRoleUI();
-    if (!active || !active.bracket || !Array.isArray(active.bracket.rounds)) {
+    const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
+    const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
+    if (!hasBracket && !hasGroups) {
       el.liveEmpty.classList.remove('hidden');
       el.liveChampionBanner.classList.add('hidden');
       el.liveUpNextSection.classList.add('hidden');
+      if (el.liveGroupsSection) el.liveGroupsSection.classList.add('hidden');
       el.liveBracketSection.classList.add('hidden');
       renderTeams();
       return;
     }
 
     el.liveEmpty.classList.add('hidden');
-    el.liveBracketSection.classList.remove('hidden');
     el.liveTitle.textContent = active.title || 'Torneo en Vivo';
     document.title = (active.title || 'Torneo en Vivo') + ' · EN VIVO';
 
-    const b = active.bracket;
     renderUpNext();
+    renderGroups();
+
+    el.liveBracketSection.classList.toggle('hidden', !hasBracket);
+    if (!hasBracket) {
+      el.liveChampionBanner.classList.add('hidden');
+      renderTeams();
+      return;
+    }
+
+    const b = active.bracket;
     renderTreeInto(el.liveBracketBoard, b.rounds, 'main', false);
 
     const showThird = active.thirdPlaceEnabled !== false && b.thirdPlace;
@@ -611,7 +804,9 @@
 
   async function fetchLiveData(manual) {
     if (isSaving) return;
-    if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('bracket-score-input')) {
+    if (document.activeElement && document.activeElement.classList &&
+        (document.activeElement.classList.contains('bracket-score-input') ||
+         document.activeElement.classList.contains('group-score-input'))) {
       return;
     }
 
@@ -662,7 +857,7 @@
 
     // Respaldo local si aún no se sube a Sheets
     const local = STORAGE.loadState();
-    if (local && local.bracket) {
+    if (local && (local.bracket || local.groupStage)) {
       active = local;
       el.liveUpdatedAt.textContent = 'Copia local (aún no en Sheets)';
       renderAll();
@@ -723,6 +918,60 @@
       container.addEventListener('click', onPick);
       container.addEventListener('input', onScore);
     });
+
+    if (el.liveGroupsFilterBar) {
+      el.liveGroupsFilterBar.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-lg-filter]');
+        if (!btn) return;
+        liveGroupFilter = btn.getAttribute('data-lg-filter') || 'all';
+        renderGroups();
+      });
+    }
+
+    if (el.liveGroupsGrid) {
+      el.liveGroupsGrid.addEventListener('click', function (e) {
+        const jBtn = e.target.closest('[data-lg-jornada]');
+        if (!jBtn) return;
+        const gIdx = parseInt(jBtn.getAttribute('data-lg-jornada'), 10);
+        const rIdx = parseInt(jBtn.getAttribute('data-lg-ridx'), 10);
+        liveJornadaByGroup[gIdx] = rIdx;
+        renderGroups();
+      });
+
+      el.liveGroupsGrid.addEventListener('input', function (e) {
+        if (!canReferee() || !GROUPS || !active || !active.groupStage) return;
+        const inp = e.target.closest('[data-lg-score]');
+        if (!inp) return;
+        const gIdx = parseInt(inp.getAttribute('data-lg-score'), 10);
+        const rIdx = parseInt(inp.getAttribute('data-lg-ridx'), 10);
+        const mIdx = parseInt(inp.getAttribute('data-lg-midx'), 10);
+        const side = inp.getAttribute('data-lg-side');
+        const match = active.groupStage.groups[gIdx] &&
+          active.groupStage.groups[gIdx].rounds[rIdx] &&
+          active.groupStage.groups[gIdx].rounds[rIdx].matches[mIdx];
+        if (!match) return;
+        if (side === 'a') match.scoreA = inp.value;
+        else match.scoreB = inp.value;
+
+        const allowDraws = active.groupStage.config && active.groupStage.config.allowDraws !== false;
+        const rowEl = el.liveGroupsGrid.querySelector('[data-lg-row="' + gIdx + '_' + rIdx + '_' + mIdx + '"]');
+        if (rowEl) {
+          const played = GROUPS.isMatchPlayed(match, allowDraws);
+          const warn = GROUPS.isMatchDrawBlocked(match, allowDraws);
+          rowEl.classList.toggle('is-played', played);
+          rowEl.classList.toggle('is-draw-warn', warn);
+          const sA = GROUPS.parseScore(match.scoreA);
+          const sB = GROUPS.parseScore(match.scoreB);
+          const homeBtn = rowEl.querySelector('.group-team-btn.is-home');
+          const awayBtn = rowEl.querySelector('.group-team-btn.is-away');
+          if (homeBtn) homeBtn.classList.toggle('is-winner', played && sA > sB);
+          if (awayBtn) awayBtn.classList.toggle('is-winner', played && sB > sA);
+        }
+        refreshLiveGroupStandingsInPlace(gIdx);
+        clearTimeout(scoreSaveTimer);
+        scoreSaveTimer = setTimeout(pushLiveUpdate, 900);
+      });
+    }
   }
 
   function init() {
