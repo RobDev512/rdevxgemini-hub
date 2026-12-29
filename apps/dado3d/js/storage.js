@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.3 · PERSISTENCIA, MAZOS Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v1.4 · PERSISTENCIA, MAZOS, MESA Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
+ * - Modo mesa: table (HP, rondas, temporizador) y jugadores sanitizados
  * - Mazos temáticos compartibles por enlace (#deck=), sin repetición
  * - Apariencia persistida: diceSkin, tableMat, diceAccent
  * - Reglas y Macros RPG: critThreshold, critRule, targetDC, keepCount, macros
@@ -223,10 +224,36 @@ window.DADO_STORAGE = (function () {
     return [legacyDeck].concat(starter);
   }
 
+  function cleanTable(raw) {
+    if (window.DADO_TABLE && typeof window.DADO_TABLE.sanitizeTableConfig === 'function') {
+      return window.DADO_TABLE.sanitizeTableConfig(raw);
+    }
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    return {
+      hpMode: obj.hpMode !== false,
+      startingHp: Number.isFinite(Number(obj.startingHp)) ? Math.max(1, Math.min(999, Math.round(Number(obj.startingHp)))) : 20,
+      round: Number.isFinite(Number(obj.round)) ? Math.max(1, Math.round(Number(obj.round))) : 1,
+      timerSeconds: Number.isFinite(Number(obj.timerSeconds)) ? Math.max(0, Math.min(600, Math.round(Number(obj.timerSeconds)))) : 30,
+      autoStartTimer: Boolean(obj.autoStartTimer),
+      autoAdvanceOnTimeout: Boolean(obj.autoAdvanceOnTimeout),
+    };
+  }
+
+  function cleanPlayers(list, defaultHp) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, 24).map(function (p, idx) {
+      if (window.DADO_TABLE && typeof window.DADO_TABLE.sanitizePlayer === 'function') {
+        return window.DADO_TABLE.sanitizePlayer(p, idx, defaultHp);
+      }
+      return p && typeof p === 'object' ? Object.assign({}, p) : { id: 'pl_' + idx, name: 'Jugador ' + (idx + 1), score: 0, lastRoll: null };
+    });
+  }
+
   function getDefaultState() {
     const starterDecks = window.DADO_DECKS && typeof window.DADO_DECKS.getStarterDecks === 'function'
       ? window.DADO_DECKS.getStarterDecks()
       : [];
+    const tableCfg = cleanTable(null);
     return {
       title: 'Dado 3D · Mesa de Retos',
       tray: [6, 6],
@@ -243,13 +270,14 @@ window.DADO_STORAGE = (function () {
       activeDeckId: starterDecks.length ? starterDecks[0].id : 'all',
       noRepeatDeck: true,
       drawnCardIds: {},
+      table: tableCfg,
       diceSkin: 'classic',
       tableMat: 'studio',
       diceAccent: 'by_type',
       autoChallenge: false,
       challengePack: 'all',
       soundEnabled: true,
-      players: DEFAULT_PLAYERS.map(function (p) { return Object.assign({}, p); }),
+      players: cleanPlayers(DEFAULT_PLAYERS, tableCfg.startingHp),
       turnIdx: 0,
       challenges: DEFAULT_CHALLENGES.map(function (c) { return Object.assign({}, c); }),
       history: [],
@@ -268,6 +296,8 @@ window.DADO_STORAGE = (function () {
         ? migrateLegacyChallengesToDecks(legacyChallenges)
         : cleanDecks(parsed.decks);
       const activeDeckId = resolveActiveDeckId(parsed.activeDeckId, decks);
+      const tableCfg = cleanTable(parsed.table);
+      const rawPlayers = Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [];
       return {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim().slice(0, 48) : base.title,
         tray: Array.isArray(parsed.tray) && parsed.tray.length
@@ -284,13 +314,14 @@ window.DADO_STORAGE = (function () {
         activeDeckId: activeDeckId,
         noRepeatDeck: parsed.noRepeatDeck !== false,
         drawnCardIds: cleanDrawnCardIds(parsed.drawnCardIds),
+        table: tableCfg,
         diceSkin: cleanSkin(parsed.diceSkin),
         tableMat: cleanMat(parsed.tableMat),
         diceAccent: cleanAccent(parsed.diceAccent),
         autoChallenge: Boolean(parsed.autoChallenge),
         challengePack: PACK_LABELS[parsed.challengePack] ? parsed.challengePack : 'all',
         soundEnabled: parsed.soundEnabled !== false,
-        players: Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [],
+        players: cleanPlayers(rawPlayers, tableCfg.startingHp),
         turnIdx: Number.isInteger(parsed.turnIdx) ? Math.max(0, parsed.turnIdx) : 0,
         challenges: legacyChallenges,
         history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY) : [],
@@ -303,6 +334,7 @@ window.DADO_STORAGE = (function () {
   function saveState(state) {
     try {
       const decks = cleanDecks(state.decks);
+      const tableCfg = cleanTable(state.table);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         title: state.title,
         tray: state.tray,
@@ -317,13 +349,14 @@ window.DADO_STORAGE = (function () {
         activeDeckId: resolveActiveDeckId(state.activeDeckId, decks),
         noRepeatDeck: state.noRepeatDeck !== false,
         drawnCardIds: cleanDrawnCardIds(state.drawnCardIds),
+        table: tableCfg,
         diceSkin: cleanSkin(state.diceSkin),
         tableMat: cleanMat(state.tableMat),
         diceAccent: cleanAccent(state.diceAccent),
         autoChallenge: state.autoChallenge,
         challengePack: state.challengePack,
         soundEnabled: state.soundEnabled,
-        players: state.players,
+        players: cleanPlayers(state.players, tableCfg.startingHp),
         turnIdx: state.turnIdx,
         challenges: state.challenges,
         history: Array.isArray(state.history) ? state.history.slice(0, MAX_HISTORY) : [],
@@ -338,7 +371,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.3',
+      version: 'v1.4',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });

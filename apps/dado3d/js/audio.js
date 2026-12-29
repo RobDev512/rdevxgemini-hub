@@ -1,7 +1,7 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.1 · AUDIO PROCEDURAL WEB AUDIO (window.DADO_AUDIO)
- * - Sacudida de dados, rebotes dependientes de intensidad y material, crítico y pifia
+ * DADO 3D & RETOS v1.4 · AUDIO PROCEDURAL WEB AUDIO (window.DADO_AUDIO)
+ * - Sacudida de dados, rebotes dependientes de intensidad y material, crítico, pifia y temporizador
  * =========================================================================
  */
 window.DADO_AUDIO = (function () {
@@ -134,6 +134,15 @@ window.DADO_AUDIO = (function () {
     tone(190, 120, 0.34, 'triangle', 0.1, 0.16);
   }
 
+  function playTimerTick() {
+    tone(880, 620, 0.04, 'sine', 0.065, 0);
+  }
+
+  function playTimerEnd() {
+    tone(660, 660, 0.14, 'triangle', 0.11, 0);
+    tone(440, 330, 0.28, 'triangle', 0.12, 0.15);
+  }
+
   return {
     unlock,
     setEnabled,
@@ -146,5 +155,7 @@ window.DADO_AUDIO = (function () {
     playResult,
     playCrit,
     playFumble,
+    playTimerTick,
+    playTimerEnd,
   };
 })();

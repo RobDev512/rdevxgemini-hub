@@ -1,11 +1,11 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.3 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * DADO 3D & RETOS v1.4 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
  * - Dados 3D interactivos (D4..D20, hasta 12, modificador -99..+99)
+ * - Modo Mesa: puntuaciones, contadores de vida HP, rondas y temporizador
  * - Mazos de retos temáticos editables y compartibles por enlace (#deck=)
  * - Macros RPG: parser de fórmulas, ventaja/desventaja, kh/kl, críticos y CD
  * - 6 materiales/skins PBR (madera, cristal, metal, neón, mármol, clásico) y 6 tapetes 3D
- * - Gestión de turnos, puntajes, iniciativa automática y estadísticas
  * - Historial, WhatsApp, JSON y Auto-Sync Admin (App_dado3d)
  * =========================================================================
  */
@@ -16,6 +16,7 @@
   const SKINS = window.DADO_SKINS;
   const MACROS = window.DADO_MACROS;
   const DECKS = window.DADO_DECKS;
+  const TABLE = window.DADO_TABLE;
   const ENGINE = window.DADO_ENGINE;
   const STORAGE = window.DADO_STORAGE;
   const MAX_DICE = 12;
@@ -29,6 +30,9 @@
   let macroCatFilter = 'all';
   let sharedDeckPreview = null;
   let deckDraftTheme = 'fiesta';
+  let timerRemaining = 30;
+  let timerRunning = false;
+  let timerIntervalId = null;
   let macroDraft = {
     cat: 'ataque',
     mode: 'normal',
@@ -39,6 +43,7 @@
   const el = {
     editableTitle: document.getElementById('editable-title'),
     clearHistoryBtn: document.getElementById('clear-history-btn'),
+    openTableBtn: document.getElementById('open-table-btn'),
     openStyleBtn: document.getElementById('open-style-btn'),
     openDataBtn: document.getElementById('open-data-btn'),
     soundToggleBtn: document.getElementById('sound-toggle-btn'),
@@ -133,6 +138,15 @@
     macroPinnedToggle: document.getElementById('macro-pinned-toggle'),
 
     currentPlayerName: document.getElementById('current-player-name'),
+    roundPill: document.getElementById('round-pill'),
+    panelOpenTableBtn: document.getElementById('panel-open-table-btn'),
+    timerDisplay: document.getElementById('timer-display'),
+    timerToggleBtn: document.getElementById('timer-toggle-btn'),
+    timerResetBtn: document.getElementById('timer-reset-btn'),
+    timerProgressFill: document.getElementById('timer-progress-fill'),
+    timerPresetsRow: document.getElementById('timer-presets-row'),
+    hpModeToggle: document.getElementById('hp-mode-toggle'),
+    resetMatchBtn: document.getElementById('reset-match-btn'),
     nextTurnBtn: document.getElementById('next-turn-btn'),
     rollInitiativeBtn: document.getElementById('roll-initiative-btn'),
     clearPlayersBtn: document.getElementById('clear-players-btn'),
@@ -140,6 +154,28 @@
     playerInput: document.getElementById('player-input'),
     playersList: document.getElementById('players-list'),
     playersEmpty: document.getElementById('players-empty'),
+
+    tableModeModal: document.getElementById('table-mode-modal'),
+    tableCloseX: document.getElementById('table-close-x'),
+    tableDoneBtn: document.getElementById('table-done-btn'),
+    tableRoundBadge: document.getElementById('table-round-badge'),
+    tableLeaderPill: document.getElementById('table-leader-pill'),
+    tableActiveTurnLabel: document.getElementById('table-active-turn-label'),
+    tableNextTurnBtn: document.getElementById('table-next-turn-btn'),
+    tableRollBtn: document.getElementById('table-roll-btn'),
+    tableResetBtn: document.getElementById('table-reset-btn'),
+    tableModalTimer: document.getElementById('table-modal-timer'),
+    tableTimerToggleBtn: document.getElementById('table-timer-toggle-btn'),
+    tableTimerResetBtn: document.getElementById('table-timer-reset-btn'),
+    tableAutostartToggle: document.getElementById('table-autostart-toggle'),
+    tableAutoadvanceToggle: document.getElementById('table-autoadvance-toggle'),
+    tableHpModeRow: document.getElementById('table-hp-mode-row'),
+    tableHpPresetsRow: document.getElementById('table-hp-presets-row'),
+    tableTimerPresetsRow: document.getElementById('table-timer-presets-row'),
+    tableAddPlayerForm: document.getElementById('table-add-player-form'),
+    tablePlayerInput: document.getElementById('table-player-input'),
+    tablePlayersGrid: document.getElementById('table-players-grid'),
+    tablePlayersEmpty: document.getElementById('table-players-empty'),
 
     sharedDeckBanner: document.getElementById('shared-deck-banner'),
     sharedDeckLabel: document.getElementById('shared-deck-label'),
@@ -360,37 +396,309 @@
     }).join('');
   }
 
+  function ensureTableConfig() {
+    state.table = TABLE ? TABLE.sanitizeTableConfig(state.table) : {
+      hpMode: true, startingHp: 20, round: 1, timerSeconds: 30, autoStartTimer: false, autoAdvanceOnTimeout: false,
+    };
+    return state.table;
+  }
+
+  function formatTimerText(secs) {
+    if (TABLE && typeof TABLE.formatTime === 'function') return TABLE.formatTime(secs);
+    const s = Math.max(0, Math.floor(Number(secs) || 0));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function stopTimerInterval() {
+    if (timerIntervalId !== null) {
+      clearInterval(timerIntervalId);
+      timerIntervalId = null;
+    }
+    timerRunning = false;
+  }
+
+  function renderTimerUI() {
+    const cfg = ensureTableConfig();
+    const hasTimer = cfg.timerSeconds > 0;
+    const text = hasTimer ? formatTimerText(timerRemaining) : 'Off';
+    if (el.timerDisplay) {
+      el.timerDisplay.textContent = text;
+      el.timerDisplay.className = 'text-sm font-black tabular-nums ' + (
+        !hasTimer ? 'text-slate-500' : (timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200'))
+      );
+    }
+    if (el.tableModalTimer) {
+      el.tableModalTimer.textContent = text;
+      el.tableModalTimer.className = 'text-3xl font-black tabular-nums leading-none mt-0.5 ' + (
+        !hasTimer ? 'text-slate-500' : (timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200'))
+      );
+    }
+    if (el.timerProgressFill) {
+      const pct = hasTimer ? Math.max(0, Math.min(100, (timerRemaining / cfg.timerSeconds) * 100)) : 0;
+      el.timerProgressFill.style.width = pct + '%';
+      el.timerProgressFill.className = 'timer-bar-fill' + (
+        hasTimer && timerRemaining <= 5 ? ' is-danger' : (hasTimer && timerRemaining <= 10 ? ' is-warn' : '')
+      );
+    }
+    const btnLabel = timerRunning ? 'Pausar' : 'Iniciar';
+    if (el.timerToggleBtn) {
+      el.timerToggleBtn.textContent = btnLabel;
+      el.timerToggleBtn.disabled = !hasTimer;
+    }
+    if (el.tableTimerToggleBtn) {
+      el.tableTimerToggleBtn.textContent = btnLabel;
+      el.tableTimerToggleBtn.disabled = !hasTimer;
+    }
+    if (el.timerResetBtn) el.timerResetBtn.disabled = !hasTimer;
+    if (el.tableTimerResetBtn) el.tableTimerResetBtn.disabled = !hasTimer;
+
+    const compactPresets = [0, 15, 30, 60, 90];
+    if (el.timerPresetsRow) {
+      el.timerPresetsRow.innerHTML = compactPresets.map(function (s) {
+        const active = cfg.timerSeconds === s;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-timer="' + s + '">' + (s === 0 ? 'Off' : (s + 's')) + '</button>';
+      }).join('');
+    }
+    if (el.tableTimerPresetsRow && TABLE) {
+      el.tableTimerPresetsRow.innerHTML = TABLE.TIMER_PRESETS.map(function (s) {
+        const active = cfg.timerSeconds === s;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-timer="' + s + '">' + (s === 0 ? 'Off' : (s + 's')) + '</button>';
+      }).join('');
+    }
+  }
+
+  function startTimer() {
+    const cfg = ensureTableConfig();
+    if (cfg.timerSeconds <= 0) return;
+    stopTimerInterval();
+    if (timerRemaining <= 0) timerRemaining = cfg.timerSeconds;
+    timerRunning = true;
+    renderTimerUI();
+    timerIntervalId = setInterval(function () {
+      timerRemaining = Math.max(0, timerRemaining - 1);
+      if (timerRemaining > 0 && timerRemaining <= 5 && AUDIO && typeof AUDIO.playTimerTick === 'function') {
+        AUDIO.playTimerTick();
+      }
+      renderTimerUI();
+      if (timerRemaining <= 0) {
+        stopTimerInterval();
+        if (AUDIO && typeof AUDIO.playTimerEnd === 'function') AUDIO.playTimerEnd();
+        renderTimerUI();
+        showToast('Tiempo agotado.');
+        if (cfg.autoAdvanceOnTimeout && state.players.length >= 2) {
+          advanceTurn();
+        }
+      }
+    }, 1000);
+  }
+
+  function pauseTimer() {
+    stopTimerInterval();
+    renderTimerUI();
+  }
+
+  function resetTimer(autoStart) {
+    const cfg = ensureTableConfig();
+    stopTimerInterval();
+    timerRemaining = cfg.timerSeconds;
+    renderTimerUI();
+    if (autoStart && cfg.timerSeconds > 0) startTimer();
+  }
+
+  function advanceTurn() {
+    if (state.players.length < 2) return;
+    const cfg = ensureTableConfig();
+    state.turnIdx = (state.turnIdx + 1) % state.players.length;
+    if (state.turnIdx === 0) {
+      cfg.round = (cfg.round || 1) + 1;
+      showToast('Inicia Ronda ' + cfg.round + '.');
+    }
+    saveState();
+    renderPlayers();
+    if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
+    AUDIO.playClick();
+  }
+
+  function resetMatchAll() {
+    const cfg = ensureTableConfig();
+    if (TABLE && typeof TABLE.resetTableMatch === 'function') {
+      const res = TABLE.resetTableMatch(state.players, cfg);
+      state.players = res.players;
+      state.table = res.table;
+      state.turnIdx = res.turnIdx;
+    } else {
+      state.table.round = 1;
+      state.turnIdx = 0;
+      state.players.forEach(function (p) {
+        p.score = 0;
+        p.lastRoll = null;
+        p.hp = cfg.startingHp;
+        p.maxHp = cfg.startingHp;
+      });
+    }
+    resetTimer(false);
+    saveState();
+    renderPlayers();
+    AUDIO.playRemove();
+    showToast('Partida reiniciada: Ronda 1.');
+  }
+
+  function openTableModal() {
+    renderTableModal();
+    if (el.tableModeModal) {
+      el.tableModeModal.classList.remove('hidden');
+      el.tableModeModal.classList.add('flex');
+    }
+  }
+
+  function closeTableModal() {
+    if (el.tableModeModal) {
+      el.tableModeModal.classList.add('hidden');
+      el.tableModeModal.classList.remove('flex');
+    }
+  }
+
+  function renderTableModal() {
+    const cfg = ensureTableConfig();
+    const active = getActivePlayer();
+    if (el.tableRoundBadge) el.tableRoundBadge.textContent = 'Ronda ' + (cfg.round || 1);
+    if (el.tableActiveTurnLabel) el.tableActiveTurnLabel.textContent = active ? active.name : 'Sin jugadores';
+    if (el.tableAutostartToggle) el.tableAutostartToggle.checked = Boolean(cfg.autoStartTimer);
+    if (el.tableAutoadvanceToggle) el.tableAutoadvanceToggle.checked = Boolean(cfg.autoAdvanceOnTimeout);
+    if (el.tableNextTurnBtn) el.tableNextTurnBtn.disabled = state.players.length < 2;
+
+    if (el.tableLeaderPill) {
+      const lb = TABLE ? TABLE.getLeaderboard(state.players, cfg.hpMode) : [];
+      el.tableLeaderPill.textContent = lb.length ? ('Líder: ' + lb[0].name + ' (' + lb[0].score + ' pts)') : 'Sin líder';
+    }
+
+    if (el.tableHpModeRow) {
+      el.tableHpModeRow.innerHTML = [
+        { val: true, label: 'Vida + Puntos' },
+        { val: false, label: 'Solo Puntos' },
+      ].map(function (opt) {
+        const isAct = Boolean(cfg.hpMode) === opt.val;
+        return '<button type="button" class="rpg-pill-btn' + (isAct ? ' is-active' : '') + '" data-set-hpmode="' + (opt.val ? '1' : '0') + '">' + opt.label + '</button>';
+      }).join('');
+    }
+    if (el.tableHpPresetsRow && TABLE) {
+      el.tableHpPresetsRow.innerHTML = TABLE.HP_PRESETS.map(function (hpVal) {
+        const isAct = cfg.startingHp === hpVal;
+        return '<button type="button" class="rpg-pill-btn' + (isAct ? ' is-active' : '') + '" data-set-starthp="' + hpVal + '">' + hpVal + ' HP</button>';
+      }).join('');
+    }
+
+    renderTimerUI();
+
+    if (!el.tablePlayersGrid || !el.tablePlayersEmpty) return;
+    el.tablePlayersEmpty.classList.toggle('hidden', state.players.length > 0);
+    el.tablePlayersGrid.innerHTML = state.players.map(function (rawP, idx) {
+      const p = TABLE ? TABLE.sanitizePlayer(rawP, idx, cfg.startingHp) : rawP;
+      const isTurn = idx === state.turnIdx;
+      const hpPct = TABLE ? TABLE.getHpPercent(p) : 100;
+      const isKo = cfg.hpMode && p.hp <= 0;
+      const hpBarClass = 'hp-bar-fill' + (hpPct <= 25 ? ' is-critical' : (hpPct <= 50 ? ' is-low' : ''));
+      return (
+        '<div class="table-player-card' + (isTurn ? ' is-turn' : '') + (isKo ? ' is-ko' : '') + '" style="--player-color:' + escapeHtml(p.color || '#22d3ee') + ';">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<button type="button" class="flex items-center gap-2 min-w-0 flex-1 text-left" data-select-player="' + idx + '">' +
+              '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + escapeHtml(p.color || '#22d3ee') + ';"></span>' +
+              '<span class="text-sm font-black text-white truncate">' + escapeHtml(p.name) + '</span>' +
+            '</button>' +
+            '<div class="flex items-center gap-1 shrink-0">' +
+              (isTurn ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">Turno</span>' : '') +
+              (isKo ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/45">KO</span>' : '') +
+              '<button type="button" data-rm-player="' + escapeHtml(p.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition" aria-label="Quitar jugador">' +
+                '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="space-y-1">' +
+            '<div class="flex items-center justify-between text-[10px] font-bold text-slate-400">' +
+              '<span>Puntos</span>' +
+              '<span class="text-sm font-black text-emerald-300 tabular-nums">' + (p.score || 0) + '</span>' +
+            '</div>' +
+            '<div class="grid grid-cols-4 gap-1">' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="-5" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-extrabold transition">-5</button>' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="-1" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-extrabold transition">-1</button>' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="1" class="py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 text-[11px] font-extrabold transition">+1</button>' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="5" class="py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 text-[11px] font-extrabold transition">+5</button>' +
+            '</div>' +
+          '</div>' +
+          (cfg.hpMode
+            ? '<div class="space-y-1.5 pt-1 border-t border-slate-800/80">' +
+                '<div class="flex items-center justify-between text-[10px] font-bold text-slate-400">' +
+                  '<span>Vida (HP)</span>' +
+                  '<span class="text-xs font-black tabular-nums ' + (p.hp <= 0 ? 'text-rose-300' : 'text-white') + '">' + p.hp + ' / ' + p.maxHp + '</span>' +
+                '</div>' +
+                '<div class="hp-bar-track"><div class="' + hpBarClass + '" style="width:' + hpPct + '%;"></div></div>' +
+                '<div class="grid grid-cols-4 gap-1">' +
+                  '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="-5" class="py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-[11px] font-extrabold transition">-5</button>' +
+                  '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="-1" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-200 text-[11px] font-extrabold transition">-1</button>' +
+                  '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="1" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 text-[11px] font-extrabold transition">+1</button>' +
+                  '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="5" class="py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 text-[11px] font-extrabold transition">+5</button>' +
+                '</div>' +
+              '</div>'
+            : '') +
+        '</div>'
+      );
+    }).join('');
+  }
+
   function renderPlayers() {
+    const cfg = ensureTableConfig();
     const active = getActivePlayer();
     el.currentPlayerName.textContent = active ? active.name : 'Sin jugadores';
     el.activeTurnPill.textContent = active ? ('Turno de: ' + active.name) : 'Modo libre (sin turnos)';
+    if (el.roundPill) el.roundPill.textContent = 'Ronda ' + (cfg.round || 1);
+    if (el.hpModeToggle) el.hpModeToggle.checked = Boolean(cfg.hpMode);
     el.playersEmpty.classList.toggle('hidden', state.players.length > 0);
     el.nextTurnBtn.disabled = state.players.length < 2;
     el.rollInitiativeBtn.disabled = state.players.length < 2 || isBusy;
     if (el.clearPlayersBtn) el.clearPlayersBtn.disabled = state.players.length === 0;
 
-    el.playersList.innerHTML = state.players.map(function (p, idx) {
+    el.playersList.innerHTML = state.players.map(function (rawP, idx) {
+      const p = TABLE ? TABLE.sanitizePlayer(rawP, idx, cfg.startingHp) : rawP;
       const isTurn = idx === state.turnIdx;
+      const hpPct = TABLE ? TABLE.getHpPercent(p) : 100;
+      const isKo = cfg.hpMode && p.hp <= 0;
+      const hpBarClass = 'hp-bar-fill' + (hpPct <= 25 ? ' is-critical' : (hpPct <= 50 ? ' is-low' : ''));
       return (
-        '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition ' + (isTurn ? 'bg-indigo-500/15 border-cyan-400/45' : 'bg-slate-900/85 border-slate-800') + '">' +
-          '<button type="button" class="flex items-center gap-2 min-w-0 flex-1 text-left" data-select-player="' + idx + '">' +
-            '<span class="w-2 h-2 rounded-full shrink-0 ' + (isTurn ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600') + '"></span>' +
-            '<span class="text-xs sm:text-sm font-bold ' + (isTurn ? 'text-white' : 'text-slate-300') + ' truncate">' + escapeHtml(p.name) + '</span>' +
-            (p.lastRoll !== null && p.lastRoll !== undefined
-              ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-slate-800 text-cyan-200 tabular-nums shrink-0">' + p.lastRoll + '</span>'
-              : '') +
-          '</button>' +
-          '<div class="flex items-center gap-1 shrink-0">' +
-            '<button type="button" data-score-dec="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">-</button>' +
-            '<span class="w-7 text-center text-xs font-black text-emerald-300 tabular-nums">' + (p.score || 0) + '</span>' +
-            '<button type="button" data-score-inc="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">+</button>' +
-            '<button type="button" data-rm-player="' + escapeHtml(p.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition ml-0.5" aria-label="Quitar jugador">' +
-              '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+        '<div class="px-3 py-2 rounded-xl border transition space-y-1.5 ' + (isTurn ? 'bg-indigo-500/15 border-cyan-400/45' : 'bg-slate-900/85 border-slate-800') + (isKo ? ' opacity-65' : '') + '">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<button type="button" class="flex items-center gap-2 min-w-0 flex-1 text-left" data-select-player="' + idx + '">' +
+              '<span class="w-2 h-2 rounded-full shrink-0 ' + (isTurn ? 'animate-pulse' : '') + '" style="background:' + escapeHtml(p.color || '#22d3ee') + ';"></span>' +
+              '<span class="text-xs sm:text-sm font-bold ' + (isTurn ? 'text-white' : 'text-slate-300') + ' truncate">' + escapeHtml(p.name) + '</span>' +
+              (isKo ? '<span class="text-[9px] font-black uppercase px-1 rounded bg-rose-500/20 text-rose-200 shrink-0">KO</span>' : '') +
+              (p.lastRoll !== null && p.lastRoll !== undefined
+                ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-slate-800 text-cyan-200 tabular-nums shrink-0">' + p.lastRoll + '</span>'
+                : '') +
             '</button>' +
+            '<div class="flex items-center gap-1 shrink-0">' +
+              '<button type="button" data-score-dec="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">-</button>' +
+              '<span class="w-7 text-center text-xs font-black text-emerald-300 tabular-nums">' + (p.score || 0) + '</span>' +
+              '<button type="button" data-score-inc="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">+</button>' +
+              '<button type="button" data-rm-player="' + escapeHtml(p.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition ml-0.5" aria-label="Quitar jugador">' +
+                '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+              '</button>' +
+            '</div>' +
           '</div>' +
+          (cfg.hpMode
+            ? '<div class="flex items-center gap-2">' +
+                '<span class="text-[9px] font-extrabold uppercase text-slate-400 w-5 shrink-0">HP</span>' +
+                '<div class="hp-bar-track flex-1"><div class="' + hpBarClass + '" style="width:' + hpPct + '%;"></div></div>' +
+                '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="-1" class="w-5 h-5 rounded bg-slate-800 hover:bg-rose-500/25 text-rose-200 text-[10px] font-black leading-none">-</button>' +
+                '<span class="min-w-[34px] text-center text-[10px] font-black tabular-nums ' + (p.hp <= 0 ? 'text-rose-300' : 'text-slate-200') + '">' + p.hp + '/' + p.maxHp + '</span>' +
+                '<button type="button" data-hp-id="' + escapeHtml(p.id) + '" data-hp-delta="1" class="w-5 h-5 rounded bg-slate-800 hover:bg-cyan-500/25 text-cyan-200 text-[10px] font-black leading-none">+</button>' +
+              '</div>'
+            : '') +
         '</div>'
       );
     }).join('');
+
+    if (el.tableModeModal && !el.tableModeModal.classList.contains('hidden')) {
+      renderTableModal();
+    }
   }
 
   function closeDeckSelectorMenu() {
@@ -1176,7 +1484,9 @@
 
     // Avance automático de turno con pregunta rápida para repetir la tirada
     if (player && state.players.length >= 2) {
+      const cfg = ensureTableConfig();
       state.turnIdx = (playerIdx + 1) % state.players.length;
+      if (state.turnIdx === 0) cfg.round = (cfg.round || 1) + 1;
       const nextPlayer = state.players[state.turnIdx];
       lastTurnRollContext = {
         playerIdx: playerIdx,
@@ -1184,11 +1494,13 @@
         rollId: entry.id,
         addedScore: total,
         prevLastRoll: prevLastRoll,
+        prevRound: Math.max(1, (cfg.round || 1) - (state.turnIdx === 0 ? 1 : 0)),
       };
       if (el.turnRepeatText && el.turnRepeatBanner) {
         el.turnRepeatText.textContent = 'Tirada de ' + player.name + ' (' + total + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '. ¿Deseas repetir?';
         el.turnRepeatBanner.classList.remove('hidden');
       }
+      if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
     } else {
       lastTurnRollContext = null;
       if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
@@ -1362,11 +1674,15 @@
   }
 
   function applyAllUI() {
+    ensureTableConfig();
+    timerRemaining = state.table.timerSeconds;
+    stopTimerInterval();
     el.editableTitle.textContent = state.title;
     updateSoundUI();
     applyAppearanceUI();
     renderTray();
     renderMacros();
+    renderTimerUI();
     renderPlayers();
     renderChallenges();
     renderHistory();
@@ -1517,6 +1833,7 @@
         }
         state.history = state.history.filter(function (h) { return h.id !== ctx.rollId; });
         state.turnIdx = Math.max(0, Math.min(state.players.length - 1, ctx.playerIdx));
+        if (ctx.prevRound) ensureTableConfig().round = ctx.prevRound;
         saveState();
         renderPlayers();
         renderHistory();
@@ -1783,20 +2100,105 @@
       });
     }
 
-    // Turnos
-    el.nextTurnBtn.addEventListener('click', function () {
-      if (state.players.length < 2) return;
-      state.turnIdx = (state.turnIdx + 1) % state.players.length;
+    // Turnos y Modo Mesa
+    el.nextTurnBtn.addEventListener('click', advanceTurn);
+    el.rollInitiativeBtn.addEventListener('click', rollInitiativeForAll);
+    if (el.openTableBtn) el.openTableBtn.addEventListener('click', openTableModal);
+    if (el.panelOpenTableBtn) el.panelOpenTableBtn.addEventListener('click', openTableModal);
+    if (el.tableCloseX) el.tableCloseX.addEventListener('click', closeTableModal);
+    if (el.tableDoneBtn) el.tableDoneBtn.addEventListener('click', closeTableModal);
+    if (el.tableNextTurnBtn) el.tableNextTurnBtn.addEventListener('click', advanceTurn);
+    if (el.tableRollBtn) {
+      el.tableRollBtn.addEventListener('click', function () {
+        closeTableModal();
+        executeRoll();
+      });
+    }
+    if (el.tableResetBtn) el.tableResetBtn.addEventListener('click', resetMatchAll);
+    if (el.resetMatchBtn) el.resetMatchBtn.addEventListener('click', resetMatchAll);
+    if (el.hpModeToggle) {
+      el.hpModeToggle.addEventListener('change', function (e) {
+        ensureTableConfig().hpMode = e.target.checked;
+        saveState();
+        renderPlayers();
+      });
+    }
+    if (el.tableAutostartToggle) {
+      el.tableAutostartToggle.addEventListener('change', function (e) {
+        ensureTableConfig().autoStartTimer = e.target.checked;
+        saveState();
+      });
+    }
+    if (el.tableAutoadvanceToggle) {
+      el.tableAutoadvanceToggle.addEventListener('change', function (e) {
+        ensureTableConfig().autoAdvanceOnTimeout = e.target.checked;
+        saveState();
+      });
+    }
+    if (el.timerToggleBtn) el.timerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
+    if (el.timerResetBtn) el.timerResetBtn.addEventListener('click', function () { resetTimer(false); AUDIO.playClick(); });
+    if (el.tableTimerToggleBtn) el.tableTimerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
+    if (el.tableTimerResetBtn) el.tableTimerResetBtn.addEventListener('click', function () { resetTimer(false); AUDIO.playClick(); });
+
+    function handleTimerPresetClick(e) {
+      const btn = e.target.closest('[data-set-timer]');
+      if (!btn) return;
+      const secs = parseInt(btn.getAttribute('data-set-timer'), 10);
+      ensureTableConfig().timerSeconds = Number.isFinite(secs) ? secs : 30;
+      resetTimer(false);
+      saveState();
+      AUDIO.playClick();
+    }
+    if (el.timerPresetsRow) el.timerPresetsRow.addEventListener('click', handleTimerPresetClick);
+    if (el.tableTimerPresetsRow) el.tableTimerPresetsRow.addEventListener('click', handleTimerPresetClick);
+
+    if (el.tableHpModeRow) {
+      el.tableHpModeRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-set-hpmode]');
+        if (!btn) return;
+        ensureTableConfig().hpMode = btn.getAttribute('data-set-hpmode') === '1';
+        saveState();
+        renderPlayers();
+        AUDIO.playClick();
+      });
+    }
+    if (el.tableHpPresetsRow) {
+      el.tableHpPresetsRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-set-starthp]');
+        if (!btn) return;
+        const hpVal = parseInt(btn.getAttribute('data-set-starthp'), 10);
+        if (!Number.isFinite(hpVal)) return;
+        ensureTableConfig().startingHp = hpVal;
+        state.players.forEach(function (p) { p.hp = hpVal; p.maxHp = hpVal; });
+        saveState();
+        renderPlayers();
+        AUDIO.playClick();
+        showToast('Vida inicial ajustada a ' + hpVal + ' HP.');
+      });
+    }
+
+    function addPlayerByName(rawName) {
+      const name = String(rawName || '').trim().slice(0, 32);
+      if (!name) return false;
+      const cfg = ensureTableConfig();
+      const idx = state.players.length;
+      const newP = TABLE
+        ? TABLE.sanitizePlayer({ id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: name, score: 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp }, idx, cfg.startingHp)
+        : { id: 'pl_' + Date.now(), name: name, score: 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp, color: '#22d3ee' };
+      state.players.push(newP);
       saveState();
       renderPlayers();
-      AUDIO.playClick();
-    });
-    el.rollInitiativeBtn.addEventListener('click', rollInitiativeForAll);
+      AUDIO.playAdd();
+      return true;
+    }
+
     if (el.clearPlayersBtn) {
       el.clearPlayersBtn.addEventListener('click', function () {
         if (!state.players.length) return;
         state.players = [];
         state.turnIdx = 0;
+        ensureTableConfig().round = 1;
+        resetTimer(false);
         saveState();
         renderPlayers();
         AUDIO.playRemove();
@@ -1806,16 +2208,18 @@
 
     el.addPlayerForm.addEventListener('submit', function (e) {
       e.preventDefault();
-      const name = el.playerInput.value.trim().slice(0, 32);
-      if (!name) return;
-      state.players.push({ id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: name, score: 0, lastRoll: null });
-      el.playerInput.value = '';
-      saveState();
-      renderPlayers();
-      AUDIO.playAdd();
+      if (addPlayerByName(el.playerInput.value)) el.playerInput.value = '';
     });
+    if (el.tableAddPlayerForm) {
+      el.tableAddPlayerForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (addPlayerByName(el.tablePlayerInput ? el.tablePlayerInput.value : '')) {
+          if (el.tablePlayerInput) el.tablePlayerInput.value = '';
+        }
+      });
+    }
 
-    el.playersList.addEventListener('click', function (e) {
+    function handlePlayerActionClick(e) {
       const sel = e.target.closest('[data-select-player]');
       if (sel) {
         state.turnIdx = parseInt(sel.getAttribute('data-select-player'), 10);
@@ -1824,16 +2228,54 @@
         AUDIO.playClick();
         return;
       }
+      const hpBtn = e.target.closest('[data-hp-id]');
+      if (hpBtn) {
+        const p = state.players.find(function (x) { return x.id === hpBtn.getAttribute('data-hp-id'); });
+        if (p) {
+          const d = parseInt(hpBtn.getAttribute('data-hp-delta'), 10) || 0;
+          if (TABLE) TABLE.applyHpDelta(p, d);
+          else p.hp = (p.hp || 0) + d;
+          saveState();
+          renderPlayers();
+          AUDIO.playClick();
+        }
+        return;
+      }
+      const scoreDeltaBtn = e.target.closest('[data-score-id]');
+      if (scoreDeltaBtn) {
+        const p = state.players.find(function (x) { return x.id === scoreDeltaBtn.getAttribute('data-score-id'); });
+        if (p) {
+          const d = parseInt(scoreDeltaBtn.getAttribute('data-score-delta'), 10) || 0;
+          if (TABLE) TABLE.applyScoreDelta(p, d);
+          else p.score = (p.score || 0) + d;
+          saveState();
+          renderPlayers();
+          AUDIO.playClick();
+        }
+        return;
+      }
       const inc = e.target.closest('[data-score-inc]');
       if (inc) {
         const p = state.players.find(function (x) { return x.id === inc.getAttribute('data-score-inc'); });
-        if (p) { p.score = (p.score || 0) + 1; saveState(); renderPlayers(); AUDIO.playClick(); }
+        if (p) {
+          if (TABLE) TABLE.applyScoreDelta(p, 1);
+          else p.score = (p.score || 0) + 1;
+          saveState();
+          renderPlayers();
+          AUDIO.playClick();
+        }
         return;
       }
       const dec = e.target.closest('[data-score-dec]');
       if (dec) {
         const p = state.players.find(function (x) { return x.id === dec.getAttribute('data-score-dec'); });
-        if (p) { p.score = Math.max(-999, (p.score || 0) - 1); saveState(); renderPlayers(); AUDIO.playClick(); }
+        if (p) {
+          if (TABLE) TABLE.applyScoreDelta(p, -1);
+          else p.score = Math.max(-999, (p.score || 0) - 1);
+          saveState();
+          renderPlayers();
+          AUDIO.playClick();
+        }
         return;
       }
       const rm = e.target.closest('[data-rm-player]');
@@ -1845,7 +2287,9 @@
         renderPlayers();
         AUDIO.playRemove();
       }
-    });
+    }
+    el.playersList.addEventListener('click', handlePlayerActionClick);
+    if (el.tablePlayersGrid) el.tablePlayersGrid.addEventListener('click', handlePlayerActionClick);
 
     // Banner de mazo compartido (#deck=)
     if (el.saveSharedDeckBtn) {
@@ -2173,6 +2617,10 @@
           closeQuickMacroMenu();
           return;
         }
+        if (el.tableModeModal && !el.tableModeModal.classList.contains('hidden')) {
+          closeTableModal();
+          return;
+        }
         if (el.deckEditorModal && !el.deckEditorModal.classList.contains('hidden')) {
           closeDeckEditorModal();
           return;
@@ -2198,7 +2646,8 @@
         && (!el.styleModal || el.styleModal.classList.contains('hidden'))
         && (!el.macroModal || el.macroModal.classList.contains('hidden'))
         && (!el.rpgGuideModal || el.rpgGuideModal.classList.contains('hidden'))
-        && (!el.deckEditorModal || el.deckEditorModal.classList.contains('hidden'));
+        && (!el.deckEditorModal || el.deckEditorModal.classList.contains('hidden'))
+        && (!el.tableModeModal || el.tableModeModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         executeRoll();
