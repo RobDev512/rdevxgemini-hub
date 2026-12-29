@@ -1,6 +1,8 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.0 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TIER LIST MAKER v1.1 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Biblioteca de múltiples Tier Lists guardadas con categorías, búsqueda y duplicación
+ * - 10 plantillas rápidas (5 escalas y 5 packs listos para clasificar)
  * - Filas personalizables (etiqueta, color, orden, añadir/quitar)
  * - Tarjetas de texto e imágenes locales (subir, arrastrar archivo o Ctrl+V)
  * - Drag & Drop entre filas/bandeja + modal de movimiento rápido para móvil
@@ -12,18 +14,58 @@
   'use strict';
 
   const STORAGE = window.TIER_STORAGE;
-  let state = STORAGE.getDefaultState();
+  const TEMPLATES = window.TIER_TEMPLATES;
+  let library = STORAGE.getDefaultLibrary();
+  let state = STORAGE.getActiveList(library);
   let draggedInfo = null; // { zoneId, itemId }
   let activeQuickCard = null; // { zoneId, itemId }
+  let libSearchQuery = '';
+  let libCategoryFilter = 'Todas';
+  let tplCategoryFilter = 'Todas';
 
   const el = {
     editableTitle: document.getElementById('editable-title'),
+    openLibraryBtn: document.getElementById('open-library-btn'),
+    libraryCountBadge: document.getElementById('library-count-badge'),
+    openTemplatesBtn: document.getElementById('open-templates-btn'),
     exportPngBtn: document.getElementById('export-png-btn'),
     copyWhatsappBtn: document.getElementById('copy-whatsapp-btn'),
     resetRanksBtn: document.getElementById('reset-ranks-btn'),
     clearAllBtn: document.getElementById('clear-all-btn'),
     openDataBtn: document.getElementById('open-data-btn'),
     rdevAuthBtn: document.getElementById('rdev-auth-btn'),
+
+    listSwitcherWrap: document.getElementById('list-switcher-wrap'),
+    listSwitcherTrigger: document.getElementById('list-switcher-trigger'),
+    listSwitcherTitle: document.getElementById('list-switcher-title'),
+    listSwitcherMeta: document.getElementById('list-switcher-meta'),
+    listSwitcherChevron: document.getElementById('list-switcher-chevron'),
+    listSwitcherMenu: document.getElementById('list-switcher-menu'),
+    listSwitcherOptions: document.getElementById('list-switcher-options'),
+    switcherNewBtn: document.getElementById('switcher-new-btn'),
+    switcherOpenLibBtn: document.getElementById('switcher-open-lib-btn'),
+    quickNewListBtn: document.getElementById('quick-new-list-btn'),
+    quickDupListBtn: document.getElementById('quick-dup-list-btn'),
+    quickTemplatesBtn: document.getElementById('quick-templates-btn'),
+    quickLibraryBtn: document.getElementById('quick-library-btn'),
+
+    libraryModal: document.getElementById('library-modal'),
+    libCloseX: document.getElementById('lib-close-x'),
+    libDoneBtn: document.getElementById('lib-done-btn'),
+    libModalCount: document.getElementById('lib-modal-count'),
+    libSearchInput: document.getElementById('lib-search-input'),
+    libNewBlankBtn: document.getElementById('lib-new-blank-btn'),
+    libFromTemplateBtn: document.getElementById('lib-from-template-btn'),
+    libExportAllBtn: document.getElementById('lib-export-all-btn'),
+    libCatFilterRow: document.getElementById('lib-cat-filter-row'),
+    libCardsGrid: document.getElementById('lib-cards-grid'),
+    libEmptyMsg: document.getElementById('lib-empty-msg'),
+
+    templatesModal: document.getElementById('templates-modal'),
+    tplCloseX: document.getElementById('tpl-close-x'),
+    tplDoneBtn: document.getElementById('tpl-done-btn'),
+    tplCatFilterRow: document.getElementById('tpl-cat-filter-row'),
+    tplCardsGrid: document.getElementById('tpl-cards-grid'),
 
     styleSquareBtn: document.getElementById('style-square-btn'),
     stylePillBtn: document.getElementById('style-pill-btn'),
@@ -56,6 +98,7 @@
     tierCloudSaveBtn: document.getElementById('tier-cloud-save-btn'),
     tierCloudLoadBtn: document.getElementById('tier-cloud-load-btn'),
     exportJsonBtn: document.getElementById('export-json-btn'),
+    exportLibraryJsonBtn: document.getElementById('export-library-json-btn'),
     importJsonBtn: document.getElementById('import-json-btn'),
     importJsonFile: document.getElementById('import-json-file'),
 
@@ -141,14 +184,27 @@
     showToast('Cambio rehecho.');
   }
 
+  function countListItems(list) {
+    const ranked = (list.tiers || []).reduce(function (s, t) { return s + ((t.items && t.items.length) || 0); }, 0);
+    const total = ranked + ((list.pool && list.pool.length) || 0);
+    return { ranked: ranked, total: total };
+  }
+
+  function resetTierHistory() {
+    tierHistory.undo.length = 0;
+    tierHistory.redo.length = 0;
+    tierHistory.lastSnap = JSON.stringify({ title: state.title, cardStyle: state.cardStyle, tiers: state.tiers, pool: state.pool });
+  }
+
   function saveState() {
+    state.updatedAt = Date.now();
     recordTierHistory();
-    const ok = STORAGE.saveState(state);
+    const ok = STORAGE.saveLibrary(library);
     if (!ok) showToast('Advertencia: almacenamiento local lleno. Quita algunas imágenes.');
     if (isAdminMode() && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
       window.RDEV_CLOUD.scheduleAutoSave(
         'tierlist',
-        function () { return state; },
+        function () { return library; },
         {
           onStart: function () { setCloudStatus('syncing', 'Auto-Sync...'); },
           onSuccess: function () { setCloudStatus('online', 'Auto-Sync OK'); },
@@ -157,6 +213,313 @@
         2400
       );
     }
+  }
+
+  function closeListSwitcherMenu() {
+    if (!el.listSwitcherMenu || !el.listSwitcherTrigger) return;
+    el.listSwitcherMenu.classList.add('hidden');
+    el.listSwitcherTrigger.setAttribute('aria-expanded', 'false');
+    if (el.listSwitcherChevron) el.listSwitcherChevron.style.transform = '';
+  }
+
+  function toggleListSwitcherMenu() {
+    if (!el.listSwitcherMenu || !el.listSwitcherTrigger) return;
+    const willOpen = el.listSwitcherMenu.classList.contains('hidden');
+    if (willOpen) {
+      renderListSwitcher();
+      el.listSwitcherMenu.classList.remove('hidden');
+      el.listSwitcherTrigger.setAttribute('aria-expanded', 'true');
+      if (el.listSwitcherChevron) el.listSwitcherChevron.style.transform = 'rotate(180deg)';
+    } else {
+      closeListSwitcherMenu();
+    }
+  }
+
+  function renderListSwitcher() {
+    if (el.libraryCountBadge) el.libraryCountBadge.textContent = String(library.lists.length);
+    if (el.listSwitcherTitle) el.listSwitcherTitle.textContent = state.title || 'Mi Tier List';
+    if (el.listSwitcherMeta) {
+      const cnt = countListItems(state);
+      el.listSwitcherMeta.textContent = cnt.ranked + '/' + cnt.total + ' · ' + (state.category || 'General');
+    }
+    if (!el.listSwitcherOptions) return;
+    el.listSwitcherOptions.innerHTML = library.lists.map(function (list) {
+      const active = list.id === state.id;
+      const cnt = countListItems(list);
+      const dots = (list.tiers || []).slice(0, 5).map(function (t) {
+        return '<span class="w-2 h-2 rounded-full" style="background:' + escapeHtml(t.color || '#22d3ee') + ';"></span>';
+      }).join('');
+      return (
+        '<button type="button" class="list-switcher-option' + (active ? ' is-active' : '') + '" role="option" data-switch-list="' + escapeHtml(list.id) + '">' +
+          '<div class="min-w-0 flex-1">' +
+            '<p class="text-xs font-black text-white truncate">' + escapeHtml(list.title || 'Sin título') + '</p>' +
+            '<div class="flex items-center gap-1.5 mt-0.5">' +
+              '<span class="inline-flex items-center gap-0.5">' + dots + '</span>' +
+              '<span class="text-[10px] font-bold text-slate-400 truncate">' + escapeHtml(list.category || 'General') + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-200 tabular-nums shrink-0">' + cnt.ranked + '/' + cnt.total + '</span>' +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  function renderLibraryModal() {
+    if (!el.libraryModal) return;
+    if (el.libModalCount) el.libModalCount.textContent = library.lists.length + ' / ' + STORAGE.MAX_LISTS;
+
+    if (el.libCatFilterRow) {
+      const cats = ['Todas'].concat(STORAGE.LIST_CATEGORIES);
+      el.libCatFilterRow.innerHTML = cats.map(function (cat) {
+        const active = libCategoryFilter === cat;
+        return '<button type="button" class="cat-filter-pill' + (active ? ' is-active' : '') + '" data-lib-cat="' + escapeHtml(cat) + '">' + escapeHtml(cat) + '</button>';
+      }).join('');
+    }
+
+    const q = libSearchQuery.trim().toLowerCase();
+    const filtered = library.lists.filter(function (list) {
+      if (libCategoryFilter !== 'Todas' && (list.category || 'General') !== libCategoryFilter) return false;
+      if (q) {
+        const hay = ((list.title || '') + ' ' + (list.category || '')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    if (!el.libCardsGrid || !el.libEmptyMsg) return;
+    if (!filtered.length) {
+      el.libCardsGrid.innerHTML = '';
+      el.libEmptyMsg.classList.remove('hidden');
+      return;
+    }
+    el.libEmptyMsg.classList.add('hidden');
+    const canDelete = library.lists.length > 1;
+    el.libCardsGrid.innerHTML = filtered.map(function (list) {
+      const isAct = list.id === state.id;
+      const cnt = countListItems(list);
+      const strip = (list.tiers || []).slice(0, 8).map(function (t) {
+        return '<span style="background:' + escapeHtml(t.color || '#22d3ee') + ';"></span>';
+      }).join('');
+      const dt = list.updatedAt
+        ? new Date(list.updatedAt).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' })
+        : '';
+      return (
+        '<div class="lib-card' + (isAct ? ' is-active' : '') + '">' +
+          '<div class="flex items-start justify-between gap-2">' +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-sm font-black text-white truncate">' + escapeHtml(list.title || 'Sin título') + '</p>' +
+              '<div class="flex flex-wrap items-center gap-1.5 mt-1">' +
+                '<button type="button" data-lib-cycle-cat="' + escapeHtml(list.id) + '" class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-200 transition" title="Clic para cambiar categoría">' + escapeHtml(list.category || 'General') + '</button>' +
+                '<span class="text-[10px] font-semibold text-slate-400 tabular-nums">' + cnt.ranked + '/' + cnt.total + ' tarjetas</span>' +
+                (dt ? '<span class="text-[10px] text-slate-500">· ' + escapeHtml(dt) + '</span>' : '') +
+              '</div>' +
+            '</div>' +
+            (isAct ? '<span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 text-[9px] font-black uppercase shrink-0">Activa</span>' : '') +
+          '</div>' +
+          '<div class="lib-tier-strip">' + strip + '</div>' +
+          '<div class="flex items-center gap-1.5 pt-0.5">' +
+            '<button type="button" data-lib-open="' + escapeHtml(list.id) + '" class="flex-1 py-1.5 px-2.5 rounded-xl ' + (isAct ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-100' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white') + ' border text-[11px] font-extrabold transition">' + (isAct ? 'Seguir editando' : 'Abrir') + '</button>' +
+            '<button type="button" data-lib-dup="' + escapeHtml(list.id) + '" class="py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold transition" title="Duplicar lista">Duplicar</button>' +
+            (canDelete ? '<button type="button" data-lib-del="' + escapeHtml(list.id) + '" class="py-1.5 px-2.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 text-[11px] font-bold transition" title="Eliminar lista">Eliminar</button>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function openLibraryModal() {
+    if (!el.libraryModal) return;
+    closeListSwitcherMenu();
+    renderLibraryModal();
+    el.libraryModal.classList.remove('hidden');
+    el.libraryModal.classList.add('flex');
+  }
+
+  function closeLibraryModal() {
+    if (!el.libraryModal) return;
+    el.libraryModal.classList.add('hidden');
+    el.libraryModal.classList.remove('flex');
+  }
+
+  function renderTemplatesModal() {
+    if (!el.templatesModal || !TEMPLATES) return;
+    if (el.tplCatFilterRow) {
+      el.tplCatFilterRow.innerHTML = TEMPLATES.CATEGORIES.map(function (cat) {
+        const active = tplCategoryFilter === cat;
+        return '<button type="button" class="cat-filter-pill' + (active ? ' is-active' : '') + '" data-tpl-cat="' + escapeHtml(cat) + '">' + escapeHtml(cat) + '</button>';
+      }).join('');
+    }
+    const list = TEMPLATES.TEMPLATES.filter(function (tpl) {
+      return tplCategoryFilter === 'Todas' || tpl.category === tplCategoryFilter;
+    });
+    if (!el.tplCardsGrid) return;
+    el.tplCardsGrid.innerHTML = list.map(function (tpl) {
+      const strip = tpl.tiers.map(function (t) {
+        return '<span style="background:' + escapeHtml(t.color) + ';" title="' + escapeHtml(t.label) + '"></span>';
+      }).join('');
+      const badge = tpl.kind === 'scale'
+        ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold">Solo escala (' + tpl.tiers.length + ')</span>'
+        : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold">' + tpl.items.length + ' tarjetas listas</span>';
+      return (
+        '<div class="tpl-card">' +
+          '<div class="flex items-start justify-between gap-2">' +
+            '<div class="min-w-0">' +
+              '<p class="text-sm font-black text-white">' + escapeHtml(tpl.name) + '</p>' +
+              '<p class="text-[11px] text-slate-400 mt-0.5 leading-snug">' + escapeHtml(tpl.description) + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-1.5">' +
+            badge +
+            '<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-semibold">' + escapeHtml(tpl.category) + '</span>' +
+          '</div>' +
+          '<div class="lib-tier-strip">' + strip + '</div>' +
+          '<div class="flex items-center gap-2 pt-0.5">' +
+            '<button type="button" data-tpl-create="' + escapeHtml(tpl.id) + '" class="flex-1 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-emerald-500/25 hover:from-cyan-500/35 hover:to-emerald-500/35 border border-cyan-400/45 text-cyan-100 text-[11px] font-extrabold transition">Crear lista</button>' +
+            '<button type="button" data-tpl-apply="' + escapeHtml(tpl.id) + '" class="py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold transition" title="Reemplaza solo los nombres y colores de filas conservando tus tarjetas">Aplicar filas</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function openTemplatesModal() {
+    if (!el.templatesModal) return;
+    closeListSwitcherMenu();
+    closeLibraryModal();
+    renderTemplatesModal();
+    el.templatesModal.classList.remove('hidden');
+    el.templatesModal.classList.add('flex');
+  }
+
+  function closeTemplatesModal() {
+    if (!el.templatesModal) return;
+    el.templatesModal.classList.add('hidden');
+    el.templatesModal.classList.remove('flex');
+  }
+
+  function switchActiveList(listId) {
+    const found = library.lists.find(function (l) { return l.id === listId; });
+    if (!found) return false;
+    library.activeListId = found.id;
+    state = found;
+    resetTierHistory();
+    STORAGE.saveLibrary(library);
+    closeListSwitcherMenu();
+    renderAll();
+    if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) renderLibraryModal();
+    return true;
+  }
+
+  function createBlankList() {
+    if (library.lists.length >= STORAGE.MAX_LISTS) {
+      showToast('Límite alcanzado (' + STORAGE.MAX_LISTS + ' listas). Elimina una para crear otra.');
+      return;
+    }
+    const created = STORAGE.createNewList({ title: 'Nueva Tier List', category: 'General' });
+    library.lists.unshift(created);
+    library.activeListId = created.id;
+    state = created;
+    resetTierHistory();
+    saveState();
+    closeListSwitcherMenu();
+    closeLibraryModal();
+    renderAll();
+    showToast('Nueva Tier List creada.');
+    if (el.editableTitle) {
+      el.editableTitle.focus();
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(el.editableTitle);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (_) {}
+    }
+  }
+
+  function duplicateListById(listId) {
+    if (library.lists.length >= STORAGE.MAX_LISTS) {
+      showToast('Límite alcanzado (' + STORAGE.MAX_LISTS + ' listas).');
+      return;
+    }
+    const src = library.lists.find(function (l) { return l.id === listId; }) || state;
+    const copy = STORAGE.duplicateList(src);
+    library.lists.unshift(copy);
+    library.activeListId = copy.id;
+    state = copy;
+    resetTierHistory();
+    saveState();
+    renderAll();
+    if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) renderLibraryModal();
+    showToast('Lista duplicada: ' + copy.title);
+  }
+
+  function deleteListById(listId) {
+    if (library.lists.length <= 1) {
+      showToast('Debe quedar al menos 1 Tier List en tu biblioteca.');
+      return;
+    }
+    const idx = library.lists.findIndex(function (l) { return l.id === listId; });
+    if (idx === -1) return;
+    const removed = library.lists.splice(idx, 1)[0];
+    if (state.id === removed.id) {
+      state = library.lists[0];
+      library.activeListId = state.id;
+      resetTierHistory();
+    }
+    saveState();
+    renderAll();
+    if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) renderLibraryModal();
+    showToast('Eliminada: ' + removed.title);
+  }
+
+  function cycleListCategory(listId) {
+    const target = library.lists.find(function (l) { return l.id === listId; });
+    if (!target) return;
+    const cats = STORAGE.LIST_CATEGORIES;
+    const cur = cats.indexOf(target.category || 'General');
+    target.category = cats[(cur + 1) % cats.length];
+    target.updatedAt = Date.now();
+    saveState();
+    renderListSwitcher();
+    renderLibraryModal();
+  }
+
+  function createListFromTemplate(tplId) {
+    if (!TEMPLATES) return;
+    if (library.lists.length >= STORAGE.MAX_LISTS) {
+      showToast('Límite alcanzado (' + STORAGE.MAX_LISTS + ' listas).');
+      return;
+    }
+    const created = TEMPLATES.buildListFromTemplate(tplId);
+    library.lists.unshift(created);
+    library.activeListId = created.id;
+    state = created;
+    resetTierHistory();
+    saveState();
+    closeTemplatesModal();
+    renderAll();
+    showToast('Plantilla creada: ' + created.title);
+  }
+
+  function applyTemplateScaleToActive(tplId) {
+    if (!TEMPLATES) return;
+    const newTiers = TEMPLATES.buildTiersFromTemplate(tplId);
+    const oldTiers = state.tiers || [];
+    for (let i = 0; i < oldTiers.length; i++) {
+      const items = Array.isArray(oldTiers[i].items) ? oldTiers[i].items : [];
+      if (!items.length) continue;
+      if (i < newTiers.length) {
+        newTiers[i].items.push.apply(newTiers[i].items, items);
+      } else {
+        state.pool.push.apply(state.pool, items);
+      }
+    }
+    state.tiers = newTiers;
+    saveState();
+    closeTemplatesModal();
+    renderAll();
+    showToast('Escala aplicada conservando todas tus tarjetas.');
   }
 
   function getZoneList(zoneId) {
@@ -199,6 +562,7 @@
   function renderAll() {
     el.editableTitle.textContent = state.title;
     renderStyleToggle();
+    renderListSwitcher();
 
     el.tiersContainer.innerHTML = state.tiers.map(function (tier, idx) {
       return (
@@ -333,10 +697,12 @@
       const resp = await cloud.fetchApp('tierlist');
       if (resp && resp.ok && !resp.empty && resp.data) {
         if (manual) {
-          state = Object.assign(STORAGE.getDefaultState(), resp.data);
-          STORAGE.saveState(state);
+          library = STORAGE.normalizeLibrary(resp.data);
+          state = STORAGE.getActiveList(library);
+          resetTierHistory();
+          STORAGE.saveLibrary(library);
           renderAll();
-          showToast('Tier List cargada desde App_tierlist.');
+          showToast('Biblioteca cargada desde App_tierlist.');
         }
         setCloudStatus('online', 'En línea');
       } else {
@@ -354,7 +720,7 @@
     if (!cloud || !cloud.isConfigured() || !isAdminMode()) return;
     setCloudStatus('syncing', 'Guardando...');
     try {
-      const resp = await cloud.saveApp('tierlist', state);
+      const resp = await cloud.saveApp('tierlist', library);
       if (resp && resp.ok) {
         setCloudStatus('online', 'Guardado OK');
         showToast('Guardado en Google Sheets (App_tierlist).');
@@ -384,6 +750,7 @@
       state.title = el.editableTitle.textContent.trim().slice(0, 60) || 'Mi Tier List';
       el.editableTitle.textContent = state.title;
       saveState();
+      renderListSwitcher();
     });
     el.editableTitle.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); el.editableTitle.blur(); }
@@ -666,6 +1033,108 @@
       closeQuickRankModal();
     });
 
+    // Biblioteca multi-lista y Plantillas (v1.1)
+    if (el.openLibraryBtn) el.openLibraryBtn.addEventListener('click', openLibraryModal);
+    if (el.quickLibraryBtn) el.quickLibraryBtn.addEventListener('click', openLibraryModal);
+    if (el.switcherOpenLibBtn) el.switcherOpenLibBtn.addEventListener('click', openLibraryModal);
+    if (el.openTemplatesBtn) el.openTemplatesBtn.addEventListener('click', openTemplatesModal);
+    if (el.quickTemplatesBtn) el.quickTemplatesBtn.addEventListener('click', openTemplatesModal);
+    if (el.quickNewListBtn) el.quickNewListBtn.addEventListener('click', createBlankList);
+    if (el.switcherNewBtn) el.switcherNewBtn.addEventListener('click', createBlankList);
+    if (el.quickDupListBtn) el.quickDupListBtn.addEventListener('click', function () { duplicateListById(state.id); });
+
+    if (el.listSwitcherTrigger) {
+      el.listSwitcherTrigger.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleListSwitcherMenu();
+      });
+    }
+    if (el.listSwitcherOptions) {
+      el.listSwitcherOptions.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-switch-list]');
+        if (!btn) return;
+        switchActiveList(btn.getAttribute('data-switch-list'));
+      });
+    }
+    document.addEventListener('click', function (e) {
+      if (el.listSwitcherWrap && !el.listSwitcherWrap.contains(e.target)) {
+        closeListSwitcherMenu();
+      }
+    });
+
+    if (el.libCloseX) el.libCloseX.addEventListener('click', closeLibraryModal);
+    if (el.libDoneBtn) el.libDoneBtn.addEventListener('click', closeLibraryModal);
+    if (el.libNewBlankBtn) el.libNewBlankBtn.addEventListener('click', createBlankList);
+    if (el.libFromTemplateBtn) el.libFromTemplateBtn.addEventListener('click', openTemplatesModal);
+    if (el.libExportAllBtn) {
+      el.libExportAllBtn.addEventListener('click', function () {
+        const file = STORAGE.exportJSON(library, { isLibrary: true });
+        showToast('Biblioteca respaldada: ' + file);
+      });
+    }
+    if (el.libSearchInput) {
+      el.libSearchInput.addEventListener('input', function () {
+        libSearchQuery = el.libSearchInput.value || '';
+        renderLibraryModal();
+      });
+    }
+    if (el.libCatFilterRow) {
+      el.libCatFilterRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-lib-cat]');
+        if (!btn) return;
+        libCategoryFilter = btn.getAttribute('data-lib-cat') || 'Todas';
+        renderLibraryModal();
+      });
+    }
+    if (el.libCardsGrid) {
+      el.libCardsGrid.addEventListener('click', function (e) {
+        const openBtn = e.target.closest('[data-lib-open]');
+        if (openBtn) {
+          switchActiveList(openBtn.getAttribute('data-lib-open'));
+          closeLibraryModal();
+          return;
+        }
+        const dupBtn = e.target.closest('[data-lib-dup]');
+        if (dupBtn) {
+          duplicateListById(dupBtn.getAttribute('data-lib-dup'));
+          return;
+        }
+        const delBtn = e.target.closest('[data-lib-del]');
+        if (delBtn) {
+          deleteListById(delBtn.getAttribute('data-lib-del'));
+          return;
+        }
+        const catBtn = e.target.closest('[data-lib-cycle-cat]');
+        if (catBtn) {
+          cycleListCategory(catBtn.getAttribute('data-lib-cycle-cat'));
+        }
+      });
+    }
+
+    if (el.tplCloseX) el.tplCloseX.addEventListener('click', closeTemplatesModal);
+    if (el.tplDoneBtn) el.tplDoneBtn.addEventListener('click', closeTemplatesModal);
+    if (el.tplCatFilterRow) {
+      el.tplCatFilterRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-tpl-cat]');
+        if (!btn) return;
+        tplCategoryFilter = btn.getAttribute('data-tpl-cat') || 'Todas';
+        renderTemplatesModal();
+      });
+    }
+    if (el.tplCardsGrid) {
+      el.tplCardsGrid.addEventListener('click', function (e) {
+        const createBtn = e.target.closest('[data-tpl-create]');
+        if (createBtn) {
+          createListFromTemplate(createBtn.getAttribute('data-tpl-create'));
+          return;
+        }
+        const applyBtn = e.target.closest('[data-tpl-apply]');
+        if (applyBtn) {
+          applyTemplateScaleToActive(applyBtn.getAttribute('data-tpl-apply'));
+        }
+      });
+    }
+
     // Data modal (sin cierre al clic afuera)
     el.openDataBtn.addEventListener('click', openDataModal);
     el.dataCloseX.addEventListener('click', closeDataModal);
@@ -675,6 +1144,12 @@
       const file = STORAGE.exportJSON(state);
       showToast('Respaldo descargado: ' + file);
     });
+    if (el.exportLibraryJsonBtn) {
+      el.exportLibraryJsonBtn.addEventListener('click', function () {
+        const file = STORAGE.exportJSON(library, { isLibrary: true });
+        showToast('Biblioteca descargada: ' + file);
+      });
+    }
     el.importJsonBtn.addEventListener('click', function () {
       el.importJsonFile.value = '';
       el.importJsonFile.click();
@@ -687,11 +1162,28 @@
         try {
           const parsed = STORAGE.parseImportedJSON(reader.result);
           if (!parsed) { showToast('Archivo JSON inválido.'); return; }
-          state = Object.assign(STORAGE.getDefaultState(), parsed);
-          STORAGE.saveState(state);
-          renderAll();
-          closeDataModal();
-          showToast('Tier List importada.');
+          if (parsed.kind === 'library') {
+            library = STORAGE.normalizeLibrary(parsed.library);
+            state = STORAGE.getActiveList(library);
+            resetTierHistory();
+            saveState();
+            renderAll();
+            closeDataModal();
+            showToast('Biblioteca importada (' + library.lists.length + ' listas).');
+          } else {
+            if (library.lists.length >= STORAGE.MAX_LISTS) {
+              showToast('Límite de biblioteca alcanzado. Elimina una lista antes de importar.');
+              return;
+            }
+            library.lists.unshift(parsed.list);
+            library.activeListId = parsed.list.id;
+            state = parsed.list;
+            resetTierHistory();
+            saveState();
+            renderAll();
+            closeDataModal();
+            showToast('Tier List añadida a tu biblioteca: ' + parsed.list.title);
+          }
         } catch (_) {
           showToast('No se pudo leer el JSON.');
         }
@@ -701,7 +1193,10 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (!el.quickRankModal.classList.contains('hidden')) closeQuickRankModal();
+        if (el.listSwitcherMenu && !el.listSwitcherMenu.classList.contains('hidden')) closeListSwitcherMenu();
+        else if (el.templatesModal && !el.templatesModal.classList.contains('hidden')) closeTemplatesModal();
+        else if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) closeLibraryModal();
+        else if (!el.quickRankModal.classList.contains('hidden')) closeQuickRankModal();
         else if (!el.dataModal.classList.contains('hidden')) closeDataModal();
         return;
       }
@@ -721,7 +1216,9 @@
   }
 
   function init() {
-    state = STORAGE.loadState();
+    library = STORAGE.loadLibrary();
+    state = STORAGE.getActiveList(library);
+    resetTierHistory();
     renderAll();
     bindEvents();
     updateAdminUI();

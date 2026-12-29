@@ -2576,6 +2576,27 @@
       }
     }
 
+    const tierlist = projects.find((p) => p && p.id === 'proj_tierlist');
+    if (tierlist) {
+      const tlDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_tierlist')
+        : null;
+      if (tlDef && (!tierlist.version || tierlist.version === 'v0.1' || tierlist.version === 'v1.0')) {
+        tierlist.version = tlDef.version;
+        tierlist.description = tlDef.description;
+        tierlist.tags = cloneDeep(tlDef.tags);
+        tierlist.tasks = cloneDeep(tlDef.tasks);
+        changed = true;
+      }
+      if (Array.isArray(tierlist.versions)) {
+        const vNode = tierlist.versions.find((v) => v && v.ver === 'v1.1');
+        if (vNode && vNode.status !== 'done') {
+          vNode.status = 'done';
+          changed = true;
+        }
+      }
+    }
+
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];

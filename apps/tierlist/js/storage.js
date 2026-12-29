@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.0 · PERSISTENCIA, IMÁGENES Y EXPORTACIÓN PNG
- * - localStorage key: rdev_tierlist_v1
+ * TIER LIST MAKER v1.1 · PERSISTENCIA, BIBLIOTECA, IMÁGENES Y EXPORTACIÓN PNG
+ * - localStorage key: rdev_tierlist_v1 (migración automática v1.0 -> v1.1)
+ * - Biblioteca de hasta 24 Tier Lists guardadas con categorías
  * - Compresión local de imágenes (<= 240px) sin subir nada a servidores externos
  * - Exportador nativo a imagen .png en alta definición (2x Canvas, sin CDNs)
  * =========================================================================
@@ -10,6 +11,9 @@ window.TIER_STORAGE = (function () {
   'use strict';
 
   const STORAGE_KEY = 'rdev_tierlist_v1';
+  const MAX_LISTS = 24;
+  const LIST_CATEGORIES = ['General', 'Juegos', 'Cine y TV', 'Comida', 'Tecnología', 'Otros'];
+
   const TIER_PALETTE = [
     '#f43f5e',
     '#fb923c',
@@ -32,9 +36,46 @@ window.TIER_STORAGE = (function () {
     '#1e3a8a',
   ];
 
+  function makeId(prefix, idx) {
+    return prefix + '_' + Date.now().toString(36) + '_' + (idx || 0) + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function sanitizeCategory(cat) {
+    const clean = String(cat || '').trim();
+    return LIST_CATEGORIES.indexOf(clean) !== -1 ? clean : 'General';
+  }
+
+  function sanitizeItem(raw, idx) {
+    if (!raw || typeof raw !== 'object') return null;
+    const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, 48) : '';
+    const image = typeof raw.image === 'string' ? raw.image : '';
+    if (!text && !image) return null;
+    return {
+      id: (typeof raw.id === 'string' && raw.id.trim()) ? raw.id.trim().slice(0, 64) : makeId('it', idx),
+      text: text,
+      image: image,
+      color: (typeof raw.color === 'string' && raw.color.trim()) ? raw.color.trim().slice(0, 24) : CARD_COLORS[(idx || 0) % CARD_COLORS.length],
+    };
+  }
+
+  function sanitizeTier(raw, idx) {
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    const items = Array.isArray(obj.items)
+      ? obj.items.map(function (it, i) { return sanitizeItem(it, i); }).filter(Boolean)
+      : [];
+    return {
+      id: (typeof obj.id === 'string' && obj.id.trim()) ? obj.id.trim().slice(0, 64) : makeId('t', idx),
+      label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim().slice(0, 24) : ('N' + ((idx || 0) + 1)),
+      color: (typeof obj.color === 'string' && obj.color.trim()) ? obj.color.trim().slice(0, 24) : TIER_PALETTE[(idx || 0) % TIER_PALETTE.length],
+      items: items,
+    };
+  }
+
   function getDefaultState() {
     return {
+      id: 'tl_main',
       title: 'Mi Tier List',
+      category: 'General',
       cardStyle: 'square',
       tiers: [
         { id: 't_s', label: 'S', color: '#f43f5e', items: [] },
@@ -44,47 +85,188 @@ window.TIER_STORAGE = (function () {
         { id: 't_d', label: 'D', color: '#22d3ee', items: [] },
       ],
       pool: [],
+      updatedAt: Date.now(),
     };
   }
 
-  function loadState() {
+  function sanitizeList(raw, fallbackId) {
+    const base = getDefaultState();
+    if (!raw || typeof raw !== 'object') {
+      base.id = fallbackId || makeId('tl', 0);
+      return base;
+    }
+    const tiers = (Array.isArray(raw.tiers) && raw.tiers.length)
+      ? raw.tiers.slice(0, 20).map(function (t, i) { return sanitizeTier(t, i); })
+      : base.tiers;
+    const pool = Array.isArray(raw.pool)
+      ? raw.pool.map(function (it, i) { return sanitizeItem(it, i); }).filter(Boolean)
+      : [];
+    const id = (typeof raw.id === 'string' && raw.id.trim())
+      ? raw.id.trim().slice(0, 64)
+      : (fallbackId || makeId('tl', 0));
+    return {
+      id: id,
+      title: (typeof raw.title === 'string' && raw.title.trim()) ? raw.title.trim().slice(0, 60) : 'Mi Tier List',
+      category: sanitizeCategory(raw.category),
+      cardStyle: raw.cardStyle === 'pill' ? 'pill' : 'square',
+      tiers: tiers,
+      pool: pool,
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
+    };
+  }
+
+  function getDefaultLibrary() {
+    const main = getDefaultState();
+    return {
+      version: 'v1.1',
+      activeListId: main.id,
+      lists: [main],
+    };
+  }
+
+  function normalizeLibrary(raw) {
+    if (!raw || typeof raw !== 'object') return getDefaultLibrary();
+
+    // Formato v1.1 (biblioteca con multiples listas)
+    if (Array.isArray(raw.lists) && raw.lists.length > 0) {
+      const seen = {};
+      const lists = [];
+      for (let i = 0; i < raw.lists.length && lists.length < MAX_LISTS; i++) {
+        const clean = sanitizeList(raw.lists[i], makeId('tl', i));
+        let uid = clean.id;
+        let suffix = 2;
+        while (seen[uid]) {
+          uid = clean.id.slice(0, 56) + '_' + suffix;
+          suffix++;
+        }
+        seen[uid] = true;
+        clean.id = uid;
+        lists.push(clean);
+      }
+      if (!lists.length) return getDefaultLibrary();
+      const activeId = (typeof raw.activeListId === 'string' && lists.some(function (l) { return l.id === raw.activeListId; }))
+        ? raw.activeListId
+        : lists[0].id;
+      return {
+        version: 'v1.1',
+        activeListId: activeId,
+        lists: lists,
+      };
+    }
+
+    // Migracion automatica desde formato legado v1.0 (lista unica)
+    if (Array.isArray(raw.tiers) && raw.tiers.length > 0) {
+      const migrated = sanitizeList(raw, 'tl_main');
+      return {
+        version: 'v1.1',
+        activeListId: migrated.id,
+        lists: [migrated],
+      };
+    }
+
+    return getDefaultLibrary();
+  }
+
+  function loadLibrary() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return getDefaultState();
+      if (!raw) return getDefaultLibrary();
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.tiers) || !parsed.tiers.length) {
-        return getDefaultState();
-      }
-      return {
-        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim().slice(0, 60) : 'Mi Tier List',
-        cardStyle: parsed.cardStyle === 'pill' ? 'pill' : 'square',
-        tiers: parsed.tiers.map(function (t, i) {
-          return {
-            id: t.id || ('t_' + Date.now() + '_' + i),
-            label: typeof t.label === 'string' ? t.label.slice(0, 24) : ('N' + (i + 1)),
-            color: typeof t.color === 'string' && t.color ? t.color : TIER_PALETTE[i % TIER_PALETTE.length],
-            items: Array.isArray(t.items) ? t.items : [],
-          };
-        }),
-        pool: Array.isArray(parsed.pool) ? parsed.pool : [],
-      };
+      return normalizeLibrary(parsed);
     } catch (_) {
-      return getDefaultState();
+      return getDefaultLibrary();
     }
   }
 
-  function saveState(state) {
+  function saveLibrary(lib) {
     try {
+      const clean = normalizeLibrary(lib);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        title: state.title,
-        cardStyle: state.cardStyle,
-        tiers: state.tiers,
-        pool: state.pool,
+        version: 'v1.1',
+        activeListId: clean.activeListId,
+        lists: clean.lists,
       }));
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  function getActiveList(lib) {
+    if (!lib || !Array.isArray(lib.lists) || !lib.lists.length) return getDefaultState();
+    const found = lib.lists.find(function (l) { return l.id === lib.activeListId; });
+    return found || lib.lists[0];
+  }
+
+  function createNewList(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const base = getDefaultState();
+    const tiers = (Array.isArray(o.tiers) && o.tiers.length)
+      ? o.tiers.map(function (t, i) { return sanitizeTier(t, i); })
+      : base.tiers.map(function (t, i) { return sanitizeTier(Object.assign({}, t, { id: makeId('t', i), items: [] }), i); });
+    const pool = Array.isArray(o.pool)
+      ? o.pool.map(function (it, i) { return sanitizeItem(it, i); }).filter(Boolean)
+      : [];
+    return {
+      id: makeId('tl', 0),
+      title: (typeof o.title === 'string' && o.title.trim()) ? o.title.trim().slice(0, 60) : 'Nueva Tier List',
+      category: sanitizeCategory(o.category || 'General'),
+      cardStyle: o.cardStyle === 'pill' ? 'pill' : 'square',
+      tiers: tiers,
+      pool: pool,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function duplicateList(list) {
+    const src = sanitizeList(list, makeId('tl', 0));
+    const baseTitle = String(src.title || 'Tier List').replace(/\s*\(copia(?:\s+\d+)?\)\s*$/i, '').trim();
+    const copyTitle = (baseTitle + ' (copia)').slice(0, 60);
+    return {
+      id: makeId('tl', 0),
+      title: copyTitle,
+      category: src.category,
+      cardStyle: src.cardStyle,
+      tiers: src.tiers.map(function (t, ti) {
+        return {
+          id: makeId('t', ti),
+          label: t.label,
+          color: t.color,
+          items: t.items.map(function (it, ii) {
+            return {
+              id: makeId('it', ii),
+              text: it.text,
+              image: it.image,
+              color: it.color,
+            };
+          }),
+        };
+      }),
+      pool: src.pool.map(function (it, ii) {
+        return {
+          id: makeId('it', ii),
+          text: it.text,
+          image: it.image,
+          color: it.color,
+        };
+      }),
+      updatedAt: Date.now(),
+    };
+  }
+
+  // Compatibilidad con callers v1.0
+  function loadState() {
+    return getActiveList(loadLibrary());
+  }
+
+  function saveState(state) {
+    const lib = loadLibrary();
+    const clean = sanitizeList(state, state && state.id ? state.id : lib.activeListId);
+    const idx = lib.lists.findIndex(function (l) { return l.id === clean.id; });
+    if (idx !== -1) lib.lists[idx] = clean;
+    else lib.lists.unshift(clean);
+    lib.activeListId = clean.id;
+    return saveLibrary(lib);
   }
 
   function compressImageFile(file, maxSize) {
@@ -175,7 +357,6 @@ window.TIER_STORAGE = (function () {
     const contentW = width - padX * 2 - labelW - innerPad * 2;
     const cardsPerRow = Math.max(1, Math.floor((contentW + cardGap) / (cardW + cardGap)));
 
-    // Preload all images in tiers
     const imgMap = {};
     const urls = [];
     state.tiers.forEach(function (t) {
@@ -187,7 +368,6 @@ window.TIER_STORAGE = (function () {
       imgMap[u.id] = await loadImageElement(u.src);
     }));
 
-    // Calculate row heights
     const rowMetrics = state.tiers.map(function (t) {
       const linesCount = Math.max(1, Math.ceil(t.items.length / cardsPerRow));
       const h = Math.max(106, innerPad * 2 + linesCount * cardH + Math.max(0, linesCount - 1) * cardGap);
@@ -204,7 +384,6 @@ window.TIER_STORAGE = (function () {
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
 
-    // Background
     ctx.fillStyle = '#080d1a';
     ctx.fillRect(0, 0, width, height);
 
@@ -215,7 +394,6 @@ window.TIER_STORAGE = (function () {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Header Title
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 28px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
@@ -228,14 +406,12 @@ window.TIER_STORAGE = (function () {
     const totalRanked = state.tiers.reduce(function (s, t) { return s + t.items.length; }, 0);
     ctx.fillText(totalRanked + ' elementos clasificados', width - padX, 42);
 
-    // Draw rows
     let y = headerH;
     state.tiers.forEach(function (tier, rIdx) {
       const rh = rowMetrics[rIdx].height;
       const rx = padX;
       const rw = width - padX * 2;
 
-      // Row container
       drawRoundRect(ctx, rx, y, rw, rh, 14);
       ctx.fillStyle = '#0b1224';
       ctx.fill();
@@ -243,7 +419,6 @@ window.TIER_STORAGE = (function () {
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      // Colored label block (left rounded)
       ctx.save();
       drawRoundRect(ctx, rx, y, rw, rh, 14);
       ctx.clip();
@@ -251,7 +426,6 @@ window.TIER_STORAGE = (function () {
       ctx.fillRect(rx, y, labelW, rh);
       ctx.restore();
 
-      // Label text
       ctx.fillStyle = '#080d1a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -263,7 +437,6 @@ window.TIER_STORAGE = (function () {
         ctx.fillText(ln, rx + labelW / 2, lStartY + li * lh);
       });
 
-      // Cards
       tier.items.forEach(function (item, idx) {
         const col = idx % cardsPerRow;
         const row = Math.floor(idx / cardsPerRow);
@@ -335,12 +508,11 @@ window.TIER_STORAGE = (function () {
       y += rh + rowGap;
     });
 
-    // Footer watermark
     ctx.fillStyle = 'rgba(148,163,184,0.65)';
     ctx.font = '700 12px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Creado con Tier List Maker v1.0 · RDev × Gemini • Hub', width / 2, height - 22);
+    ctx.fillText('Creado con Tier List Maker v1.1 · RDev × Gemini • Hub', width / 2, height - 22);
 
     const slug = String(state.title || 'tierlist').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tierlist';
     const filename = slug + '_' + new Date().toISOString().slice(0, 10) + '.png';
@@ -354,14 +526,26 @@ window.TIER_STORAGE = (function () {
     return filename;
   }
 
-  function exportJSON(state) {
-    const filename = 'tierlist_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
-    const blob = new Blob([JSON.stringify({
-      app: 'tierlist',
-      version: 'v1.0',
-      exportedAt: new Date().toISOString(),
-      state: state,
-    }, null, 2)], { type: 'application/json' });
+  function exportJSON(stateOrLib, opts) {
+    const isLibrary = Boolean(opts && opts.isLibrary);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const filename = (isLibrary ? 'tierlist_biblioteca_' : 'tierlist_respaldo_') + dateStr + '.json';
+    const payload = isLibrary
+      ? {
+          app: 'tierlist',
+          version: 'v1.1',
+          kind: 'library',
+          exportedAt: new Date().toISOString(),
+          library: normalizeLibrary(stateOrLib),
+        }
+      : {
+          app: 'tierlist',
+          version: 'v1.1',
+          kind: 'single',
+          exportedAt: new Date().toISOString(),
+          state: sanitizeList(stateOrLib, stateOrLib && stateOrLib.id ? stateOrLib.id : makeId('tl', 0)),
+        };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -376,8 +560,19 @@ window.TIER_STORAGE = (function () {
   function parseImportedJSON(rawText) {
     const parsed = JSON.parse(String(rawText || ''));
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.state && Array.isArray(parsed.state.tiers)) return parsed.state;
-    if (Array.isArray(parsed.tiers)) return parsed;
+
+    if (parsed.library && Array.isArray(parsed.library.lists) && parsed.library.lists.length) {
+      return { kind: 'library', library: normalizeLibrary(parsed.library) };
+    }
+    if (Array.isArray(parsed.lists) && parsed.lists.length) {
+      return { kind: 'library', library: normalizeLibrary(parsed) };
+    }
+    if (parsed.state && Array.isArray(parsed.state.tiers)) {
+      return { kind: 'single', list: sanitizeList(parsed.state, makeId('tl', 0)) };
+    }
+    if (Array.isArray(parsed.tiers)) {
+      return { kind: 'single', list: sanitizeList(parsed, makeId('tl', 0)) };
+    }
     return null;
   }
 
@@ -412,9 +607,20 @@ window.TIER_STORAGE = (function () {
   }
 
   return {
+    MAX_LISTS,
+    LIST_CATEGORIES,
     TIER_PALETTE,
     CARD_COLORS,
+    sanitizeCategory,
+    sanitizeList,
     getDefaultState,
+    getDefaultLibrary,
+    normalizeLibrary,
+    loadLibrary,
+    saveLibrary,
+    getActiveList,
+    createNewList,
+    duplicateList,
     loadState,
     saveState,
     compressImageFile,

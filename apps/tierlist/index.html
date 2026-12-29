@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tier List Maker v1.0 · RDev × Gemini • Hub</title>
+  <title>Tier List Maker v1.1 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -50,17 +50,38 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[190px] sm:max-w-[300px]"
             >Mi Tier List</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.0</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
+              <span>v1.1</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Biblioteca</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Rankings con texto o imágenes locales · Arrastra, personaliza y exporta en PNG HD
+            Biblioteca de múltiples Tier Lists, plantillas rápidas, imágenes locales y exportación PNG HD
           </p>
         </div>
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="open-library-btn"
+          type="button"
+          class="relative h-9 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0"
+          title="Abrir biblioteca de Tier Lists guardadas"
+          aria-label="Biblioteca de Tier Lists"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span id="library-count-badge" class="text-[11px] font-black tabular-nums">1</span>
+        </button>
+
+        <button
+          id="open-templates-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 shrink-0"
+          title="Explorar plantillas rápidas y escalas"
+          aria-label="Plantillas rápidas"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+
         <button
           id="export-png-btn"
           type="button"
@@ -128,6 +149,37 @@
        CONTENIDO PRINCIPAL
        ========================================================================= -->
   <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-20 space-y-5">
+
+    <!-- Barra de Biblioteca y Plantillas (v1.1) -->
+    <section class="glass-card rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xl relative z-20">
+      <div id="list-switcher-wrap" class="list-switcher-dropdown flex-1 min-w-[220px] max-w-md">
+        <button id="list-switcher-trigger" type="button" class="list-switcher-trigger w-full" aria-haspopup="listbox" aria-expanded="false">
+          <div class="min-w-0 text-left flex-1">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 leading-none">Tier List activa</p>
+            <div class="flex items-center gap-2 mt-1">
+              <span id="list-switcher-title" class="text-xs sm:text-sm font-black text-white truncate">Mi Tier List</span>
+              <span id="list-switcher-meta" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0 tabular-nums">0/0 · General</span>
+            </div>
+          </div>
+          <svg id="list-switcher-chevron" class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <div id="list-switcher-menu" class="list-switcher-menu hidden" role="listbox">
+          <div id="list-switcher-options" class="space-y-1 max-h-[260px] overflow-y-auto custom-scroll pr-0.5"></div>
+          <div class="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+            <button id="switcher-new-btn" type="button" class="flex-1 py-1.5 px-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-extrabold transition">+ Crear nueva</button>
+            <button id="switcher-open-lib-btn" type="button" class="py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold transition">Ver todas</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="quick-new-list-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition active:scale-95">+ Nueva</button>
+        <button id="quick-dup-list-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition active:scale-95">Duplicar</button>
+        <button id="quick-templates-btn" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-extrabold transition active:scale-95">Plantillas</button>
+        <button id="quick-library-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/18 hover:bg-indigo-500/28 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold transition active:scale-95">Biblioteca</button>
+      </div>
+    </section>
 
     <!-- Tablero de Niveles -->
     <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl">
@@ -253,16 +305,86 @@
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <button id="export-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs transition">Exportar JSON</button>
-        <button id="import-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Importar JSON</button>
+        <button id="export-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs transition">Exportar actual</button>
+        <button id="export-library-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 font-bold text-xs transition">Exportar biblioteca</button>
+      </div>
+      <div class="grid grid-cols-1 gap-2">
+        <button id="import-json-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Importar JSON (lista o biblioteca)</button>
         <input id="import-json-file" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL SEGURA: BIBLIOTECA DE TIER LISTS GUARDADAS (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="library-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-3xl max-h-[90dvh] rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-indigo-500/40 flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+      <button id="lib-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar biblioteca">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="flex flex-wrap items-start justify-between gap-2 pr-10">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg sm:text-xl font-black text-white">Biblioteca de Tier Lists</h2>
+            <span id="lib-modal-count" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 tabular-nums">1 / 24</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Organiza, duplica o cambia entre todas tus clasificaciones guardadas en este navegador.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="lib-search-input" type="text" maxlength="40" placeholder="Buscar por nombre o categoría..." autocomplete="off" class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+        <button id="lib-new-blank-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 text-xs font-extrabold transition shrink-0">+ Nueva en blanco</button>
+        <button id="lib-from-template-btn" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-extrabold transition shrink-0">Desde plantilla</button>
+        <button id="lib-export-all-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/18 hover:bg-indigo-500/28 border border-indigo-400/40 text-indigo-200 text-xs font-bold transition shrink-0">Respaldar todo</button>
+      </div>
+
+      <div id="lib-cat-filter-row" class="flex flex-wrap gap-1.5"></div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll pr-0.5 min-h-[160px]">
+        <div id="lib-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <p id="lib-empty-msg" class="hidden py-10 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">No hay Tier Lists que coincidan con ese filtro.</p>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800/80 flex justify-end">
+        <button id="lib-done-btn" type="button" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-xs transition">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL SEGURA: PLANTILLAS RÁPIDAS Y ESCALAS (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="templates-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-3xl max-h-[90dvh] rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-amber-400/40 flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-400 via-amber-400 to-cyan-400"></div>
+      <button id="tpl-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar plantillas">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="pr-10">
+        <h2 class="text-lg sm:text-xl font-black text-white">Plantillas rápidas y escalas</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Crea una nueva Tier List lista para clasificar o aplica solo las filas a tu lista actual sin perder tarjetas.</p>
+      </div>
+
+      <div id="tpl-cat-filter-row" class="flex flex-wrap gap-1.5"></div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll pr-0.5 min-h-[160px]">
+        <div id="tpl-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800/80 flex justify-end">
+        <button id="tpl-done-btn" type="button" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-xs transition">Cerrar</button>
       </div>
     </div>
   </div>
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.0 Edición Estudio</span> · RDev × Gemini • Hub · Drag &amp; Drop y Exportación PNG HD
+    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.1 Edición Biblioteca</span> · RDev × Gemini • Hub · Biblioteca, Plantillas Rápidas y Exportación PNG HD
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -270,6 +392,7 @@
 
   <script src="../../js/rdev-icons.js"></script>
   <script src="../../js/rdev-cloud.js"></script>
+  <script src="./js/templates.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>
 </body>
