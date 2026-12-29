@@ -293,7 +293,7 @@ window.DADO_ENGINE = (function () {
       emTex.needsUpdate = true;
       opts.emissive = new THREE.Color('#ffffff');
       opts.emissiveMap = emTex;
-      opts.emissiveIntensity = 0.85;
+      opts.emissiveIntensity = 1.18;
     }
 
     return new THREE.MeshStandardMaterial(opts);

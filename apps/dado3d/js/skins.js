@@ -296,6 +296,16 @@ window.DADO_SKINS = (function () {
     return { body: body, edge: edge, text: text, pip: pip, pipOne: pipOne };
   }
 
+  function hexToRgba(hex, alpha) {
+    if (typeof hex !== 'string') return 'rgba(34,211,238,' + alpha + ')';
+    const clean = hex.trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 'rgba(34,211,238,' + alpha + ')';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
   function makeCanvas(w, h) {
     const c = document.createElement('canvas');
     c.width = w;
@@ -402,10 +412,15 @@ window.DADO_SKINS = (function () {
           ctx.fillRect(x, y, 6, 6);
         }
       }
+      const glowBg = ctx.createRadialGradient(size / 2, size / 2, 8, size / 2, size / 2, size * 0.48);
+      glowBg.addColorStop(0, hexToRgba(pal.edge, 0.20));
+      glowBg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glowBg;
+      ctx.fillRect(0, 0, size, size);
       ctx.strokeStyle = pal.edge;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 9;
       ctx.shadowColor = pal.edge;
-      ctx.shadowBlur = 9;
+      ctx.shadowBlur = 14;
       ctx.strokeRect(14, 14, size - 28, size - 28);
       ctx.shadowBlur = 0;
       return;
@@ -445,10 +460,15 @@ window.DADO_SKINS = (function () {
   function paintNeonBorderEmissive(ctx, size, color) {
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, size, size);
+    const glowEm = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size * 0.45);
+    glowEm.addColorStop(0, hexToRgba(color, 0.14));
+    glowEm.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glowEm;
+    ctx.fillRect(0, 0, size, size);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 8;
     ctx.shadowColor = color;
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = 13;
     ctx.strokeRect(14, 14, size - 28, size - 28);
     ctx.shadowBlur = 0;
   }
@@ -489,7 +509,7 @@ window.DADO_SKINS = (function () {
       const y = pt[1];
       if (skin === 'neon') {
         ctx.shadowColor = pipColor;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.arc(x, y, pipR, 0, Math.PI * 2);
         ctx.fillStyle = pipColor;
@@ -503,11 +523,11 @@ window.DADO_SKINS = (function () {
 
         ctx.beginPath();
         ctx.arc(x, y, pipR * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
         ctx.fill();
 
         ectx.shadowColor = pipColor;
-        ectx.shadowBlur = 8;
+        ectx.shadowBlur = 13;
         ectx.beginPath();
         ectx.arc(x, y, pipR, 0, Math.PI * 2);
         ectx.fillStyle = pipColor;
@@ -555,22 +575,31 @@ window.DADO_SKINS = (function () {
 
     let emissiveCanvas = null;
     if (skin === 'neon') {
-      const neonFontSize = Math.round(fontSize * 0.92);
+      const neonFontSize = Math.round(fontSize * 0.94);
       const neonFont = '800 ' + neonFontSize + 'px Inter, system-ui, sans-serif';
       const underlineY = size / 2 + neonFontSize * 0.44;
       ctx.font = neonFont;
 
+      // Halo de neón coloreado
       ctx.shadowColor = pal.edge;
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = 14;
       ctx.fillStyle = pal.edge;
       ctx.fillText(txt, size / 2, size / 2);
       if (sides > 6 && (txt === '6' || txt === '9')) {
-        ctx.shadowBlur = 5;
+        ctx.shadowBlur = 10;
         ctx.fillRect(size / 2 - 20, underlineY, 40, 6);
       }
       ctx.shadowBlur = 0;
 
-      ctx.fillStyle = '#f8fafc';
+      // Cuerpo nítido saturado
+      ctx.fillStyle = pal.edge;
+      ctx.fillText(txt, size / 2, size / 2);
+      if (sides > 6 && (txt === '6' || txt === '9')) {
+        ctx.fillRect(size / 2 - 20, underlineY, 40, 6);
+      }
+
+      // Núcleo luminoso translúcido
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
       ctx.fillText(txt, size / 2, size / 2);
       if (sides > 6 && (txt === '6' || txt === '9')) {
         ctx.fillRect(size / 2 - 20, underlineY, 40, 6);
@@ -583,14 +612,20 @@ window.DADO_SKINS = (function () {
       ectx.textBaseline = 'middle';
       ectx.font = neonFont;
       ectx.shadowColor = pal.edge;
-      ectx.shadowBlur = 6;
+      ectx.shadowBlur = 13;
       ectx.fillStyle = pal.edge;
       ectx.fillText(txt, size / 2, size / 2);
       if (sides > 6 && (txt === '6' || txt === '9')) {
-        ectx.shadowBlur = 5;
+        ectx.shadowBlur = 10;
         ectx.fillRect(size / 2 - 20, underlineY, 40, 6);
       }
       ectx.shadowBlur = 0;
+
+      ectx.fillStyle = pal.edge;
+      ectx.fillText(txt, size / 2, size / 2);
+      if (sides > 6 && (txt === '6' || txt === '9')) {
+        ectx.fillRect(size / 2 - 20, underlineY, 40, 6);
+      }
     } else {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillText(txt, size / 2 + 3, size / 2 + 4);
