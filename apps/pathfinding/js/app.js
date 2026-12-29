@@ -40,6 +40,10 @@
     '21x13': '21 × 13',
     '31x19': '31 × 19',
     '41x25': '41 × 25',
+    '55x33': '55 × 33',
+    '71x43': '71 × 43',
+    '91x55': '91 × 55',
+    '111x67': '111 × 67',
   };
 
   const state = {
@@ -89,6 +93,8 @@
     geomHexBtn: document.getElementById('geom-hex-btn'),
     algoHint: document.getElementById('algo-hint'),
     algoChips: document.getElementById('algo-chips'),
+    ddAlgosDots: document.getElementById('dd-algos-dots'),
+    ddAlgosLabel: document.getElementById('dd-algos-label'),
     ddMazeLabel: document.getElementById('dd-maze-label'),
     ddSpeedLabel: document.getElementById('dd-speed-label'),
     ddSizeLabel: document.getElementById('dd-size-label'),
@@ -302,21 +308,42 @@
 
   function renderAlgoChips() {
     const isRace = state.mode === 'race';
-    el.algoHint.textContent = isRace ? 'Compiten (2–4):' : 'Algoritmo:';
+    el.algoHint.textContent = isRace ? 'Compiten (2–4):' : 'Elige 1 algoritmo:';
+
+    const activeIds = isRace ? state.raceAlgos : [state.selectedAlgo];
+    if (el.ddAlgosDots) {
+      el.ddAlgosDots.innerHTML = activeIds.map((id) => {
+        const m = ALGO.ALGO_META[id];
+        return `<span class="w-2.5 h-2.5 rounded-full ring-1 ring-slate-950" style="background:${m.color};"></span>`;
+      }).join('');
+    }
+    if (el.ddAlgosLabel) {
+      el.ddAlgosLabel.textContent = isRace
+        ? `${state.raceAlgos.map((id) => ALGO.ALGO_META[id].short).join(', ')} (${state.raceAlgos.length}/4)`
+        : ALGO.ALGO_META[state.selectedAlgo].name;
+    }
+
     el.algoChips.innerHTML = ALGO.ALGO_ORDER.map((id) => {
       const m = ALGO.ALGO_META[id];
-      const active = isRace ? state.raceAlgos.includes(id) : state.selectedAlgo === id;
+      const active = activeIds.includes(id);
       const borderStyle = active ? `border-color:${m.color};` : '';
+      const badge = m.bidirectional ? 'Bidireccional' : (m.optimal ? 'Óptimo' : 'Heurístico');
       return `
         <button
           type="button"
           data-algo-chip="${id}"
-          class="algo-chip ${active ? 'algo-chip-active' : ''} px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+          class="pf-algo-option${active ? ' is-active' : ''}"
           style="${borderStyle}"
           title="${escapeHtml(m.desc)}"
         >
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.color}; ${active ? `box-shadow:0 0 8px ${m.color};` : ''}"></span>
-          <span>${escapeHtml(m.short)}</span>
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.color}; ${active ? `box-shadow:0 0 8px ${m.color};` : ''}"></span>
+            <span class="min-w-0">
+              <span class="block text-xs font-extrabold leading-tight truncate">${escapeHtml(m.name)}</span>
+              <span class="block text-[10px] text-slate-400 leading-tight">${escapeHtml(badge)}${m.weighted ? ' · Peso ×5' : ''}</span>
+            </span>
+          </span>
+          <span class="text-[10px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${active ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40' : 'text-slate-600'}">${active ? 'ON' : ''}</span>
         </button>
       `;
     }).join('');
@@ -389,7 +416,7 @@
     const pad = 8;
     const sqrt3 = Math.sqrt(3);
     const maxR = (parentW - pad * 2) / (sqrt3 * (cols + 0.5));
-    const R = Math.max(7, Math.min(22, maxR));
+    const R = Math.max(4, Math.min(22, maxR));
     const hexW = sqrt3 * R;
     const cssW = Math.ceil(cols * hexW + hexW * 0.5 + pad * 2);
     const cssH = Math.ceil((rows - 1) * (R * 1.5) + R * 2 + pad * 2);
@@ -536,7 +563,7 @@
         racer.cssW = m.cssW;
         racer.cssH = m.cssH;
       } else {
-        const cellPx = Math.max(10, Math.min(34, Math.floor(parentW / state.cols)));
+        const cellPx = Math.max(6, Math.min(34, Math.floor(parentW / state.cols)));
         racer.hex = null;
         racer.cellPx = cellPx;
         racer.cssW = cellPx * state.cols;
@@ -602,7 +629,7 @@
           }
 
           ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
-          ctx.lineWidth = 0.75;
+          ctx.lineWidth = m.R <= 5 ? 0.45 : 0.75;
           ctx.stroke();
         }
       }
@@ -650,7 +677,7 @@
       }
 
       ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
-      ctx.lineWidth = 0.75;
+      ctx.lineWidth = cellPx <= 7 ? 0.45 : 0.75;
       ctx.beginPath();
       for (let r = 0; r <= rows; r += 1) {
         const y = r * cellPx;
@@ -934,10 +961,12 @@
     }
     sim.lastFrameAt = now;
 
+    const scaleFactor = state.speed === 'slow' ? 1 : Math.max(1, Math.round((state.rows * state.cols) / 800));
+    const stepsPerFrame = cfg.stepsPerFrame * scaleFactor;
     let anyActive = false;
     let maxRatio = 0;
     sim.racers.forEach((racer) => {
-      const stillGoing = advanceRacerSteps(racer, cfg.stepsPerFrame);
+      const stillGoing = advanceRacerSteps(racer, stepsPerFrame);
       if (stillGoing) anyActive = true;
       if (racer.trace && racer.trace.events.length) {
         const ratio = racer.eventIdx / racer.trace.events.length;
@@ -1247,6 +1276,7 @@
       if (!chip) return;
       const id = chip.getAttribute('data-algo-chip');
       if (state.mode === 'single') {
+        closeAllDropdowns();
         if (state.selectedAlgo === id) return;
         state.selectedAlgo = id;
       } else {

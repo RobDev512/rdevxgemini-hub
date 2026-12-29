@@ -352,7 +352,7 @@ window.PATH_ALGO = (function () {
       grid[0][c] = 1;
       grid[rows - 1][c] = 1;
     }
-    const bandCount = 4;
+    const bandCount = Math.max(4, Math.min(10, Math.floor(cols / 9)));
     for (let b = 1; b <= bandCount; b += 1) {
       const col = Math.floor((cols * b) / (bandCount + 1));
       if (col <= 1 || col >= cols - 2) continue;
