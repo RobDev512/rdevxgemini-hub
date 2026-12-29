@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.3 · CONTROLADOR PRINCIPAL DE APLICACIÓN
+ * RULETA UNIVERSAL v3.4 · CONTROLADOR PRINCIPAL DE APLICACIÓN
  * - De 1 a 6 ruletas simultáneas:
  *   • 1 Ruleta: Escenario individual grande
  *   • 2 Ruletas: Escenario concéntrico clásico (Exterior ↻ + Interior ↺)
@@ -30,12 +30,16 @@
     suspense: { baseMin: 7400, baseJitter: 900, stagger: 680, minSpins: 10, maxSpins: 14 },
   };
 
-  // Estado global v3.3
+  // Estado global v3.4
   const state = {
     appTitle: 'Ruleta Universal',
     wheelCount: 1, // 1..6
     spinSpeed: 'normal', // 'fast' | 'normal' | 'suspense'
     visualTheme: 'studio', // 'studio' | 'neon' | 'casino' | 'minimal' | 'pastel'
+    wheelMaterial: 'classic', // 'classic' | 'wood' | 'glass' | 'metal' | 'matte'
+    fastElimination: false,
+    pendingItemImage: '',
+    imageTargetItemIdx: null,
     customPalette: STORAGE.normalizeCustomPalette(null),
     savedPalettes: [],
     presentationMode: false,
@@ -117,6 +121,8 @@
     // Escenario izquierdo
     statusDot: document.getElementById('status-dot'),
     statusText: document.getElementById('status-text'),
+    fastElimStagePill: document.getElementById('fast-elim-stage-pill'),
+    fastElimStageText: document.getElementById('fast-elim-stage-text'),
     wheelsBadgesRow: document.getElementById('wheels-badges-row'),
     finishedBanner: document.getElementById('finished-banner'),
     bannerNewGameBtn: document.getElementById('banner-new-game-btn'),
@@ -164,7 +170,13 @@
     wheelClearSingleBtn: document.getElementById('wheel-clear-single-btn'),
     wheelAddForm: document.getElementById('wheel-add-form'),
     wheelItemInput: document.getElementById('wheel-item-input'),
+    wheelItemImgBtn: document.getElementById('wheel-item-img-btn'),
+    wheelItemImgFile: document.getElementById('wheel-item-img-file'),
+    pendingItemImgBar: document.getElementById('pending-item-img-bar'),
+    pendingItemImgPreview: document.getElementById('pending-item-img-preview'),
+    pendingItemImgClear: document.getElementById('pending-item-img-clear'),
     wheelAddSubmit: document.getElementById('wheel-add-submit'),
+    fastElimToggle: document.getElementById('fast-elim-toggle'),
     wheelBulkToggle: document.getElementById('wheel-bulk-toggle'),
     wheelBulkBox: document.getElementById('wheel-bulk-box'),
     wheelBulkTextarea: document.getElementById('wheel-bulk-textarea'),
@@ -255,6 +267,7 @@
     themeCloseX: document.getElementById('theme-close-x'),
     themeDoneBtn: document.getElementById('theme-done-btn'),
     themeCardsGrid: document.getElementById('theme-cards-grid'),
+    materialCardsGrid: document.getElementById('material-cards-grid'),
     customPaletteToggle: document.getElementById('custom-palette-toggle'),
     customPaletteSwatches: document.getElementById('custom-palette-swatches'),
     customPaletteAddBtn: document.getElementById('custom-palette-add-btn'),
@@ -602,6 +615,12 @@
     }
     if (norm.visualTheme && STORAGE.VALID_VISUAL_THEMES.includes(norm.visualTheme)) {
       state.visualTheme = norm.visualTheme;
+    }
+    if (norm.wheelMaterial && STORAGE.VALID_WHEEL_MATERIALS.includes(norm.wheelMaterial)) {
+      state.wheelMaterial = norm.wheelMaterial;
+    }
+    if (typeof norm.fastElimination === 'boolean') {
+      state.fastElimination = norm.fastElimination;
     }
     if (norm.customPalette) {
       state.customPalette = STORAGE.normalizeCustomPalette(norm.customPalette);
@@ -983,7 +1002,7 @@
       }
     }
 
-    if (!bypassPreCheck && !state.hasConfirmedStart && state.results.length === 0) {
+    if (!bypassPreCheck && !state.fastElimination && !state.hasConfirmedStart && state.results.length === 0) {
       openPreSpinModal(requestedTarget);
       return;
     }
@@ -1105,10 +1124,71 @@
       requestAnimationFrame(runCelebrationBlink);
     } else {
       state.isCelebrating = false;
+      if (state.fastElimination) {
+        applyFastEliminationStep();
+      } else {
+        WHEEL.drawWheel();
+        updateUI();
+        openResultModal();
+      }
+    }
+  }
+
+  function applyFastEliminationStep() {
+    const res = state.pendingResult;
+    state.pendingResult = null;
+    if (!res || !Array.isArray(res.picks) || !res.picks.length) {
       WHEEL.drawWheel();
       updateUI();
-      openResultModal();
+      return;
     }
+
+    const removedNames = [];
+    let removedAny = false;
+    res.picks.forEach((p) => {
+      const w = state.wheels[p.wheelIdx];
+      if (!w) return;
+      let idx = p.itemIdx;
+      if (!w.items[idx] || w.items[idx].text !== p.val) {
+        idx = w.items.findIndex((it) => it.text === p.val);
+      }
+      if (idx !== -1) {
+        const [removedObj] = w.items.splice(idx, 1);
+        w.removed.push(removedObj);
+        state.highlights[p.wheelIdx] = -1;
+        removedNames.push(removedObj.text);
+        removedAny = true;
+      }
+    });
+
+    if (removedAny) AUDIO.playRemove();
+
+    if (isAutoAssignReady()) {
+      saveState();
+      renderEditor();
+      WHEEL.drawWheel();
+      updateUI();
+      triggerAutoAssignLast();
+      return;
+    }
+
+    const justFinished = checkIfGameFinished();
+    saveState();
+    renderEditor();
+    renderResults();
+    WHEEL.drawWheel();
+    updateUI();
+
+    if (justFinished) {
+      AUDIO.playCompleteFanfare();
+      WHEEL.launchConfetti(true);
+      openCompleteModal(null);
+      return;
+    }
+
+    const remainingMin = getActiveWheels().reduce((min, w) => Math.min(min, w.items.length), Infinity);
+    const remTxt = Number.isFinite(remainingMin) ? ` · Quedan ${remainingMin}` : '';
+    showToast(`Eliminado: ${removedNames.join(' · ')}${remTxt}`);
   }
 
   function finishSpin() {
@@ -1131,8 +1211,9 @@
           itemObj,
           wheelName: getWheelName(i),
           val: itemObj.text,
+          image: itemObj.image || '',
           color: WHEEL.getWheelColor(i, idx, w.items.length),
-          willRemove: Boolean(w.autoRemove),
+          willRemove: Boolean(state.fastElimination || w.autoRemove),
         });
       }
     }
@@ -1140,12 +1221,16 @@
     const resultId = Date.now() + Math.floor(Math.random() * 1000);
     state.results.unshift({
       id: resultId,
-      picks: picks.map((p) => ({
-        wheelIdx: p.wheelIdx,
-        wheelName: p.wheelName,
-        val: p.val,
-        color: p.color,
-      })),
+      picks: picks.map((p) => {
+        const entry = {
+          wheelIdx: p.wheelIdx,
+          wheelName: p.wheelName,
+          val: p.val,
+          color: p.color,
+        };
+        if (p.image) entry.image = p.image;
+        return entry;
+      }),
       autoAssigned: false,
       time: getTimeStr(),
     });
@@ -1158,6 +1243,7 @@
     WHEEL.launchConfetti(false);
 
     state.isCelebrating = true;
+    state.celebrationDuration = state.fastElimination ? 650 : 1650;
     state.celebrationStart = performance.now();
     state.lastFrameTime = state.celebrationStart;
     updateUI();
@@ -1209,8 +1295,10 @@
         const card = document.createElement('div');
         card.className = 'p-4 rounded-2xl bg-slate-900/90 border relative overflow-hidden text-center';
         card.style.borderColor = `${p.color}66`;
+        const avHtml = p.image ? `<img src="${escapeHtml(p.image)}" alt="" class="w-10 h-10 rounded-full object-cover border border-white/40 mx-auto mb-1.5" />` : '';
         card.innerHTML = `
           <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background:${p.color}"></div>
+          ${avHtml}
           <p class="text-[11px] uppercase tracking-wider font-bold mb-1" style="color:${p.color}">${escapeHtml(p.wheelName)}</p>
           <p class="text-xl sm:text-2xl font-black text-white break-words leading-tight">${escapeHtml(p.val)}</p>
         `;
@@ -1404,7 +1492,92 @@
     }
   }
 
-  function addItemToWheel(wheelIdx, rawValue) {
+  function setPendingItemImage(dataUrl) {
+    const clean = STORAGE.sanitizeItemImage(dataUrl);
+    state.pendingItemImage = clean;
+    if (el.pendingItemImgBar) {
+      el.pendingItemImgBar.classList.toggle('hidden', !clean);
+    }
+    if (el.pendingItemImgPreview && clean) {
+      el.pendingItemImgPreview.src = clean;
+    }
+  }
+
+  function clearPendingItemImage() {
+    setPendingItemImage('');
+  }
+
+  function setItemImage(wheelIdx, itemIdx, dataUrl) {
+    const wheel = state.wheels[wheelIdx];
+    if (!wheel || !wheel.items[itemIdx]) return false;
+    const clean = STORAGE.sanitizeItemImage(dataUrl);
+    if (clean) {
+      wheel.items[itemIdx].image = clean;
+    } else {
+      delete wheel.items[itemIdx].image;
+    }
+    saveState();
+    renderEditor();
+    WHEEL.drawWheel();
+    return true;
+  }
+
+  function compressImageFileToDataUrl(file) {
+    return new Promise((resolve) => {
+      if (!file || typeof FileReader !== 'function' || typeof Image !== 'function') {
+        resolve('');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => resolve('');
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve('');
+        img.onload = () => {
+          try {
+            const size = 112;
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            const ctx = c.getContext('2d');
+            const minSide = Math.min(img.width || size, img.height || size);
+            const sx = ((img.width || minSide) - minSide) / 2;
+            const sy = ((img.height || minSide) - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            let out = c.toDataURL('image/webp', 0.80);
+            if (!out || !out.startsWith('data:image/webp')) {
+              out = c.toDataURL('image/jpeg', 0.82);
+            }
+            resolve(STORAGE.sanitizeItemImage(out));
+          } catch (_) {
+            resolve('');
+          }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setFastElimination(enabled) {
+    state.fastElimination = Boolean(enabled);
+    if (state.fastElimination) {
+      getActiveWheels().forEach((w) => {
+        w.autoRemove = true;
+      });
+    }
+    saveState();
+    renderEditor();
+    updateUI();
+    showToast(
+      state.fastElimination
+        ? 'Modo eliminación rápida activo: sin pausa entre giros.'
+        : 'Modo eliminación rápida desactivado.'
+    );
+    return true;
+  }
+
+  function addItemToWheel(wheelIdx, rawValue, imageOverride) {
     const norm = STORAGE.normalizeItem(rawValue, true);
     if (!norm) return false;
     const wheel = state.wheels[wheelIdx];
@@ -1412,7 +1585,12 @@
       showToast(`Máximo ${MAX_ITEMS} opciones permitidas por ruleta.`);
       return false;
     }
+    const img = STORAGE.sanitizeItemImage(imageOverride !== undefined ? imageOverride : state.pendingItemImage);
+    if (img) norm.image = img;
     wheel.items.push(norm);
+    if (imageOverride === undefined && state.pendingItemImage) {
+      clearPendingItemImage();
+    }
     reopenFinishedIfApplicable();
     state.highlights[wheelIdx] = -1;
 
@@ -1948,22 +2126,34 @@
 
     const frag = document.createDocumentFragment();
 
+    const imgIconSvg = '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
     wheel.items.forEach((item, i) => {
       const color = WHEEL.getWheelColor(idx, i, wheel.items.length);
       const wVal = item.weight || 1;
       const pct = Math.round((wVal / totalWeight) * 100);
+      const leadVisual = item.image
+        ? `<img src="${escapeHtml(item.image)}" alt="" class="ruleta-item-avatar" style="border-color:${color}" />`
+        : `<span class="w-3 h-3 rounded-full shrink-0" style="background:${color}"></span>`;
 
       const row = document.createElement('div');
       row.className =
         'group flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-800/90 hover:border-slate-700 transition';
       row.innerHTML = `
         <div class="flex items-center gap-2 min-w-0 flex-1">
-          <span class="w-3 h-3 rounded-full shrink-0" style="background:${color}"></span>
+          ${leadVisual}
           <span class="text-[11px] font-bold text-slate-500 w-4 shrink-0">${i + 1}.</span>
           <span class="text-xs sm:text-sm font-medium text-slate-100 truncate">${escapeHtml(item.text)}</span>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 shrink-0">
           ${wVal > 1 ? `<button type="button" data-open-weights="true" class="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tabular-nums transition" title="Peso personalizado ×${wVal} (${pct}% de probabilidad). Clic para ajustar.">×${wVal} · ${pct}%</button>` : ''}
+          <button
+            type="button"
+            data-item-img="${i}"
+            class="p-1 rounded-lg text-slate-500 hover:text-cyan-300 hover:bg-cyan-500/15 transition"
+            title="${item.image ? 'Cambiar imagen de esta opción' : 'Añadir imagen a esta opción'}"
+            aria-label="${item.image ? 'Cambiar imagen de' : 'Añadir imagen a'} ${escapeHtml(item.text)}"
+          >${imgIconSvg}</button>
+          ${item.image ? `<button type="button" data-item-img-clear="${i}" class="p-1 rounded-lg text-slate-500 hover:text-amber-300 hover:bg-amber-500/15 transition" title="Quitar imagen" aria-label="Quitar imagen de ${escapeHtml(item.text)}"><svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="8" y1="8" x2="16" y2="16"/></svg></button>` : ''}
           <button
             type="button"
             data-remove-item="${i}"
@@ -2091,7 +2281,10 @@
       const picksHtml = (entry.picks || [])
         .map((p, k) => {
           const arrow = k > 0 ? '<span class="text-slate-500 text-xs font-black mx-0.5">→</span>' : '';
-          return `${arrow}<span class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white"><span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span><span>${escapeHtml(p.val)}</span></span>`;
+          const dotOrImg = p.image
+            ? `<img src="${escapeHtml(p.image)}" alt="" class="w-5 h-5 rounded-full object-cover border border-white/40 shrink-0" />`
+            : `<span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span>`;
+          return `${arrow}<span class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white">${dotOrImg}<span>${escapeHtml(p.val)}</span></span>`;
         })
         .join(' ');
 
@@ -2194,6 +2387,18 @@
     const groups = getGroups();
     const isSingleStage = groups.length === 1;
     const busy = state.isSpinning || state.isCelebrating;
+
+    // Sincronizar toggle y pill de Modo Eliminación Rápida
+    if (el.fastElimToggle) el.fastElimToggle.checked = Boolean(state.fastElimination);
+    if (el.fastElimStagePill) {
+      el.fastElimStagePill.classList.toggle('hidden', !state.fastElimination);
+      if (el.fastElimStageText && state.fastElimination) {
+        const minRem = getActiveWheels().reduce((min, w) => Math.min(min, w.items.length), Infinity);
+        el.fastElimStageText.textContent = Number.isFinite(minRem) && minRem > 0
+          ? `Eliminación rápida · ${minRem}`
+          : 'Eliminación rápida';
+      }
+    }
 
     // Botones selector 1..6 en header
     el.wheelCountSelector.querySelectorAll('[data-wheel-count]').forEach((btn) => {
@@ -2454,16 +2659,29 @@
       el.wheelGlow.style.background = `radial-gradient(circle, ${themeObj.glowColor} 0%, transparent 72%)`;
     }
     if (el.themeActiveSummary && themeObj) {
+      const matObj = WHEEL.getActiveMaterial ? WHEEL.getActiveMaterial() : null;
+      const matNote = matObj ? ` · Material: ${matObj.name}` : '';
       const palNote = state.customPalette && state.customPalette.enabled
-        ? ` · Paleta personalizada (${state.customPalette.colors.length} colores)`
+        ? ` · Paleta (${state.customPalette.colors.length})`
         : '';
-      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${palNote}`;
+      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${matNote}${palNote}`;
     }
     if (el.themeModal && !el.themeModal.classList.contains('hidden')) {
       renderThemeModal();
     }
     WHEEL.drawWheel();
     renderEditor();
+  }
+
+  function setWheelMaterial(materialId) {
+    if (!STORAGE.VALID_WHEEL_MATERIALS.includes(materialId)) return false;
+    state.wheelMaterial = materialId;
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playAdd();
+    const mName = (WHEEL.WHEEL_MATERIALS && WHEEL.WHEEL_MATERIALS[materialId] && WHEEL.WHEEL_MATERIALS[materialId].name) || materialId;
+    showToast(`Material aplicado: ${mName}`);
+    return true;
   }
 
   function setVisualTheme(themeId) {
@@ -2621,6 +2839,23 @@
       }).join('');
     }
 
+    if (el.materialCardsGrid && WHEEL.WHEEL_MATERIALS) {
+      const checkSvg = '<svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+      el.materialCardsGrid.innerHTML = STORAGE.VALID_WHEEL_MATERIALS.map((id) => {
+        const m = WHEEL.WHEEL_MATERIALS[id];
+        if (!m) return '';
+        const active = state.wheelMaterial === id;
+        return `<button type="button" data-material-pick="${escapeHtml(id)}" class="ruleta-material-card${active ? ' is-active' : ''}" aria-pressed="${active}">
+          <span class="ruleta-mat-swatch mat-${escapeHtml(id)}"></span>
+          <div class="w-full flex items-center justify-between gap-1">
+            <span class="text-[11px] font-extrabold text-white truncate">${escapeHtml(m.name)}</span>
+            ${active ? checkSvg : ''}
+          </div>
+          <span class="text-[9.5px] text-slate-400 leading-tight">${escapeHtml(m.desc)}</span>
+        </button>`;
+      }).join('');
+    }
+
     if (el.customPaletteToggle) {
       el.customPaletteToggle.checked = Boolean(state.customPalette && state.customPalette.enabled);
     }
@@ -2675,10 +2910,12 @@
 
     if (el.themeActiveSummary && WHEEL.getActiveTheme) {
       const themeObj = WHEEL.getActiveTheme();
+      const matObj = WHEEL.getActiveMaterial ? WHEEL.getActiveMaterial() : null;
+      const matNote = matObj ? ` · Material: ${matObj.name}` : '';
       const palNote = state.customPalette && state.customPalette.enabled
-        ? ` · Paleta personalizada (${state.customPalette.colors.length} colores)`
+        ? ` · Paleta (${state.customPalette.colors.length})`
         : '';
-      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${palNote}`;
+      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${matNote}${palNote}`;
     }
   }
 
@@ -2931,6 +3168,30 @@
         setVisualTheme(card.getAttribute('data-theme-pick'));
       });
     }
+    if (el.materialCardsGrid) {
+      el.materialCardsGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-material-pick]');
+        if (!card) return;
+        setWheelMaterial(card.getAttribute('data-material-pick'));
+      });
+    }
+    if (el.materialCardsGrid && WHEEL.WHEEL_MATERIALS) {
+      const checkSvg = '<svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+      el.materialCardsGrid.innerHTML = STORAGE.VALID_WHEEL_MATERIALS.map((id) => {
+        const m = WHEEL.WHEEL_MATERIALS[id];
+        if (!m) return '';
+        const active = state.wheelMaterial === id;
+        return `<button type="button" data-material-pick="${escapeHtml(id)}" class="ruleta-material-card${active ? ' is-active' : ''}" aria-pressed="${active}">
+          <span class="ruleta-mat-swatch mat-${escapeHtml(id)}"></span>
+          <div class="w-full flex items-center justify-between gap-1">
+            <span class="text-[11px] font-extrabold text-white truncate">${escapeHtml(m.name)}</span>
+            ${active ? checkSvg : ''}
+          </div>
+          <span class="text-[9.5px] text-slate-400 leading-tight">${escapeHtml(m.desc)}</span>
+        </button>`;
+      }).join('');
+    }
+
     if (el.customPaletteToggle) {
       el.customPaletteToggle.addEventListener('change', (e) => {
         setCustomPaletteEnabled(e.target.checked);
@@ -3161,6 +3422,71 @@
       }
     });
 
+    if (el.wheelItemInput) {
+      el.wheelItemInput.addEventListener('paste', async (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type && items[i].type.startsWith('image/')) {
+            e.preventDefault();
+            const file = items[i].getAsFile();
+            if (!file) return;
+            const dataUrl = await compressImageFileToDataUrl(file);
+            if (dataUrl) {
+              setPendingItemImage(dataUrl);
+              showToast('Imagen pegada. Escribe el nombre y pulsa Enter.');
+            } else {
+              showToast('No se pudo procesar esa imagen.');
+            }
+            return;
+          }
+        }
+      });
+    }
+
+    if (el.wheelItemImgBtn && el.wheelItemImgFile) {
+      el.wheelItemImgBtn.addEventListener('click', () => {
+        state.imageTargetItemIdx = null;
+        el.wheelItemImgFile.value = '';
+        el.wheelItemImgFile.click();
+      });
+      el.wheelItemImgFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const dataUrl = await compressImageFileToDataUrl(file);
+        if (!dataUrl) {
+          showToast('No se pudo cargar esa imagen.');
+          return;
+        }
+        if (typeof state.imageTargetItemIdx === 'number') {
+          const targetIdx = state.imageTargetItemIdx;
+          state.imageTargetItemIdx = null;
+          setItemImage(state.editingWheelIdx, targetIdx, dataUrl);
+          AUDIO.playAdd();
+          showToast('Avatar actualizado en la opción.');
+        } else {
+          setPendingItemImage(dataUrl);
+          showToast('Imagen lista. Escribe el nombre y agrégala.');
+        }
+      });
+    }
+
+    if (el.pendingItemImgClear) {
+      el.pendingItemImgClear.addEventListener('click', clearPendingItemImage);
+    }
+
+    if (el.fastElimToggle) {
+      el.fastElimToggle.addEventListener('change', (e) => {
+        setFastElimination(e.target.checked);
+      });
+    }
+
+    if (el.fastElimStagePill) {
+      el.fastElimStagePill.addEventListener('click', () => {
+        setFastElimination(false);
+      });
+    }
+
     el.wheelBulkToggle.addEventListener('click', () => {
       el.wheelBulkBox.classList.toggle('hidden');
       if (!el.wheelBulkBox.classList.contains('hidden')) el.wheelBulkTextarea.focus();
@@ -3261,6 +3587,20 @@
         if (el.wheelWeightsSection) {
           el.wheelWeightsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
+        return;
+      }
+      const imgBtn = e.target.closest('[data-item-img]');
+      if (imgBtn && el.wheelItemImgFile) {
+        state.imageTargetItemIdx = parseInt(imgBtn.getAttribute('data-item-img'), 10);
+        el.wheelItemImgFile.value = '';
+        el.wheelItemImgFile.click();
+        return;
+      }
+      const imgClearBtn = e.target.closest('[data-item-img-clear]');
+      if (imgClearBtn) {
+        setItemImage(state.editingWheelIdx, parseInt(imgClearBtn.getAttribute('data-item-img-clear'), 10), '');
+        AUDIO.playRemove();
+        showToast('Imagen eliminada de la opción.');
         return;
       }
       const rmBtn = e.target.closest('[data-remove-item]');
@@ -3392,6 +3732,12 @@
       if (sharedCfg.visualTheme && STORAGE.VALID_VISUAL_THEMES.includes(sharedCfg.visualTheme)) {
         state.visualTheme = sharedCfg.visualTheme;
       }
+      if (sharedCfg.wheelMaterial && STORAGE.VALID_WHEEL_MATERIALS.includes(sharedCfg.wheelMaterial)) {
+        state.wheelMaterial = sharedCfg.wheelMaterial;
+      }
+      if (typeof sharedCfg.fastElimination === 'boolean') {
+        state.fastElimination = sharedCfg.fastElimination;
+      }
       if (sharedCfg.customPalette) {
         state.customPalette = STORAGE.normalizeCustomPalette(sharedCfg.customPalette);
       }
@@ -3449,6 +3795,12 @@
   window.RULETA_API = {
     getState: () => state,
     setVisualTheme,
+    setWheelMaterial,
+    setFastElimination,
+    setItemImage,
+    addItemToWheel,
+    applyFastEliminationStep,
+    finishSpin,
     setCustomPaletteEnabled,
     addCustomColor,
     removeCustomColor,

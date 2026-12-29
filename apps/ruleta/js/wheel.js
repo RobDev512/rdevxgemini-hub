@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.3 · MOTOR GRÁFICO CANVAS HD, ANILLOS CONCÉNTRICOS Y FÍSICA
+ * RULETA UNIVERSAL v3.4 · MOTOR GRÁFICO CANVAS HD, ANILLOS CONCÉNTRICOS, MATERIALES Y FÍSICA
  * (window.RULETA_WHEEL)
  * - Agrupación inteligente de 1 a 6 ruletas en máximo 2 ruedas concéntricas:
  *   • 1 -> [[0]]               (1 rueda, 1 anillo)
@@ -245,6 +245,206 @@
     { id: 'retro', name: 'Retro', colors: ['#e76f51', '#f4a261', '#e9c46a', '#2a9d8f', '#264653', '#d62828'] },
     { id: 'mono', name: 'Monocromo', colors: ['#0f172a', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1'] },
   ];
+
+  const WHEEL_MATERIALS = {
+    classic: { id: 'classic', name: 'Clásico', desc: 'Acabado satinado radial' },
+    wood: { id: 'wood', name: 'Madera', desc: 'Vetas cálidas de roble y latón' },
+    glass: { id: 'glass', name: 'Cristal', desc: 'Vidrio translúcido con reflejo' },
+    metal: { id: 'metal', name: 'Metálico', desc: 'Acero cepillado con brillo cónico' },
+    matte: { id: 'matte', name: 'Mate', desc: 'Terciopelo suave sin reflejos' },
+  };
+
+  const materialPatternCache = {};
+  const imageCache = new Map();
+
+  function getActiveMaterial() {
+    const id = deps && deps.state ? deps.state.wheelMaterial : 'classic';
+    return WHEEL_MATERIALS[id] || WHEEL_MATERIALS.classic;
+  }
+
+  function getMaterialPattern(kind, ctx) {
+    if (!ctx || typeof ctx.createPattern !== 'function' || typeof document === 'undefined') return null;
+    if (materialPatternCache[kind]) return materialPatternCache[kind];
+    try {
+      const tile = document.createElement('canvas');
+      tile.width = 128;
+      tile.height = 128;
+      const tctx = tile.getContext && tile.getContext('2d');
+      if (!tctx) return null;
+
+      if (kind === 'wood') {
+        tctx.clearRect(0, 0, 128, 128);
+        for (let y = 0; y < 128; y += 6) {
+          tctx.beginPath();
+          tctx.moveTo(0, y);
+          for (let x = 0; x <= 128; x += 16) {
+            const wave = Math.sin((x / 128) * Math.PI * 2 + y * 0.14) * 2.2;
+            tctx.lineTo(x, y + wave);
+          }
+          tctx.strokeStyle = y % 12 === 0 ? 'rgba(68, 32, 8, 0.25)' : 'rgba(254, 215, 170, 0.14)';
+          tctx.lineWidth = y % 12 === 0 ? 1.8 : 1.0;
+          tctx.stroke();
+        }
+      } else if (kind === 'metal') {
+        tctx.clearRect(0, 0, 128, 128);
+        for (let y = 0; y < 128; y += 3) {
+          tctx.fillStyle = y % 6 === 0 ? 'rgba(255, 255, 255, 0.11)' : 'rgba(0, 0, 0, 0.14)';
+          tctx.fillRect(0, y, 128, 1);
+        }
+      } else if (kind === 'matte') {
+        tctx.clearRect(0, 0, 128, 128);
+        for (let i = 0; i < 240; i++) {
+          const x = (i * 53) % 128;
+          const y = (i * 97) % 128;
+          tctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.05)';
+          tctx.fillRect(x, y, 2, 2);
+        }
+      } else {
+        return null;
+      }
+
+      const pat = ctx.createPattern(tile, 'repeat');
+      if (pat) materialPatternCache[kind] = pat;
+      return pat;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getCachedSliceImage(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return null;
+    const existing = imageCache.get(dataUrl);
+    if (existing) return existing.loaded ? existing.img : null;
+    if (typeof Image !== 'function') return null;
+    const entry = { img: new Image(), loaded: false, error: false };
+    entry.img.onload = () => {
+      entry.loaded = true;
+      drawWheel();
+    };
+    entry.img.onerror = () => {
+      entry.error = true;
+    };
+    imageCache.set(dataUrl, entry);
+    entry.img.src = dataUrl;
+    return null;
+  }
+
+  function drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, materialId) {
+    if (!materialId || materialId === 'classic') return;
+    c.save();
+    c.beginPath();
+    c.arc(cx, cy, rOuter, startA, endA);
+    c.arc(cx, cy, rInner, endA, startA, true);
+    c.closePath();
+    if (typeof c.clip === 'function') c.clip();
+
+    if (materialId === 'wood') {
+      const pat = getMaterialPattern('wood', c);
+      if (pat) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate((startA + endA) / 2);
+        c.fillStyle = pat;
+        c.fillRect(rInner - 4, -(rOuter + 4), rOuter - rInner + 8, (rOuter + 4) * 2);
+        c.restore();
+      }
+      c.fillStyle = 'rgba(120, 53, 15, 0.14)';
+      c.fill();
+    } else if (materialId === 'glass') {
+      const g = c.createLinearGradient(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+      g.addColorStop(0.45, 'rgba(255, 255, 255, 0.03)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0.16)');
+      c.fillStyle = g;
+      c.fill();
+      c.beginPath();
+      c.arc(cx, cy, rOuter - 2, startA, endA);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      c.lineWidth = 1.6;
+      c.stroke();
+    } else if (materialId === 'metal') {
+      const pat = getMaterialPattern('metal', c);
+      if (pat) {
+        c.fillStyle = pat;
+        c.fillRect(cx - rOuter, cy - rOuter, rOuter * 2, rOuter * 2);
+      }
+      const mg = c.createLinearGradient(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter);
+      mg.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+      mg.addColorStop(0.5, 'rgba(0, 0, 0, 0.16)');
+      mg.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
+      c.fillStyle = mg;
+      c.fill();
+    } else if (materialId === 'matte') {
+      c.fillStyle = 'rgba(15, 23, 42, 0.12)';
+      c.fill();
+      const pat = getMaterialPattern('matte', c);
+      if (pat) {
+        c.fillStyle = pat;
+        c.fillRect(cx - rOuter, cy - rOuter, rOuter * 2, rOuter * 2);
+      }
+    }
+    c.restore();
+  }
+
+  function drawWheelDomeFinish(c, cx, cy, outerRimOuter, outerR, hubR, materialId) {
+    if (!materialId || materialId === 'classic') return;
+    c.save();
+    if (materialId === 'glass') {
+      c.beginPath();
+      c.arc(cx, cy, outerR, Math.PI * 1.05, Math.PI * 1.85);
+      c.arc(cx, cy, outerR * 0.72, Math.PI * 1.85, Math.PI * 1.05, true);
+      c.closePath();
+      const sheen = c.createLinearGradient(cx - outerR * 0.8, cy - outerR, cx + outerR * 0.4, cy);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = sheen;
+      c.fill();
+
+      c.beginPath();
+      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+      c.lineWidth = 1.6;
+      c.stroke();
+    } else if (materialId === 'metal') {
+      c.beginPath();
+      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
+      c.arc(cx, cy, outerR, 0, Math.PI * 2, true);
+      const bezel = c.createLinearGradient(cx - outerRimOuter, cy - outerRimOuter, cx + outerRimOuter, cy + outerRimOuter);
+      bezel.addColorStop(0, 'rgba(248, 250, 252, 0.45)');
+      bezel.addColorStop(0.5, 'rgba(100, 116, 139, 0.16)');
+      bezel.addColorStop(1, 'rgba(226, 232, 240, 0.35)');
+      c.fillStyle = bezel;
+      c.fill();
+
+      c.beginPath();
+      c.arc(cx, cy, outerR + 1, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(241, 245, 249, 0.36)';
+      c.lineWidth = 1.2;
+      c.stroke();
+    } else if (materialId === 'wood') {
+      c.beginPath();
+      c.arc(cx, cy, outerRimOuter - 1, 0, Math.PI * 2);
+      c.arc(cx, cy, outerR, 0, Math.PI * 2, true);
+      c.fillStyle = 'rgba(146, 64, 14, 0.34)';
+      c.fill();
+
+      c.beginPath();
+      c.arc(cx, cy, outerR, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(251, 191, 36, 0.52)';
+      c.lineWidth = 1.6;
+      c.stroke();
+    } else if (materialId === 'matte') {
+      const vig = c.createRadialGradient(cx, cy, hubR, cx, cy, outerR);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0.08)');
+      vig.addColorStop(0.75, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+      c.beginPath();
+      c.arc(cx, cy, outerR, 0, Math.PI * 2);
+      c.fillStyle = vig;
+      c.fill();
+    }
+    c.restore();
+  }
 
   function getActiveTheme() {
     const id = deps && deps.state ? deps.state.visualTheme : 'studio';
@@ -665,18 +865,25 @@
 
   function drawRingPins(c, cx, cy, orbitR, slices, angle, pinR, fillColor, strokeColor) {
     if (!slices || slices.length <= 1) return;
+    const isNeon = getActiveTheme().id === 'neon';
+    c.save();
+    if (isNeon) {
+      c.shadowColor = '#00f5d4';
+      c.shadowBlur = 10;
+    }
     for (let i = 0; i < slices.length; i++) {
       const a = angle + slices[i].startOffset;
       const px = cx + Math.cos(a) * orbitR;
       const py = cy + Math.sin(a) * orbitR;
       c.beginPath();
       c.arc(px, py, pinR, 0, Math.PI * 2);
-      c.fillStyle = fillColor;
+      c.fillStyle = isNeon ? '#ffffff' : fillColor;
       c.fill();
       c.lineWidth = 0.9;
-      c.strokeStyle = strokeColor || 'rgba(8, 13, 26, 0.82)';
+      c.strokeStyle = isNeon ? '#00f5d4' : (strokeColor || 'rgba(8, 13, 26, 0.82)');
       c.stroke();
     }
+    c.restore();
   }
 
   function formatSliceLabel(itemObj) {
@@ -703,7 +910,9 @@
   }) {
     const state = deps.state;
     const theme = getActiveTheme();
-    const shadeAmt = theme.id === 'minimal' ? -8 : -16;
+    const material = getActiveMaterial();
+    const isNeon = theme.id === 'neon';
+    const shadeAmt = theme.id === 'minimal' ? -8 : isNeon ? -26 : -16;
     const n = items.length;
     const bandThickness = rOuter - rInner;
     const accent = getWheelAccent(wheelIdx);
@@ -718,27 +927,47 @@
 
     if (n === 1) {
       const baseColor = getWheelColor(wheelIdx, 0, 1);
-      const txtStyle = getSliceTextColor(baseColor);
+      const txtStyle = isNeon ? { fill: '#ffffff', shadow: baseColor } : getSliceTextColor(baseColor);
       const isHighlighted = !state.isSpinning && highlightIdx === 0;
       c.save();
       c.beginPath();
       c.arc(cx, cy, rOuter, 0, Math.PI * 2);
       c.arc(cx, cy, rInner, 0, Math.PI * 2, true);
       const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 14 * blinkWave)) : baseColor);
+      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 14 * blinkWave)) : (isNeon ? shadeColor(baseColor, -34) : baseColor));
       grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 8 * blinkWave)) : shadeColor(baseColor, shadeAmt));
       c.fillStyle = grad;
       c.fill();
+      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, 0, Math.PI * 2, material.id);
 
-      if (isHighlighted) {
-        c.lineWidth = state.isCelebrating ? 2.8 + 2.2 * blinkWave : 2.8;
-        c.strokeStyle = state.isCelebrating
-          ? `rgba(254, 240, 138, ${0.45 + 0.55 * blinkWave})`
-          : (theme.highlightStroke || '#fef08a');
-        c.shadowColor = accent.glow;
-        c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 12;
+      if (isHighlighted || isNeon) {
+        c.lineWidth = isHighlighted ? (state.isCelebrating ? 2.8 + 2.2 * blinkWave : 2.8) : 2.4;
+        c.strokeStyle = isHighlighted
+          ? (state.isCelebrating ? `rgba(254, 240, 138, ${0.45 + 0.55 * blinkWave})` : (theme.highlightStroke || '#fef08a'))
+          : shadeColor(baseColor, 35);
+        c.shadowColor = isHighlighted ? accent.glow : baseColor;
+        c.shadowBlur = isHighlighted ? (state.isCelebrating ? 10 + 14 * blinkWave : 14) : 14;
         c.stroke();
         c.shadowBlur = 0;
+      }
+
+      const singleImg = items[0] && items[0].image ? getCachedSliceImage(items[0].image) : null;
+      const singleLabelY = cy - (rInner + rOuter) / 2;
+      if (singleImg && bandThickness >= 36 && typeof c.clip === 'function') {
+        const avR = Math.max(10, Math.min(20, bandThickness * 0.2));
+        const avX = cx - Math.min(rOuter * 0.42, 62);
+        c.save();
+        c.beginPath();
+        c.arc(avX, singleLabelY, avR, 0, Math.PI * 2);
+        c.closePath();
+        c.clip();
+        c.drawImage(singleImg, avX - avR, singleLabelY - avR, avR * 2, avR * 2);
+        c.restore();
+        c.beginPath();
+        c.arc(avX, singleLabelY, avR, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        c.lineWidth = 1.6;
+        c.stroke();
       }
 
       c.fillStyle = txtStyle.fill;
@@ -747,8 +976,8 @@
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.shadowColor = txtStyle.shadow;
-      c.shadowBlur = 4;
-      c.fillText(truncateText(c, formatSliceLabel(items[0]), rOuter * 1.1), cx, cy - (rInner + rOuter) / 2);
+      c.shadowBlur = isNeon ? 10 : 4;
+      c.fillText(truncateText(c, formatSliceLabel(items[0]), rOuter * 1.1), cx, singleLabelY);
 
       if (!deps.isAutoAssignReady() && !deps.canSpinWithRemaining()) {
         const noticeText = isSingleRing && !isCompact ? 'Agrega al menos 2 opciones (tienes 1)' : 'Mín. 2 opciones (1)';
@@ -793,10 +1022,11 @@
       c.closePath();
 
       const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 16 * blinkWave)) : baseColor);
+      grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 16 * blinkWave)) : (isNeon ? shadeColor(baseColor, -34) : baseColor));
       grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 10 * blinkWave)) : shadeColor(baseColor, shadeAmt));
       c.fillStyle = grad;
       c.fill();
+      drawMaterialSliceOverlay(c, cx, cy, rInner, rOuter, startA, endA, material.id);
 
       if (isHighlighted && state.isCelebrating) {
         c.fillStyle = `rgba(255, 255, 255, ${(0.06 + 0.22 * blinkWave).toFixed(3)})`;
@@ -807,20 +1037,30 @@
         ? state.isCelebrating
           ? 2.6 + 2.4 * blinkWave
           : 2.6
+        : isNeon
+        ? 2.4
         : Math.max(1.0, size * 0.0028);
       c.strokeStyle = isHighlighted
         ? state.isCelebrating
           ? `rgba(254, 249, 195, ${0.42 + 0.58 * blinkWave})`
           : (theme.highlightStroke || '#fef08a')
+        : isNeon
+        ? shadeColor(baseColor, 35)
         : (theme.sliceStroke || 'rgba(8, 13, 26, 0.65)');
       if (isHighlighted) {
         c.shadowColor = accent.glow;
         c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 11;
-      } else if (theme.id === 'neon') {
+      } else if (isNeon) {
         c.shadowColor = baseColor;
-        c.shadowBlur = 6;
+        c.shadowBlur = 14;
       }
       c.stroke();
+      if (isNeon && !isHighlighted) {
+        c.shadowBlur = 0;
+        c.lineWidth = 0.8;
+        c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        c.stroke();
+      }
       c.restore();
 
       c.save();
@@ -842,7 +1082,29 @@
 
       const paddingOuter = Math.max(6, bandThickness * 0.095);
       const paddingInner = Math.max(6, bandThickness * 0.105);
-      const maxTextW = Math.max(20, bandThickness - paddingOuter - paddingInner);
+      const sliceImg = sl.item && sl.item.image ? getCachedSliceImage(sl.item.image) : null;
+      let textAnchorX = rOuter - paddingOuter;
+      let maxTextW = Math.max(20, bandThickness - paddingOuter - paddingInner);
+
+      if (sliceImg && arcSpan >= 18 && bandThickness >= 34 && typeof c.clip === 'function') {
+        const avatarR = Math.max(8, Math.min(bandThickness * 0.24, arcSpan * 0.34, isSingleRing ? 22 : 14));
+        const avatarX = rOuter - paddingOuter - avatarR;
+        c.save();
+        c.beginPath();
+        c.arc(avatarX, 0, avatarR, 0, Math.PI * 2);
+        c.closePath();
+        c.clip();
+        c.drawImage(sliceImg, avatarX - avatarR, -avatarR, avatarR * 2, avatarR * 2);
+        c.restore();
+        c.beginPath();
+        c.arc(avatarX, 0, avatarR, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+        c.lineWidth = 1.5;
+        c.stroke();
+        const reserved = avatarR * 2 + 6;
+        textAnchorX -= reserved;
+        maxTextW = Math.max(16, maxTextW - reserved);
+      }
 
       const label = formatSliceLabel(sl.item);
       c.font = `700 ${fontSize}px Inter, sans-serif`;
@@ -856,15 +1118,15 @@
 
       const displayText = truncateText(c, label, maxTextW);
 
-      const txtStyle = getSliceTextColor(baseColor);
+      const txtStyle = isNeon ? { fill: '#ffffff', shadow: baseColor } : getSliceTextColor(baseColor);
       c.textAlign = 'right';
       c.textBaseline = 'middle';
       c.fillStyle = txtStyle.fill;
       c.shadowColor = txtStyle.shadow;
-      c.shadowBlur = 4;
-      c.shadowOffsetY = 1;
+      c.shadowBlur = isNeon ? 10 : 4;
+      c.shadowOffsetY = isNeon ? 0 : 1;
 
-      c.fillText(displayText, rOuter - paddingOuter, 0);
+      c.fillText(displayText, textAnchorX, 0);
       c.restore();
     }
   }
@@ -905,6 +1167,8 @@
   function drawConcentricWheelCanvas(c, size, wheelIndices, compact) {
     const state = deps.state;
     const theme = getActiveTheme();
+    const material = getActiveMaterial();
+    const isNeon = theme.id === 'neon';
     const ringCount = wheelIndices.length;
     const layout = getConcentricLayout(size, ringCount);
     const { cx, cy, outerRimOuter, outerR, hubR, rings } = layout;
@@ -914,8 +1178,8 @@
     c.save();
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
-    c.shadowColor = 'rgba(0, 0, 0, 0.56)';
-    c.shadowBlur = compact ? 18 : 24;
+    c.shadowColor = isNeon ? '#00f5d4' : 'rgba(0, 0, 0, 0.56)';
+    c.shadowBlur = isNeon ? 26 : (compact ? 18 : 24);
     c.fillStyle = theme.emptyBg || '#0f172a';
     c.fill();
     c.restore();
@@ -924,15 +1188,35 @@
     rimGrad.addColorStop(0, theme.rim[0]);
     rimGrad.addColorStop(0.5, theme.rim[1]);
     rimGrad.addColorStop(1, theme.rim[2]);
+    c.save();
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
     c.fillStyle = rimGrad;
     c.fill();
-    c.lineWidth = 2;
+    c.lineWidth = isNeon ? 2.6 : 2;
     c.strokeStyle = state.gameFinished
       ? 'rgba(52, 211, 153, 0.65)'
+      : isNeon
+      ? '#22d3ee'
       : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
+    if (isNeon && !state.gameFinished) {
+      c.shadowColor = '#00f5d4';
+      c.shadowBlur = 22;
+    }
     c.stroke();
+    c.restore();
+
+    if (isNeon && !state.gameFinished) {
+      c.save();
+      c.beginPath();
+      c.arc(cx, cy, outerR + 1.5, 0, Math.PI * 2);
+      c.strokeStyle = '#e879f9';
+      c.lineWidth = 1.6;
+      c.shadowColor = '#e879f9';
+      c.shadowBlur = 14;
+      c.stroke();
+      c.restore();
+    }
 
     if (state.gameFinished) {
       drawFinishedCanvasState(c, layout, size, compact, ringCount);
@@ -970,13 +1254,21 @@
         c.beginPath();
         c.arc(cx, cy, spec.sepOuter, 0, Math.PI * 2);
         c.lineWidth = 1.4;
-        c.strokeStyle = getWheelAccent(wheelIndices[r - 1]).border;
+        c.strokeStyle = isNeon ? '#e879f9' : getWheelAccent(wheelIndices[r - 1]).border;
+        if (isNeon) {
+          c.shadowColor = '#e879f9';
+          c.shadowBlur = 12;
+        }
         c.stroke();
 
         c.beginPath();
         c.arc(cx, cy, spec.rOuter, 0, Math.PI * 2);
         c.lineWidth = 1.6;
-        c.strokeStyle = accent.border;
+        c.strokeStyle = isNeon ? '#00f5d4' : accent.border;
+        if (isNeon) {
+          c.shadowColor = '#00f5d4';
+          c.shadowBlur = 12;
+        }
         c.stroke();
         c.restore();
       }
@@ -1020,14 +1312,21 @@
       }
     }
 
+    // Acabado superficial del material sobre la rueda completa
+    drawWheelDomeFinish(c, cx, cy, outerRimOuter, outerR, hubR, material.id);
+
     // Centro (Hub)
     c.save();
     c.beginPath();
     c.arc(cx, cy, hubR, 0, Math.PI * 2);
     c.fillStyle = theme.hubFill || '#080d1a';
     c.fill();
-    c.lineWidth = 2;
-    c.strokeStyle = getWheelAccent(wheelIndices[ringCount - 1]).border;
+    c.lineWidth = isNeon ? 2.4 : 2;
+    c.strokeStyle = isNeon ? '#00f5d4' : getWheelAccent(wheelIndices[ringCount - 1]).border;
+    if (isNeon) {
+      c.shadowColor = '#00f5d4';
+      c.shadowBlur = 16;
+    }
     c.stroke();
     c.restore();
 
@@ -1524,9 +1823,12 @@
   window.RULETA_WHEEL = {
     PALETTES,
     VISUAL_THEMES,
+    WHEEL_MATERIALS,
     CURATED_CUSTOM_PALETTES,
     WHEEL_ACCENTS,
     getActiveTheme,
+    getActiveMaterial,
+    getCachedSliceImage,
     getSliceTextColor,
     getWheelGroups,
     init,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Ruleta Universal v3.3 · Edición Estudio</title>
+  <title>Ruleta Universal v3.4 · Edición Estudio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 
   <!-- Tailwind CSS CDN -->
@@ -72,10 +72,10 @@
                 >Ruleta Universal</h1>
                 <span
                   id="app-version-badge"
-                  title="Ruleta Universal v3.3 · Edición Estudio"
+                  title="Ruleta Universal v3.4 · Edición Estudio"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0"
                 >
-                  <span>v3.3</span>
+                  <span>v3.4</span>
                   <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
                 </span>
               </div>
@@ -278,7 +278,18 @@
               <span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" id="status-dot"></span>
               <span id="status-text" class="font-semibold">Agrega al menos 2 opciones para comenzar</span>
             </div>
-            <div id="wheels-badges-row" class="flex flex-wrap items-center gap-1.5 text-xs font-semibold"></div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                id="fast-elim-stage-pill"
+                type="button"
+                class="hidden ruleta-fast-elim-pill"
+                title="Modo eliminación rápida activo. Clic para desactivar."
+              >
+                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span id="fast-elim-stage-text">Eliminación rápida</span>
+              </button>
+              <div id="wheels-badges-row" class="flex flex-wrap items-center gap-1.5 text-xs font-semibold"></div>
+            </div>
           </div>
 
           <!-- Banner Sorteo Terminado -->
@@ -451,16 +462,26 @@
               </button>
             </div>
 
-            <!-- Formulario añadir opción -->
-            <form id="wheel-add-form" class="flex gap-2">
+            <!-- Formulario añadir opción + avatar local -->
+            <form id="wheel-add-form" class="flex gap-1.5">
               <input
                 id="wheel-item-input"
                 type="text"
                 placeholder="Escribe una opción y pulsa Enter..."
                 maxlength="48"
                 autocomplete="off"
-                class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 outline-none text-base sm:text-sm text-white placeholder:text-slate-500 transition"
+                class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 outline-none text-base sm:text-sm text-white placeholder:text-slate-500 transition"
               />
+              <button
+                id="wheel-item-img-btn"
+                type="button"
+                class="w-10 h-10 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 inline-flex items-center justify-center transition active:scale-95"
+                title="Adjuntar imagen o avatar local (también puedes pegar con Ctrl+V)"
+                aria-label="Adjuntar imagen a la opción"
+              >
+                <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </button>
+              <input id="wheel-item-img-file" type="file" accept="image/*" class="hidden" />
               <button
                 id="wheel-add-submit"
                 type="submit"
@@ -472,11 +493,22 @@
               <button
                 id="wheel-bulk-toggle"
                 type="button"
-                class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition shrink-0"
+                class="px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition shrink-0"
               >
                 Pegar
               </button>
             </form>
+
+            <!-- Vista previa de avatar pendiente para la próxima opción -->
+            <div id="pending-item-img-bar" class="hidden px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-400/30 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <img id="pending-item-img-preview" src="" alt="Vista previa" class="ruleta-item-avatar" />
+                <span class="text-[11px] font-bold text-cyan-200 truncate">Imagen lista para la próxima opción</span>
+              </div>
+              <button id="pending-item-img-clear" type="button" class="p-1 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 transition shrink-0" aria-label="Quitar imagen pendiente">
+                <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
 
             <!-- Pegado masivo -->
             <div id="wheel-bulk-box" class="hidden p-3 rounded-2xl bg-slate-900/90 border border-slate-700/70 space-y-2">
@@ -538,8 +570,8 @@
               </div>
             </div>
 
-            <!-- Auto-eliminar + Restaurar -->
-            <div class="p-3 rounded-2xl bg-slate-900/70 border border-slate-800/90 space-y-2">
+            <!-- Auto-eliminar + Modo Eliminación Rápida + Restaurar -->
+            <div class="p-3 rounded-2xl bg-slate-900/70 border border-slate-800/90 space-y-2.5">
               <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
                 <div>
                   <p class="text-xs sm:text-sm font-semibold text-slate-200">Auto-eliminar al salir</p>
@@ -550,6 +582,22 @@
                   <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
                 </div>
               </label>
+
+              <div class="pt-2 border-t border-slate-800/80">
+                <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+                  <div class="min-w-0">
+                    <p class="text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-1.5">
+                      <svg class="w-3.5 h-3.5 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                      <span>Eliminación rápida</span>
+                    </p>
+                    <p class="text-[11px] text-slate-400">Sin pausa ni modal entre giros: elimina al instante hasta dejar 1 sobreviviente</p>
+                  </div>
+                  <div class="relative inline-flex items-center shrink-0">
+                    <input type="checkbox" id="fast-elim-toggle" class="sr-only peer" />
+                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                  </div>
+                </label>
+              </div>
               <button
                 id="wheel-restore-btn"
                 type="button"
@@ -1061,13 +1109,13 @@
       <div class="pr-8">
         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/35 text-fuchsia-200 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-          <span>Apariencia · v3.3</span>
+          <span>Apariencia · v3.4</span>
         </span>
         <h2 id="theme-modal-heading" class="text-lg sm:text-xl font-black text-white">
-          Temas visuales y paleta
+          Temas, materiales y paleta
         </h2>
         <p class="text-xs text-slate-400 mt-0.5">
-          Cambia el estilo completo de la ruleta o define tus propios colores. Se guarda localmente y viaja en tu enlace compartido.
+          Combina cualquier tema con un acabado de rueda (Madera, Cristal, Metálico o Mate) o define tu propia paleta.
         </p>
       </div>
 
@@ -1078,7 +1126,13 @@
           <div id="theme-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
         </div>
 
-        <!-- Sección 2: Paleta personalizada -->
+        <!-- Sección 2: Material de la ruleta -->
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Material de la ruleta</h3>
+          <div id="material-cards-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+        </div>
+
+        <!-- Sección 3: Paleta personalizada -->
         <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-900/75 border border-slate-800 space-y-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1151,7 +1205,7 @@
 
   <!-- Pie de página -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v3.3 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 6 Ruletas · Temas · Pesos · Link &amp; Excel
+    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v3.4 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 6 Ruletas · Temas · Materiales · Avatares &amp; Excel
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

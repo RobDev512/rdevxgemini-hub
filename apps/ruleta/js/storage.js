@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.3 · PERSISTENCIA, PRESETS JSON, LINK #RDEV Y EXPORTACIÓN
+ * RULETA UNIVERSAL v3.4 · PERSISTENCIA, PRESETS JSON, LINK #RDEV Y EXPORTACIÓN
  * (window.RULETA_STORAGE)
  * - Conserva intactas y retrocompatibles las claves:
  *   • ruleta_universal_v3
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v3.3';
+  const APP_VERSION = 'v3.4';
   const APP_CODENAME = 'Edición Estudio';
   const STORAGE_KEY = 'ruleta_universal_v3';
   const LEGACY_STORAGE_KEY = 'ruleta_universal_v2';
@@ -22,6 +22,16 @@
   const MAX_WEIGHT = 20;
   const VALID_SPEEDS = ['fast', 'normal', 'suspense'];
   const VALID_VISUAL_THEMES = ['studio', 'neon', 'casino', 'minimal', 'pastel'];
+  const VALID_WHEEL_MATERIALS = ['classic', 'wood', 'glass', 'metal', 'matte'];
+  const MAX_ITEM_IMAGE_LEN = 85000;
+
+  function sanitizeItemImage(raw) {
+    if (typeof raw !== 'string') return '';
+    const s = raw.trim();
+    if (!s || s.length > MAX_ITEM_IMAGE_LEN) return '';
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    return '';
+  }
   const DEFAULT_CUSTOM_PALETTE_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
   const MAX_CUSTOM_COLORS = 12;
   const MIN_CUSTOM_COLORS = 2;
@@ -91,7 +101,10 @@
     if (typeof raw === 'object') {
       const txt = String(raw.text == null ? '' : raw.text).trim().slice(0, 44);
       if (!txt) return null;
-      return { text: txt, weight: clampWeight(raw.weight) };
+      const img = sanitizeItemImage(raw.image);
+      const out = { text: txt, weight: clampWeight(raw.weight) };
+      if (img) out.image = img;
+      return out;
     }
     let str = String(raw).trim();
     if (!str) return null;
@@ -146,12 +159,17 @@
         id: entry.id || Date.now() + Math.floor(Math.random() * 1000),
         picks: entry.picks
           .filter((p) => p && typeof p.val === 'string' && p.val.trim())
-          .map((p, idx) => ({
-            wheelIdx: typeof p.wheelIdx === 'number' ? p.wheelIdx : idx,
-            wheelName: p.wheelName || (wheels[p.wheelIdx] && wheels[p.wheelIdx].name) || `Ruleta ${(p.wheelIdx || idx) + 1}`,
-            val: p.val,
-            color: p.color || '#6366f1',
-          })),
+          .map((p, idx) => {
+            const img = sanitizeItemImage(p.image);
+            const res = {
+              wheelIdx: typeof p.wheelIdx === 'number' ? p.wheelIdx : idx,
+              wheelName: p.wheelName || (wheels[p.wheelIdx] && wheels[p.wheelIdx].name) || `Ruleta ${(p.wheelIdx || idx) + 1}`,
+              val: p.val,
+              color: p.color || '#6366f1',
+            };
+            if (img) res.image = img;
+            return res;
+          }),
         autoAssigned: Boolean(entry.autoAssigned),
         time: entry.time || '',
       };
@@ -238,6 +256,10 @@
         if (VALID_VISUAL_THEMES.includes(saved.visualTheme)) {
           state.visualTheme = saved.visualTheme;
         }
+        if (VALID_WHEEL_MATERIALS.includes(saved.wheelMaterial)) {
+          state.wheelMaterial = saved.wheelMaterial;
+        }
+        state.fastElimination = Boolean(saved.fastElimination);
         state.customPalette = normalizeCustomPalette(saved.customPalette);
         state.savedPalettes = normalizeSavedPalettes(saved.savedPalettes);
       }
@@ -283,6 +305,8 @@
           volume: state.volume,
           soundTheme: state.soundTheme,
           visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
+          wheelMaterial: VALID_WHEEL_MATERIALS.includes(state.wheelMaterial) ? state.wheelMaterial : 'classic',
+          fastElimination: Boolean(state.fastElimination),
           customPalette: normalizeCustomPalette(state.customPalette),
           savedPalettes: normalizeSavedPalettes(state.savedPalettes),
         })
@@ -299,7 +323,12 @@
   function buildConfigSnapshot(state, presetName) {
     const activeWheels = state.wheels.slice(0, state.wheelCount).map((w, idx) => ({
       name: (w.name || '').trim() || `Ruleta ${idx + 1}`,
-      items: [...w.items, ...w.removed].map((it) => ({ text: it.text, weight: clampWeight(it.weight) })),
+      items: [...w.items, ...w.removed].map((it) => {
+        const obj = { text: it.text, weight: clampWeight(it.weight) };
+        const img = sanitizeItemImage(it.image);
+        if (img) obj.image = img;
+        return obj;
+      }),
       autoRemove: Boolean(w.autoRemove),
     }));
 
@@ -317,6 +346,8 @@
       r2: activeWheels[1] ? toLegacyWheelMirror({ ...activeWheels[1], removed: [] }, 1) : createDefaultWheel(1),
       soundTheme: state.soundTheme,
       visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
+      wheelMaterial: VALID_WHEEL_MATERIALS.includes(state.wheelMaterial) ? state.wheelMaterial : 'classic',
+      fastElimination: Boolean(state.fastElimination),
       customPalette: normalizeCustomPalette(state.customPalette),
     };
   }
@@ -348,6 +379,8 @@
       spinSpeed: VALID_SPEEDS.includes(cfg.spinSpeed) ? cfg.spinSpeed : null,
       soundTheme: cfg.soundTheme || null,
       visualTheme: VALID_VISUAL_THEMES.includes(cfg.visualTheme) ? cfg.visualTheme : null,
+      wheelMaterial: VALID_WHEEL_MATERIALS.includes(cfg.wheelMaterial) ? cfg.wheelMaterial : null,
+      fastElimination: typeof cfg.fastElimination === 'boolean' ? cfg.fastElimination : null,
       customPalette: cfg.customPalette && typeof cfg.customPalette === 'object' ? normalizeCustomPalette(cfg.customPalette) : null,
       wheels,
     };
@@ -392,6 +425,12 @@
     if (VALID_VISUAL_THEMES.includes(state.visualTheme) && state.visualTheme !== 'studio') {
       compact.vt = state.visualTheme;
     }
+    if (VALID_WHEEL_MATERIALS.includes(state.wheelMaterial) && state.wheelMaterial !== 'classic') {
+      compact.wm = state.wheelMaterial;
+    }
+    if (state.fastElimination) {
+      compact.fe = 1;
+    }
     if (state.customPalette && state.customPalette.enabled && Array.isArray(state.customPalette.colors) && state.customPalette.colors.length >= MIN_CUSTOM_COLORS) {
       compact.cp = state.customPalette.colors.slice(0, MAX_CUSTOM_COLORS).map((c) => sanitizeHexColor(c).replace('#', ''));
     }
@@ -431,6 +470,8 @@
         spinSpeed: VALID_SPEEDS.includes(decoded.s) ? decoded.s : null,
         soundTheme: decoded.th || null,
         visualTheme: VALID_VISUAL_THEMES.includes(decoded.vt) ? decoded.vt : null,
+        wheelMaterial: VALID_WHEEL_MATERIALS.includes(decoded.wm) ? decoded.wm : null,
+        fastElimination: decoded.fe === 1 ? true : null,
         customPalette: Array.isArray(decoded.cp) && decoded.cp.length >= MIN_CUSTOM_COLORS
           ? normalizeCustomPalette({ enabled: true, colors: decoded.cp })
           : null,
@@ -661,6 +702,8 @@
     MAX_WEIGHT,
     VALID_SPEEDS,
     VALID_VISUAL_THEMES,
+    VALID_WHEEL_MATERIALS,
+    sanitizeItemImage,
     DEFAULT_CUSTOM_PALETTE_COLORS,
     MAX_CUSTOM_COLORS,
     MIN_CUSTOM_COLORS,
