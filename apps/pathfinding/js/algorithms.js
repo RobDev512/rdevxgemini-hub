@@ -1,15 +1,19 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS · MOTOR PURO (window.PATH_ALGO)
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.1 · MOTOR PURO (window.PATH_ALGO)
  * - Celdas: 0 = libre (costo 1), 1 = muro, 2 = lodo / terreno pesado (costo 5)
- * - Algoritmos: A*, Dijkstra, BFS, Greedy Best-First y DFS
+ * - Geometrías: 'square' (4 u 8 direcciones) y 'hex' (malla hexagonal odd-r, 6 vecinos)
+ * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy Best-First y DFS
  * - Generadores: Backtracker, Prim, División Recursiva y Terreno con Lodo ×5
  * =========================================================================
  */
 window.PATH_ALGO = (function () {
   'use strict';
 
-  const ALGO_ORDER = ['astar', 'dijkstra', 'bfs', 'greedy', 'dfs'];
+  const ALGO_ORDER = ['astar', 'bi_astar', 'dijkstra', 'bfs', 'bi_bfs', 'greedy', 'dfs'];
+
+  const HEX_NEIGHBORS_EVEN = [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
+  const HEX_NEIGHBORS_ODD = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]];
 
   const ALGO_META = {
     astar: {
@@ -19,9 +23,24 @@ window.PATH_ALGO = (function () {
       color: '#22d3ee',
       visitedColor: 'rgba(34, 211, 238, 0.28)',
       frontierColor: 'rgba(103, 232, 249, 0.72)',
+      bidirectional: false,
       weighted: true,
       optimal: true,
       desc: 'Combina costo real + heurística hacia la meta. Rápido y óptimo incluso con lodo ×5.',
+    },
+    bi_astar: {
+      id: 'bi_astar',
+      name: 'A* Bidireccional',
+      short: 'Bi-A*',
+      color: '#38bdf8',
+      visitedColor: 'rgba(56, 189, 248, 0.28)',
+      frontierColor: 'rgba(125, 211, 252, 0.78)',
+      reverseVisitedColor: 'rgba(244, 63, 94, 0.28)',
+      reverseFrontierColor: 'rgba(251, 113, 133, 0.78)',
+      bidirectional: true,
+      weighted: true,
+      optimal: true,
+      desc: 'Lanza dos frentes A* simultáneos desde Inicio y Meta hasta encontrarse en el centro.',
     },
     dijkstra: {
       id: 'dijkstra',
@@ -30,6 +49,7 @@ window.PATH_ALGO = (function () {
       color: '#818cf8',
       visitedColor: 'rgba(129, 140, 248, 0.28)',
       frontierColor: 'rgba(165, 180, 252, 0.72)',
+      bidirectional: false,
       weighted: true,
       optimal: true,
       desc: 'Expande por menor costo acumulado. Garantiza el camino óptimo, aunque visita más nodos.',
@@ -41,9 +61,24 @@ window.PATH_ALGO = (function () {
       color: '#34d399',
       visitedColor: 'rgba(52, 211, 153, 0.26)',
       frontierColor: 'rgba(110, 231, 183, 0.72)',
+      bidirectional: false,
       weighted: false,
       optimal: true,
       desc: 'Explora por capas. Óptimo sin pesos, pero ignora el costo ×5 del lodo.',
+    },
+    bi_bfs: {
+      id: 'bi_bfs',
+      name: 'BFS Bidireccional',
+      short: 'Bi-BFS',
+      color: '#10b981',
+      visitedColor: 'rgba(16, 185, 129, 0.26)',
+      frontierColor: 'rgba(110, 231, 183, 0.76)',
+      reverseVisitedColor: 'rgba(232, 121, 249, 0.26)',
+      reverseFrontierColor: 'rgba(240, 171, 252, 0.76)',
+      bidirectional: true,
+      weighted: false,
+      optimal: true,
+      desc: 'Expande dos ondas por capas desde ambos extremos; reduce drásticamente los nodos visitados sin pesos.',
     },
     greedy: {
       id: 'greedy',
@@ -52,6 +87,7 @@ window.PATH_ALGO = (function () {
       color: '#f472b6',
       visitedColor: 'rgba(244, 114, 182, 0.26)',
       frontierColor: 'rgba(249, 168, 212, 0.72)',
+      bidirectional: false,
       weighted: false,
       optimal: false,
       desc: 'Solo persigue la cercanía a la meta. Velocísimo en abierto, no garantiza el óptimo.',
@@ -63,11 +99,18 @@ window.PATH_ALGO = (function () {
       color: '#c084fc',
       visitedColor: 'rgba(192, 132, 252, 0.26)',
       frontierColor: 'rgba(216, 180, 254, 0.72)',
+      bidirectional: false,
       weighted: false,
       optimal: false,
       desc: 'Avanza al fondo de cada rama como serpiente. Suele trazar rutas largas y curiosas.',
     },
   };
+
+  function nowMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
 
   class MinHeap {
     constructor(compare) {
@@ -76,6 +119,9 @@ window.PATH_ALGO = (function () {
     }
     get size() {
       return this.items.length;
+    }
+    peek() {
+      return this.items.length ? this.items[0] : undefined;
     }
     push(val) {
       this.items.push(val);
@@ -138,9 +184,33 @@ window.PATH_ALGO = (function () {
     return arr;
   }
 
-  function ensureEndpointsClear(grid, start, goal) {
+  function hexDistance(r1, c1, r2, c2) {
+    const x1 = c1 - ((r1 - (r1 & 1)) >> 1);
+    const z1 = r1;
+    const y1 = -x1 - z1;
+    const x2 = c2 - ((r2 - (r2 & 1)) >> 1);
+    const z2 = r2;
+    const y2 = -x2 - z2;
+    return (Math.abs(x1 - x2) + Math.abs(y1 - y2) + Math.abs(z1 - z2)) / 2;
+  }
+
+  function getHexCoords(r, c, rows, cols) {
+    const dirs = (r & 1) === 1 ? HEX_NEIGHBORS_ODD : HEX_NEIGHBORS_EVEN;
+    const out = [];
+    for (let i = 0; i < dirs.length; i += 1) {
+      const nr = r + dirs[i][0];
+      const nc = c + dirs[i][1];
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+        out.push([nr, nc]);
+      }
+    }
+    return out;
+  }
+
+  function ensureEndpointsClear(grid, start, goal, geometry) {
     const rows = grid.length;
     const cols = grid[0].length;
+    const isHex = geometry === 'hex';
     const clearCell = (r, c) => {
       if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] === 1) {
         grid[r][c] = 0;
@@ -150,12 +220,14 @@ window.PATH_ALGO = (function () {
       if (pt.r >= 0 && pt.r < rows && pt.c >= 0 && pt.c < cols) {
         grid[pt.r][pt.c] = 0;
       }
-      const neighbors = [
-        [pt.r - 1, pt.c],
-        [pt.r + 1, pt.c],
-        [pt.r, pt.c - 1],
-        [pt.r, pt.c + 1],
-      ];
+      const neighbors = isHex
+        ? getHexCoords(pt.r, pt.c, rows, cols)
+        : [
+            [pt.r - 1, pt.c],
+            [pt.r + 1, pt.c],
+            [pt.r, pt.c - 1],
+            [pt.r, pt.c + 1],
+          ];
       let openCount = 0;
       neighbors.forEach(([nr, nc]) => {
         if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] !== 1) openCount += 1;
@@ -181,6 +253,153 @@ window.PATH_ALGO = (function () {
         }
       }
     }
+  }
+
+  function addHexBraids(grid, probability) {
+    const rows = grid.length;
+    const cols = grid[0].length;
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (grid[r][c] !== 1) continue;
+        const nbrs = getHexCoords(r, c, rows, cols);
+        let open = 0;
+        for (let i = 0; i < nbrs.length; i += 1) {
+          if (grid[nbrs[i][0]][nbrs[i][1]] !== 1) open += 1;
+        }
+        if (open >= 2 && open <= 4 && Math.random() < probability) {
+          grid[r][c] = 0;
+        }
+      }
+    }
+  }
+
+  function countOpenHexNeighbors(grid, r, c) {
+    const nbrs = getHexCoords(r, c, grid.length, grid[0].length);
+    let open = 0;
+    for (let i = 0; i < nbrs.length; i += 1) {
+      if (grid[nbrs[i][0]][nbrs[i][1]] !== 1) open += 1;
+    }
+    return open;
+  }
+
+  function generateHexBacktracker(rows, cols) {
+    const grid = new Array(rows);
+    for (let r = 0; r < rows; r += 1) grid[r] = new Array(cols).fill(1);
+    const sr = Math.min(1, rows - 1);
+    const sc = Math.min(1, cols - 1);
+    grid[sr][sc] = 0;
+    const stack = [[sr, sc]];
+
+    while (stack.length) {
+      const [r, c] = stack[stack.length - 1];
+      const nbrs = shuffle(getHexCoords(r, c, rows, cols));
+      let carved = false;
+      for (let i = 0; i < nbrs.length; i += 1) {
+        const [nr, nc] = nbrs[i];
+        if (nr <= 0 || nr >= rows - 1 || nc <= 0 || nc >= cols - 1) continue;
+        if (grid[nr][nc] !== 1) continue;
+        if (countOpenHexNeighbors(grid, nr, nc) <= 1) {
+          grid[nr][nc] = 0;
+          stack.push([nr, nc]);
+          carved = true;
+          break;
+        }
+      }
+      if (!carved) stack.pop();
+    }
+    addHexBraids(grid, 0.09);
+    return grid;
+  }
+
+  function generateHexPrim(rows, cols) {
+    const grid = new Array(rows);
+    for (let r = 0; r < rows; r += 1) grid[r] = new Array(cols).fill(1);
+    const sr = Math.min(1, rows - 1);
+    const sc = Math.min(1, cols - 1);
+    grid[sr][sc] = 0;
+    const frontier = [];
+
+    const pushNbrs = (r, c) => {
+      const nbrs = getHexCoords(r, c, rows, cols);
+      for (let i = 0; i < nbrs.length; i += 1) {
+        const [nr, nc] = nbrs[i];
+        if (nr <= 0 || nr >= rows - 1 || nc <= 0 || nc >= cols - 1) continue;
+        if (grid[nr][nc] === 1) frontier.push([nr, nc]);
+      }
+    };
+    pushNbrs(sr, sc);
+
+    while (frontier.length) {
+      const idx = Math.floor(Math.random() * frontier.length);
+      const [nr, nc] = frontier.splice(idx, 1)[0];
+      if (grid[nr][nc] !== 1) continue;
+      if (countOpenHexNeighbors(grid, nr, nc) <= 1) {
+        grid[nr][nc] = 0;
+        pushNbrs(nr, nc);
+      }
+    }
+    addHexBraids(grid, 0.09);
+    return grid;
+  }
+
+  function generateHexDivision(rows, cols) {
+    const grid = createEmptyGrid(rows, cols);
+    for (let r = 0; r < rows; r += 1) {
+      grid[r][0] = 1;
+      grid[r][cols - 1] = 1;
+    }
+    for (let c = 0; c < cols; c += 1) {
+      grid[0][c] = 1;
+      grid[rows - 1][c] = 1;
+    }
+    const bandCount = 4;
+    for (let b = 1; b <= bandCount; b += 1) {
+      const col = Math.floor((cols * b) / (bandCount + 1));
+      if (col <= 1 || col >= cols - 2) continue;
+      const doorA = 1 + Math.floor(Math.random() * Math.max(1, Math.floor((rows - 2) / 2)));
+      const doorB = Math.min(rows - 2, doorA + 2 + Math.floor(Math.random() * Math.max(1, Math.floor((rows - 2) / 2))));
+      for (let r = 1; r < rows - 1; r += 1) {
+        if (r === doorA || r === doorB) continue;
+        grid[r][col] = 1;
+      }
+    }
+    const rowBand = Math.floor(rows / 2);
+    if (rowBand > 2 && rowBand < rows - 3) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (c % 5 === 2 || c % 5 === 3) continue;
+        grid[rowBand][c] = 1;
+      }
+    }
+    return grid;
+  }
+
+  function generateHexWeighted(rows, cols) {
+    const grid = createEmptyGrid(rows, cols);
+    const midC = Math.floor(cols / 2);
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        const distCenter = Math.abs(c - midC);
+        if (distCenter <= Math.max(2, Math.floor(cols * 0.14)) && r >= 2 && r <= rows - 3) {
+          if (Math.random() < 0.72) grid[r][c] = 2;
+        } else if (Math.random() < 0.2) {
+          grid[r][c] = 1;
+        } else if (Math.random() < 0.16) {
+          grid[r][c] = 2;
+        }
+      }
+    }
+    for (let p = 0; p < 4; p += 1) {
+      const cr = 2 + Math.floor(Math.random() * Math.max(1, rows - 4));
+      const cc = 3 + Math.floor(Math.random() * Math.max(1, cols - 6));
+      if (cr >= 0 && cr < rows && cc >= 0 && cc < cols && grid[cr][cc] === 0) {
+        grid[cr][cc] = 2;
+      }
+      const nbrs = getHexCoords(cr, cc, rows, cols);
+      nbrs.forEach(([nr, nc]) => {
+        if (grid[nr][nc] === 0) grid[nr][nc] = 2;
+      });
+    }
+    return grid;
   }
 
   function generateBacktracker(rows, cols) {
@@ -300,7 +519,6 @@ window.PATH_ALGO = (function () {
 
   function generateWeighted(rows, cols) {
     const grid = createEmptyGrid(rows, cols);
-    // Create central mud bands and scattered walls so weighted vs unweighted shines clearly
     const midC = Math.floor(cols / 2);
     for (let r = 1; r < rows - 1; r += 1) {
       for (let c = 1; c < cols - 1; c += 1) {
@@ -314,10 +532,9 @@ window.PATH_ALGO = (function () {
         }
       }
     }
-    // Add a couple of mud patches near random centers
     for (let p = 0; p < 4; p += 1) {
-      const cr = 2 + Math.floor(Math.random() * (rows - 4));
-      const cc = 3 + Math.floor(Math.random() * (cols - 6));
+      const cr = 2 + Math.floor(Math.random() * Math.max(1, rows - 4));
+      const cc = 3 + Math.floor(Math.random() * Math.max(1, cols - 6));
       for (let dr = -2; dr <= 2; dr += 1) {
         for (let dc = -2; dc <= 2; dc += 1) {
           const nr = cr + dr;
@@ -331,27 +548,50 @@ window.PATH_ALGO = (function () {
     return grid;
   }
 
-  function generateMaze(type, rows, cols, start, goal) {
+  function generateMaze(type, rows, cols, start, goal, geometry) {
+    const geom = geometry === 'hex' ? 'hex' : 'square';
     let grid;
-    if (type === 'prim') grid = generatePrim(rows, cols);
-    else if (type === 'division') grid = generateDivision(rows, cols);
-    else if (type === 'weighted') grid = generateWeighted(rows, cols);
-    else grid = generateBacktracker(rows, cols);
-    ensureEndpointsClear(grid, start, goal);
+    if (geom === 'hex') {
+      if (type === 'prim') grid = generateHexPrim(rows, cols);
+      else if (type === 'division') grid = generateHexDivision(rows, cols);
+      else if (type === 'weighted') grid = generateHexWeighted(rows, cols);
+      else grid = generateHexBacktracker(rows, cols);
+    } else {
+      if (type === 'prim') grid = generatePrim(rows, cols);
+      else if (type === 'division') grid = generateDivision(rows, cols);
+      else if (type === 'weighted') grid = generateWeighted(rows, cols);
+      else grid = generateBacktracker(rows, cols);
+    }
+    ensureEndpointsClear(grid, start, goal, geom);
     return grid;
   }
 
-  function heuristic(r1, c1, r2, c2, allowDiagonals) {
+  function heuristic(r1, c1, r2, c2, allowDiagonals, geometry) {
+    if (geometry === 'hex') {
+      return hexDistance(r1, c1, r2, c2);
+    }
     const dr = Math.abs(r1 - r2);
     const dc = Math.abs(c1 - c2);
     if (allowDiagonals) {
-      // Octile distance
       return (dr + dc) + (Math.SQRT2 - 2) * Math.min(dr, dc);
     }
     return dr + dc;
   }
 
-  function getNeighbors(r, c, rows, cols, grid, allowDiagonals) {
+  function getNeighbors(r, c, rows, cols, grid, allowDiagonals, geometry) {
+    if (geometry === 'hex') {
+      const dirs = (r & 1) === 1 ? HEX_NEIGHBORS_ODD : HEX_NEIGHBORS_EVEN;
+      const out = [];
+      for (let i = 0; i < dirs.length; i += 1) {
+        const nr = r + dirs[i][0];
+        const nc = c + dirs[i][1];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if (grid[nr][nc] === 1) continue;
+        out.push([nr, nc, 1]);
+      }
+      return out;
+    }
+
     const dirs = [
       [-1, 0, 1],
       [0, 1, 1],
@@ -372,7 +612,6 @@ window.PATH_ALGO = (function () {
       const nc = c + dirs[i][1];
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
       if (grid[nr][nc] === 1) continue;
-      // Avoid squeezing diagonally through two adjacent walls
       if (allowDiagonals && dirs[i][0] !== 0 && dirs[i][1] !== 0) {
         if (grid[r][nc] === 1 && grid[nr][c] === 1) continue;
       }
@@ -381,8 +620,30 @@ window.PATH_ALGO = (function () {
     return out;
   }
 
-  function computeTrace(algoId, grid, start, goal, allowDiagonals) {
-    const t0 = performance.now();
+  function stitchBidirectionalPath(meetKey, startK, goalK, cameF, cameB, cols) {
+    const first = [];
+    let cur = meetKey;
+    while (cur !== -1) {
+      first.push({ r: Math.floor(cur / cols), c: cur % cols });
+      if (cur === startK) break;
+      cur = cameF[cur];
+    }
+    first.reverse();
+
+    const second = [];
+    let nxt = cameB[meetKey];
+    while (nxt !== -1) {
+      second.push({ r: Math.floor(nxt / cols), c: nxt % cols });
+      if (nxt === goalK) break;
+      nxt = cameB[nxt];
+    }
+    return first.concat(second);
+  }
+
+  function computeTrace(algoId, grid, start, goal, allowDiagonals, geometry) {
+    const t0 = nowMs();
+    const geom = geometry === 'hex' ? 'hex' : 'square';
+    const useDiag = geom === 'hex' ? false : Boolean(allowDiagonals);
     const rows = grid.length;
     const cols = grid[0].length;
     const total = rows * cols;
@@ -396,26 +657,206 @@ window.PATH_ALGO = (function () {
     const events = [];
     let visitedCount = 0;
     let found = false;
+    let meetingPoint = null;
+    let path = [];
 
     const cellWeight = (r, c) => (grid[r][c] === 2 ? 5 : 1);
 
-    if (algoId === 'bfs') {
+    if (startK === goalK) {
+      found = true;
+      path = [{ r: start.r, c: start.c }];
+      events.push({ type: 'visit', r: start.r, c: start.c, side: 'f' });
+      visitedCount = 1;
+    } else if (algoId === 'bi_bfs') {
+      const qF = [startK];
+      const qB = [goalK];
+      let headF = 0;
+      let headB = 0;
+      const seenF = new Uint8Array(total);
+      const seenB = new Uint8Array(total);
+      const cameF = new Int32Array(total).fill(-1);
+      const cameB = new Int32Array(total).fill(-1);
+      seenF[startK] = 1;
+      seenB[goalK] = 1;
+      let meetKey = -1;
+
+      events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
+      events.push({ type: 'frontier', r: goal.r, c: goal.c, side: 'b' });
+
+      while (headF < qF.length && headB < qB.length && meetKey === -1) {
+        const expandForward = (qF.length - headF) <= (qB.length - headB);
+        if (expandForward) {
+          const levelEnd = qF.length;
+          while (headF < levelEnd && meetKey === -1) {
+            const curK = qF[headF++];
+            const r = Math.floor(curK / cols);
+            const c = curK % cols;
+            events.push({ type: 'visit', r, c, side: 'f' });
+            visitedCount += 1;
+            const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
+            for (let i = 0; i < nbrs.length; i += 1) {
+              const [nr, nc] = nbrs[i];
+              const nk = key(nr, nc);
+              if (seenF[nk]) continue;
+              seenF[nk] = 1;
+              cameF[nk] = curK;
+              if (seenB[nk]) {
+                meetKey = nk;
+                break;
+              }
+              qF.push(nk);
+              events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
+            }
+          }
+        } else {
+          const levelEnd = qB.length;
+          while (headB < levelEnd && meetKey === -1) {
+            const curK = qB[headB++];
+            const r = Math.floor(curK / cols);
+            const c = curK % cols;
+            events.push({ type: 'visit', r, c, side: 'b' });
+            visitedCount += 1;
+            const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
+            for (let i = 0; i < nbrs.length; i += 1) {
+              const [nr, nc] = nbrs[i];
+              const nk = key(nr, nc);
+              if (seenB[nk]) continue;
+              seenB[nk] = 1;
+              cameB[nk] = curK;
+              if (seenF[nk]) {
+                meetKey = nk;
+                break;
+              }
+              qB.push(nk);
+              events.push({ type: 'frontier', r: nr, c: nc, side: 'b' });
+            }
+          }
+        }
+      }
+
+      if (meetKey !== -1) {
+        found = true;
+        meetingPoint = { r: Math.floor(meetKey / cols), c: meetKey % cols };
+        path = stitchBidirectionalPath(meetKey, startK, goalK, cameF, cameB, cols);
+      }
+    } else if (algoId === 'bi_astar') {
+      let seq = 0;
+      const cmp = (a, b) => (a.f !== b.f ? a.f - b.f : a.h !== b.h ? a.h - b.h : a.seq - b.seq);
+      const heapF = new MinHeap(cmp);
+      const heapB = new MinHeap(cmp);
+      const gF = new Float64Array(total).fill(Infinity);
+      const gB = new Float64Array(total).fill(Infinity);
+      const closedF = new Uint8Array(total);
+      const closedB = new Uint8Array(total);
+      const cameF = new Int32Array(total).fill(-1);
+      const cameB = new Int32Array(total).fill(-1);
+
+      const hStart = heuristic(start.r, start.c, goal.r, goal.c, useDiag, geom);
+      gF[startK] = 0;
+      gB[goalK] = 0;
+      heapF.push({ k: startK, r: start.r, c: start.c, g: 0, h: hStart, f: hStart, seq: seq++ });
+      heapB.push({ k: goalK, r: goal.r, c: goal.c, g: 0, h: hStart, f: hStart, seq: seq++ });
+      events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
+      events.push({ type: 'frontier', r: goal.r, c: goal.c, side: 'b' });
+
+      let bestMu = Infinity;
+      let meetKey = -1;
+
+      while (heapF.size > 0 && heapB.size > 0) {
+        const topF = heapF.peek();
+        const topB = heapB.peek();
+        if (meetKey !== -1 && Math.min(topF.f, topB.f) >= bestMu) {
+          break;
+        }
+
+        const expandForward = topF.f <= topB.f;
+        if (expandForward) {
+          const cur = heapF.pop();
+          if (closedF[cur.k]) continue;
+          closedF[cur.k] = 1;
+          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f' });
+          visitedCount += 1;
+
+          if (gB[cur.k] < Infinity && cur.g + gB[cur.k] < bestMu) {
+            bestMu = cur.g + gB[cur.k];
+            meetKey = cur.k;
+          }
+
+          const nbrs = getNeighbors(cur.r, cur.c, rows, cols, grid, useDiag, geom);
+          for (let i = 0; i < nbrs.length; i += 1) {
+            const [nr, nc, stepDist] = nbrs[i];
+            const nk = key(nr, nc);
+            if (closedF[nk]) continue;
+            // Forward edge cur -> nk enters nk
+            const tentativeG = cur.g + stepDist * cellWeight(nr, nc);
+            if (tentativeG < gF[nk]) {
+              gF[nk] = tentativeG;
+              cameF[nk] = cur.k;
+              const h = heuristic(nr, nc, goal.r, goal.c, useDiag, geom);
+              heapF.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: tentativeG + h, seq: seq++ });
+              events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
+              if (gB[nk] < Infinity && tentativeG + gB[nk] < bestMu) {
+                bestMu = tentativeG + gB[nk];
+                meetKey = nk;
+              }
+            }
+          }
+        } else {
+          const cur = heapB.pop();
+          if (closedB[cur.k]) continue;
+          closedB[cur.k] = 1;
+          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'b' });
+          visitedCount += 1;
+
+          if (gF[cur.k] < Infinity && gF[cur.k] + cur.g < bestMu) {
+            bestMu = gF[cur.k] + cur.g;
+            meetKey = cur.k;
+          }
+
+          const nbrs = getNeighbors(cur.r, cur.c, rows, cols, grid, useDiag, geom);
+          for (let i = 0; i < nbrs.length; i += 1) {
+            const [nr, nc, stepDist] = nbrs[i];
+            const nk = key(nr, nc);
+            if (closedB[nk]) continue;
+            // Backward step cur -> nk corresponds to forward edge nk -> cur (enters cur)
+            const tentativeG = cur.g + stepDist * cellWeight(cur.r, cur.c);
+            if (tentativeG < gB[nk]) {
+              gB[nk] = tentativeG;
+              cameB[nk] = cur.k;
+              const h = heuristic(nr, nc, start.r, start.c, useDiag, geom);
+              heapB.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: tentativeG + h, seq: seq++ });
+              events.push({ type: 'frontier', r: nr, c: nc, side: 'b' });
+              if (gF[nk] < Infinity && gF[nk] + tentativeG < bestMu) {
+                bestMu = gF[nk] + tentativeG;
+                meetKey = nk;
+              }
+            }
+          }
+        }
+      }
+
+      if (meetKey !== -1) {
+        found = true;
+        meetingPoint = { r: Math.floor(meetKey / cols), c: meetKey % cols };
+        path = stitchBidirectionalPath(meetKey, startK, goalK, cameF, cameB, cols);
+      }
+    } else if (algoId === 'bfs') {
       const queue = [startK];
       let head = 0;
       visited[startK] = 1;
-      events.push({ type: 'frontier', r: start.r, c: start.c });
+      events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
 
       while (head < queue.length) {
         const curK = queue[head++];
         const r = Math.floor(curK / cols);
         const c = curK % cols;
-        events.push({ type: 'visit', r, c });
+        events.push({ type: 'visit', r, c, side: 'f' });
         visitedCount += 1;
         if (curK === goalK) {
           found = true;
           break;
         }
-        const nbrs = getNeighbors(r, c, rows, cols, grid, allowDiagonals);
+        const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
         for (let i = 0; i < nbrs.length; i += 1) {
           const [nr, nc] = nbrs[i];
           const nk = key(nr, nc);
@@ -423,14 +864,14 @@ window.PATH_ALGO = (function () {
           visited[nk] = 1;
           cameFrom[nk] = curK;
           queue.push(nk);
-          events.push({ type: 'frontier', r: nr, c: nc });
+          events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
         }
       }
     } else if (algoId === 'dfs') {
       const stack = [startK];
       const seen = new Uint8Array(total);
       seen[startK] = 1;
-      events.push({ type: 'frontier', r: start.r, c: start.c });
+      events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
 
       while (stack.length) {
         const curK = stack.pop();
@@ -438,14 +879,13 @@ window.PATH_ALGO = (function () {
         visited[curK] = 1;
         const r = Math.floor(curK / cols);
         const c = curK % cols;
-        events.push({ type: 'visit', r, c });
+        events.push({ type: 'visit', r, c, side: 'f' });
         visitedCount += 1;
         if (curK === goalK) {
           found = true;
           break;
         }
-        const nbrs = getNeighbors(r, c, rows, cols, grid, allowDiagonals);
-        // Push in reverse so top/right feels natural
+        const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
         for (let i = nbrs.length - 1; i >= 0; i -= 1) {
           const [nr, nc] = nbrs[i];
           const nk = key(nr, nc);
@@ -455,14 +895,14 @@ window.PATH_ALGO = (function () {
             cameFrom[nk] = curK;
           }
           stack.push(nk);
-          events.push({ type: 'frontier', r: nr, c: nc });
+          events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
         }
       }
     } else {
       // Weighted / heuristic priority queue: astar, dijkstra, greedy
       let seq = 0;
       const heap = new MinHeap((a, b) => (a.f !== b.f ? a.f - b.f : a.h !== b.h ? a.h - b.h : a.seq - b.seq));
-      const h0 = heuristic(start.r, start.c, goal.r, goal.c, allowDiagonals);
+      const h0 = heuristic(start.r, start.c, goal.r, goal.c, useDiag, geom);
       gScore[startK] = 0;
       heap.push({
         k: startK,
@@ -473,19 +913,19 @@ window.PATH_ALGO = (function () {
         f: algoId === 'dijkstra' ? 0 : h0,
         seq: seq++,
       });
-      events.push({ type: 'frontier', r: start.r, c: start.c });
+      events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
 
       while (heap.size) {
         const cur = heap.pop();
         if (visited[cur.k]) continue;
         visited[cur.k] = 1;
-        events.push({ type: 'visit', r: cur.r, c: cur.c });
+        events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f' });
         visitedCount += 1;
         if (cur.k === goalK) {
           found = true;
           break;
         }
-        const nbrs = getNeighbors(cur.r, cur.c, rows, cols, grid, allowDiagonals);
+        const nbrs = getNeighbors(cur.r, cur.c, rows, cols, grid, useDiag, geom);
         for (let i = 0; i < nbrs.length; i += 1) {
           const [nr, nc, stepDist] = nbrs[i];
           const nk = key(nr, nc);
@@ -494,25 +934,23 @@ window.PATH_ALGO = (function () {
           if (algoId === 'greedy') {
             if (cameFrom[nk] === -1 && nk !== startK) {
               cameFrom[nk] = cur.k;
-              const h = heuristic(nr, nc, goal.r, goal.c, allowDiagonals);
+              const h = heuristic(nr, nc, goal.r, goal.c, useDiag, geom);
               heap.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: h, seq: seq++ });
-              events.push({ type: 'frontier', r: nr, c: nc });
+              events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
             }
           } else if (tentativeG < gScore[nk]) {
             gScore[nk] = tentativeG;
             cameFrom[nk] = cur.k;
-            const h = algoId === 'astar' ? heuristic(nr, nc, goal.r, goal.c, allowDiagonals) : 0;
+            const h = algoId === 'astar' ? heuristic(nr, nc, goal.r, goal.c, useDiag, geom) : 0;
             const f = tentativeG + h;
             heap.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f, seq: seq++ });
-            events.push({ type: 'frontier', r: nr, c: nc });
+            events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
           }
         }
       }
     }
 
-    const path = [];
-    let pathCost = 0;
-    if (found) {
+    if (found && path.length === 0) {
       let cur = goalK;
       while (cur !== -1) {
         const r = Math.floor(cur / cols);
@@ -522,30 +960,41 @@ window.PATH_ALGO = (function () {
         cur = cameFrom[cur];
       }
       path.reverse();
+    }
+
+    let pathCost = 0;
+    if (found) {
       for (let i = 1; i < path.length; i += 1) {
         const prev = path[i - 1];
         const curr = path[i];
         const diag = prev.r !== curr.r && prev.c !== curr.c;
-        const dist = diag ? Math.SQRT2 : 1;
+        const dist = geom === 'hex' ? 1 : (diag ? Math.SQRT2 : 1);
         pathCost += dist * cellWeight(curr.r, curr.c);
       }
     }
 
     return {
       algoId,
+      geometry: geom,
       events,
       path,
       found,
+      meetingPoint,
       visitedCount,
       pathLength: path.length > 0 ? path.length - 1 : 0,
       pathCost: Math.round(pathCost * 10) / 10,
-      computeMs: Math.round((performance.now() - t0) * 100) / 100,
+      computeMs: Math.round((nowMs() - t0) * 100) / 100,
     };
   }
 
   return {
     ALGO_ORDER,
     ALGO_META,
+    HEX_NEIGHBORS_EVEN,
+    HEX_NEIGHBORS_ODD,
+    hexDistance,
+    getHexCoords,
+    getNeighbors,
     createEmptyGrid,
     generateMaze,
     computeTrace,

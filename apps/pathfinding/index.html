@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Carrera de Algoritmos en Laberintos v1.0 · RDev × Gemini • Hub</title>
+  <title>Carrera de Algoritmos en Laberintos v1.1 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Carrera de Algoritmos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.0</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Laberintos</span>
+              <span>v1.1</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Bidireccional &amp; Hex</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Compara en vivo a A*, Dijkstra, BFS, Greedy y DFS trazando el camino en amarillo neón
+            A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS en mallas cuadradas o hexagonales
           </p>
         </div>
       </div>
@@ -129,17 +129,30 @@
        ========================================================================= -->
   <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4 space-y-3">
     <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
-      <!-- Fila 1: Modo + Algoritmos -->
+      <!-- Fila 1: Modo + Geometría + Algoritmos -->
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 self-start shrink-0" role="tablist" aria-label="Modo de visualización">
-          <button id="mode-race-btn" type="button" role="tab" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-            <span>Carrera</span>
-          </button>
-          <button id="mode-single-btn" type="button" role="tab" class="px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
-            <span>Individual</span>
-          </button>
+        <div class="flex flex-wrap items-center gap-2 self-start shrink-0">
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 shrink-0" role="tablist" aria-label="Modo de visualización">
+            <button id="mode-race-btn" type="button" role="tab" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              <span>Carrera</span>
+            </button>
+            <button id="mode-single-btn" type="button" role="tab" class="px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+              <span>Individual</span>
+            </button>
+          </div>
+
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 shrink-0" role="group" aria-label="Geometría de malla">
+            <button id="geom-square-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200" title="Cuadrícula rectangular (4 u 8 vecinos)">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>Cuadrada</span>
+            </button>
+            <button id="geom-hex-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent" title="Malla hexagonal odd-r (6 vecinos)">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/></svg>
+              <span>Hexagonal</span>
+            </button>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 flex-1 lg:justify-end">
@@ -169,31 +182,49 @@
 
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex items-center gap-1.5">
-            <select id="maze-type-select" aria-label="Tipo de laberinto" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-semibold text-slate-200 cursor-pointer">
-              <option value="backtracker">Laberinto Backtracker</option>
-              <option value="prim">Laberinto Prim</option>
-              <option value="division">División Recursiva</option>
-              <option value="weighted">Terreno con Lodo ×5</option>
-            </select>
+            <div class="pf-dropdown" data-dd="maze">
+              <button id="dd-maze-trigger" type="button" data-dd-trigger="maze" class="pf-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="dd-maze-label">Laberinto Backtracker</span>
+                <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div id="dd-maze-menu" data-dd-menu="maze" class="pf-dd-menu hidden" role="listbox">
+                <button type="button" class="pf-dd-option is-active" data-dd-opt="maze" data-val="backtracker">Laberinto Backtracker</button>
+                <button type="button" class="pf-dd-option" data-dd-opt="maze" data-val="prim">Laberinto Prim</button>
+                <button type="button" class="pf-dd-option" data-dd-opt="maze" data-val="division">División Recursiva</button>
+                <button type="button" class="pf-dd-option" data-dd-opt="maze" data-val="weighted">Terreno con Lodo ×5</button>
+              </div>
+            </div>
             <button id="btn-generate-maze" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">
               Generar
             </button>
           </div>
 
-          <select id="speed-select" aria-label="Velocidad" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-semibold text-slate-200 cursor-pointer">
-            <option value="slow">Velocidad: Lento</option>
-            <option value="normal" selected>Velocidad: Normal</option>
-            <option value="fast">Velocidad: Rápido</option>
-            <option value="turbo">Velocidad: Turbo</option>
-          </select>
+          <div class="pf-dropdown" data-dd="speed">
+            <button id="dd-speed-trigger" type="button" data-dd-trigger="speed" class="pf-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span id="dd-speed-label">Velocidad: Normal</span>
+              <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div id="dd-speed-menu" data-dd-menu="speed" class="pf-dd-menu hidden" role="listbox">
+              <button type="button" class="pf-dd-option" data-dd-opt="speed" data-val="slow">Velocidad: Lento</button>
+              <button type="button" class="pf-dd-option is-active" data-dd-opt="speed" data-val="normal">Velocidad: Normal</button>
+              <button type="button" class="pf-dd-option" data-dd-opt="speed" data-val="fast">Velocidad: Rápido</button>
+              <button type="button" class="pf-dd-option" data-dd-opt="speed" data-val="turbo">Velocidad: Turbo</button>
+            </div>
+          </div>
 
-          <select id="size-select" aria-label="Tamaño de cuadrícula" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-semibold text-slate-200 cursor-pointer">
-            <option value="21x13">21 × 13</option>
-            <option value="31x19" selected>31 × 19</option>
-            <option value="41x25">41 × 25</option>
-          </select>
+          <div class="pf-dropdown" data-dd="size">
+            <button id="dd-size-trigger" type="button" data-dd-trigger="size" class="pf-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span id="dd-size-label">31 × 19</span>
+              <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div id="dd-size-menu" data-dd-menu="size" class="pf-dd-menu hidden" role="listbox">
+              <button type="button" class="pf-dd-option" data-dd-opt="size" data-val="21x13">21 × 13</button>
+              <button type="button" class="pf-dd-option is-active" data-dd-opt="size" data-val="31x19">31 × 19</button>
+              <button type="button" class="pf-dd-option" data-dd-opt="size" data-val="41x25">41 × 25</button>
+            </div>
+          </div>
 
-          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-xs font-semibold text-slate-300 cursor-pointer select-none">
+          <label id="diagonals-wrap" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-xs font-semibold text-slate-300 cursor-pointer select-none">
             <input id="chk-diagonals" type="checkbox" class="accent-cyan-400 w-3.5 h-3.5 cursor-pointer" />
             <span>Diagonales</span>
           </label>
@@ -209,6 +240,8 @@
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/45 border border-amber-400/70"></span>Lodo (costo ×5)</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-400/70"></span>Frontera</span>
       <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-400/40"></span>Visitado</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400/55 border border-rose-300/70"></span>Onda inversa (Bi)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rotate-45 bg-cyan-200 border border-white inline-block"></span>Encuentro</span>
       <span class="inline-flex items-center gap-1.5 text-amber-200"><span class="w-4 h-1 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.8)]"></span>Camino más corto</span>
     </div>
   </section>
@@ -224,7 +257,7 @@
   </main>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.0</span> · RDev × Gemini • Hub · A*, Dijkstra, BFS, Greedy y DFS
+    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.1 · Bidireccional &amp; Hex</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></a>

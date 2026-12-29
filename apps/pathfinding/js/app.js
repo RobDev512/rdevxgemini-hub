@@ -1,6 +1,8 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.0 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.1 · APP PRINCIPAL
+ * - Geometrías: Cuadrada (4/8 vecinos) y Hexagonal (odd-r, 6 vecinos)
+ * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
  * - Modos: Carrera (2-4 algoritmos lado a lado) e Individual
  * - Interacción mouse/táctil: pintar Muro, Lodo ×5, Borrar y arrastrar Inicio/Meta
  * - Auto-Sync Admin en Google Sheets (App_pathfinding) + localStorage para todos
@@ -20,10 +22,31 @@
     turbo: { stepsPerFrame: 32, intervalMs: 0 },
   };
 
+  const MAZE_LABELS = {
+    backtracker: 'Laberinto Backtracker',
+    prim: 'Laberinto Prim',
+    division: 'División Recursiva',
+    weighted: 'Terreno con Lodo ×5',
+  };
+
+  const SPEED_LABELS = {
+    slow: 'Velocidad: Lento',
+    normal: 'Velocidad: Normal',
+    fast: 'Velocidad: Rápido',
+    turbo: 'Velocidad: Turbo',
+  };
+
+  const SIZE_LABELS = {
+    '21x13': '21 × 13',
+    '31x19': '31 × 19',
+    '41x25': '41 × 25',
+  };
+
   const state = {
     mode: 'race',
+    geometry: 'square',
     selectedAlgo: 'astar',
-    raceAlgos: ['astar', 'dijkstra', 'bfs'],
+    raceAlgos: ['astar', 'bi_astar', 'bfs'],
     tool: 'wall',
     mazeType: 'backtracker',
     speed: 'normal',
@@ -41,9 +64,9 @@
     paused: false,
     rafId: null,
     lastFrameAt: 0,
-    racers: [], // [{ algoId, trace, eventIdx, cellState, visitOrder, pathReveal, finished, found, finishRank, canvas, ctx, els }]
+    racers: [], // [{ algoId, trace, eventIdx, cellState (0,1=fwdF,2=fwdV,3=revF,4=revV), visitOrder, pathReveal, finished, found, finishRank, canvas, ctx, ... }]
     finishCounter: 0,
-    activePointer: null, // { mode: 'draw' | 'start' | 'goal', drawVal, lastKey }
+    activePointer: null,
   };
 
   const el = {
@@ -62,12 +85,15 @@
 
     modeRaceBtn: document.getElementById('mode-race-btn'),
     modeSingleBtn: document.getElementById('mode-single-btn'),
+    geomSquareBtn: document.getElementById('geom-square-btn'),
+    geomHexBtn: document.getElementById('geom-hex-btn'),
     algoHint: document.getElementById('algo-hint'),
     algoChips: document.getElementById('algo-chips'),
-    mazeTypeSelect: document.getElementById('maze-type-select'),
+    ddMazeLabel: document.getElementById('dd-maze-label'),
+    ddSpeedLabel: document.getElementById('dd-speed-label'),
+    ddSizeLabel: document.getElementById('dd-size-label'),
     btnGenerateMaze: document.getElementById('btn-generate-maze'),
-    speedSelect: document.getElementById('speed-select'),
-    sizeSelect: document.getElementById('size-select'),
+    diagonalsWrap: document.getElementById('diagonals-wrap'),
     chkDiagonals: document.getElementById('chk-diagonals'),
 
     arenaContainer: document.getElementById('arena-container'),
@@ -100,6 +126,7 @@
   function buildSerializableState() {
     return {
       mode: state.mode,
+      geometry: state.geometry,
       selectedAlgo: state.selectedAlgo,
       raceAlgos: state.raceAlgos,
       mazeType: state.mazeType,
@@ -119,6 +146,7 @@
 
   function snapshotGrid() {
     return JSON.stringify({
+      geometry: state.geometry,
       rows: state.rows,
       cols: state.cols,
       start: state.start,
@@ -137,11 +165,13 @@
     try {
       const snap = JSON.parse(raw);
       if (!snap || !Array.isArray(snap.grid)) return;
+      state.geometry = snap.geometry === 'hex' ? 'hex' : 'square';
       state.rows = snap.rows;
       state.cols = snap.cols;
       state.start = snap.start;
       state.goal = snap.goal;
       state.grid = snap.grid;
+      syncControlsUI();
       buildArena();
       saveState(true);
     } catch (_) {}
@@ -183,6 +213,7 @@
 
     state.rows = rows;
     state.cols = cols;
+    state.geometry = data.geometry === 'hex' ? 'hex' : 'square';
     state.grid = data.grid.map((row) => row.map((v) => (v === 1 || v === 2 ? v : 0)));
     if (data.mode === 'single' || data.mode === 'race') state.mode = data.mode;
     if (data.selectedAlgo && ALGO.ALGO_META[data.selectedAlgo]) state.selectedAlgo = data.selectedAlgo;
@@ -190,7 +221,7 @@
       const valid = data.raceAlgos.filter((id) => Boolean(ALGO.ALGO_META[id])).slice(0, 4);
       if (valid.length >= 2) state.raceAlgos = valid;
     }
-    if (data.mazeType) state.mazeType = data.mazeType;
+    if (data.mazeType && MAZE_LABELS[data.mazeType]) state.mazeType = data.mazeType;
     if (SPEED_CONFIG[data.speed]) state.speed = data.speed;
     state.allowDiagonals = Boolean(data.allowDiagonals);
     if (typeof data.soundEnabled === 'boolean') state.soundEnabled = data.soundEnabled;
@@ -204,7 +235,7 @@
     if (state.start.r === state.goal.r && state.start.c === state.goal.c) {
       state.goal = { r: rows - 2, c: cols - 2 };
     }
-    ALGO.ensureEndpointsClear(state.grid, state.start, state.goal);
+    ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry);
     return true;
   }
 
@@ -225,7 +256,7 @@
       const pts = defaultEndpoints(state.rows, state.cols);
       state.start = pts.start;
       state.goal = pts.goal;
-      state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal);
+      state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal, state.geometry);
     }
   }
 
@@ -291,14 +322,39 @@
     }).join('');
   }
 
+  function syncDropdownUI(name, value, labelMap) {
+    const labelEl = document.getElementById(`dd-${name}-label`);
+    if (labelEl) labelEl.textContent = labelMap[value] || value;
+    document.querySelectorAll(`[data-dd-opt="${name}"]`).forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-val') === value);
+    });
+  }
+
+  function closeAllDropdowns() {
+    document.querySelectorAll('[data-dd-menu]').forEach((m) => m.classList.add('hidden'));
+    document.querySelectorAll('[data-dd-trigger]').forEach((t) => t.setAttribute('aria-expanded', 'false'));
+  }
+
   function syncControlsUI() {
     const isRace = state.mode === 'race';
+    const isHex = state.geometry === 'hex';
     el.modeRaceBtn.className = isRace
       ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow'
       : 'px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white';
     el.modeSingleBtn.className = !isRace
       ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow'
       : 'px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white';
+
+    if (el.geomSquareBtn) {
+      el.geomSquareBtn.className = !isHex
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent';
+    }
+    if (el.geomHexBtn) {
+      el.geomHexBtn.className = isHex
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent';
+    }
 
     renderAlgoChips();
 
@@ -310,15 +366,62 @@
       }
     });
 
-    el.mazeTypeSelect.value = state.mazeType;
-    el.speedSelect.value = state.speed;
+    syncDropdownUI('maze', state.mazeType, MAZE_LABELS);
+    syncDropdownUI('speed', state.speed, SPEED_LABELS);
     const sizeVal = `${state.cols}x${state.rows}`;
-    if (Array.from(el.sizeSelect.options).some((o) => o.value === sizeVal)) {
-      el.sizeSelect.value = sizeVal;
-    }
+    syncDropdownUI('size', sizeVal, SIZE_LABELS);
+
     el.chkDiagonals.checked = state.allowDiagonals;
+    if (el.diagonalsWrap) {
+      el.diagonalsWrap.classList.toggle('opacity-40', isHex);
+      el.diagonalsWrap.classList.toggle('pointer-events-none', isHex);
+    }
+    el.chkDiagonals.disabled = isHex;
+
     updateSoundUI();
     updateRunButtonUI();
+  }
+
+  // =========================================================================
+  // GEOMETRÍA HEXAGONAL (pointy-top odd-r offset)
+  // =========================================================================
+  function computeHexMetrics(parentW, rows, cols) {
+    const pad = 8;
+    const sqrt3 = Math.sqrt(3);
+    const maxR = (parentW - pad * 2) / (sqrt3 * (cols + 0.5));
+    const R = Math.max(7, Math.min(22, maxR));
+    const hexW = sqrt3 * R;
+    const cssW = Math.ceil(cols * hexW + hexW * 0.5 + pad * 2);
+    const cssH = Math.ceil((rows - 1) * (R * 1.5) + R * 2 + pad * 2);
+    return { R, hexW, pad, cssW, cssH };
+  }
+
+  function hexCenter(r, c, m) {
+    const x = m.pad + c * m.hexW + ((r & 1) === 1 ? m.hexW : m.hexW * 0.5);
+    const y = m.pad + m.R + r * (m.R * 1.5);
+    return { x, y };
+  }
+
+  function drawHexPath(ctx, cx, cy, rDraw) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k += 1) {
+      const ang = (Math.PI / 180) * (60 * k - 30);
+      const px = cx + rDraw * Math.cos(ang);
+      const py = cy + rDraw * Math.sin(ang);
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function cellCenter(r, c, racer) {
+    if (state.geometry === 'hex' && racer.hex) {
+      return hexCenter(r, c, racer.hex);
+    }
+    return {
+      x: c * racer.cellPx + racer.cellPx / 2,
+      y: r * racer.cellPx + racer.cellPx / 2,
+    };
   }
 
   function stopSimulation() {
@@ -338,7 +441,7 @@
       algoId,
       trace: null,
       eventIdx: 0,
-      cellState: new Uint8Array(total), // 0 untouched, 1 frontier, 2 visited
+      cellState: new Uint8Array(total), // 0 untouched, 1 fwdFrontier, 2 fwdVisited, 3 revFrontier, 4 revVisited
       visitOrder: new Float32Array(total),
       visitedLive: 0,
       pathReveal: 0,
@@ -374,6 +477,7 @@
 
     el.arenaContainer.innerHTML = algos.map((id) => {
       const m = ALGO.ALGO_META[id];
+      const tagText = m.bidirectional ? 'Bidireccional' : (m.weighted ? 'Peso ×5' : 'Sin pesos');
       return `
         <article data-racer-card="${id}" class="racer-card glass-card rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -381,7 +485,7 @@
               <span class="w-3 h-3 rounded-full shrink-0" style="background:${m.color}; box-shadow:0 0 10px ${m.color};"></span>
               <div class="min-w-0">
                 <h2 class="text-sm font-black text-white leading-tight truncate">${escapeHtml(m.name)}</h2>
-                <p class="text-[10px] text-slate-400 truncate">${escapeHtml(m.weighted ? 'Considera peso ×5' : 'Ignora peso ×5')} · ${escapeHtml(m.optimal ? 'Óptimo' : 'Heurístico')}</p>
+                <p class="text-[10px] text-slate-400 truncate">${escapeHtml(tagText)} · ${escapeHtml(m.optimal ? 'Óptimo' : 'Heurístico')}</p>
               </div>
             </div>
             <span data-racer-badge class="hidden text-[10px] font-black px-2 py-0.5 rounded-full"></span>
@@ -422,18 +526,26 @@
 
   function resizeAndDrawAll() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const isHex = state.geometry === 'hex';
     sim.racers.forEach((racer) => {
       const parentW = Math.max(240, racer.cardEl.clientWidth - 32);
-      const cellPx = Math.max(10, Math.min(34, Math.floor(parentW / state.cols)));
-      const cssW = cellPx * state.cols;
-      const cssH = cellPx * state.rows;
-      racer.canvas.width = Math.round(cssW * dpr);
-      racer.canvas.height = Math.round(cssH * dpr);
-      racer.canvas.style.aspectRatio = `${state.cols} / ${state.rows}`;
+      if (isHex) {
+        const m = computeHexMetrics(parentW, state.rows, state.cols);
+        racer.hex = m;
+        racer.cellPx = m.hexW;
+        racer.cssW = m.cssW;
+        racer.cssH = m.cssH;
+      } else {
+        const cellPx = Math.max(10, Math.min(34, Math.floor(parentW / state.cols)));
+        racer.hex = null;
+        racer.cellPx = cellPx;
+        racer.cssW = cellPx * state.cols;
+        racer.cssH = cellPx * state.rows;
+      }
+      racer.canvas.width = Math.round(racer.cssW * dpr);
+      racer.canvas.height = Math.round(racer.cssH * dpr);
+      racer.canvas.style.aspectRatio = `${racer.cssW} / ${racer.cssH}`;
       racer.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      racer.cellPx = cellPx;
-      racer.cssW = cssW;
-      racer.cssH = cssH;
       drawRacer(racer);
     });
   }
@@ -443,131 +555,192 @@
     const meta = ALGO.ALGO_META[algoId];
     const rows = state.rows;
     const cols = state.cols;
+    const isHex = state.geometry === 'hex' && racer.hex;
     const maxVisit = Math.max(1, racer.visitedLive);
 
     ctx.fillStyle = '#060a14';
     ctx.fillRect(0, 0, cssW, cssH);
 
-    // Draw grid cells
-    for (let r = 0; r < rows; r += 1) {
-      const y = r * cellPx;
-      for (let c = 0; c < cols; c += 1) {
-        const x = c * cellPx;
-        const val = state.grid[r][c];
-        const idx = r * cols + c;
+    if (isHex) {
+      const m = racer.hex;
+      const rDraw = Math.max(3, m.R - 0.85);
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const { x, y } = hexCenter(r, c, m);
+          const val = state.grid[r][c];
+          const idx = r * cols + c;
+          const st = cellState[idx];
 
-        if (val === 1) {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(x, y, cellPx, cellPx);
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(x + 1, y + 1, Math.max(0, cellPx - 2), Math.max(0, cellPx - 3));
-          continue;
-        }
+          drawHexPath(ctx, x, y, rDraw);
+          if (val === 1) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            continue;
+          }
 
-        if (val === 2) {
-          ctx.fillStyle = 'rgba(180, 83, 9, 0.34)';
-          ctx.fillRect(x, y, cellPx, cellPx);
-          if (cellPx >= 10) {
-            ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
-            const dot = Math.max(1.5, cellPx * 0.12);
-            ctx.beginPath();
-            ctx.arc(x + cellPx * 0.3, y + cellPx * 0.35, dot, 0, Math.PI * 2);
-            ctx.arc(x + cellPx * 0.7, y + cellPx * 0.65, dot, 0, Math.PI * 2);
+          if (val === 2) {
+            ctx.fillStyle = 'rgba(180, 83, 9, 0.36)';
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#0a1020';
             ctx.fill();
           }
-        }
 
-        const st = cellState[idx];
-        if (st === 2) {
-          const freshness = Math.min(1, visitOrder[idx] / maxVisit);
-          ctx.globalAlpha = 0.48 + freshness * 0.52;
-          ctx.fillStyle = meta.visitedColor;
-          ctx.fillRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1);
-          ctx.globalAlpha = 1;
-        } else if (st === 1) {
-          ctx.fillStyle = meta.frontierColor;
-          ctx.fillRect(x + 1, y + 1, Math.max(0, cellPx - 2), Math.max(0, cellPx - 2));
+          if (st === 2 || st === 4) {
+            const freshness = Math.min(1, visitOrder[idx] / maxVisit);
+            ctx.save();
+            ctx.globalAlpha = 0.5 + freshness * 0.5;
+            ctx.fillStyle = st === 4 ? (meta.reverseVisitedColor || 'rgba(244, 63, 94, 0.28)') : meta.visitedColor;
+            ctx.fill();
+            ctx.restore();
+          } else if (st === 1 || st === 3) {
+            ctx.fillStyle = st === 3 ? (meta.reverseFrontierColor || 'rgba(251, 113, 133, 0.78)') : meta.frontierColor;
+            ctx.fill();
+          }
+
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+          ctx.lineWidth = 0.75;
+          ctx.stroke();
         }
       }
+    } else {
+      for (let r = 0; r < rows; r += 1) {
+        const y = r * cellPx;
+        for (let c = 0; c < cols; c += 1) {
+          const x = c * cellPx;
+          const val = state.grid[r][c];
+          const idx = r * cols + c;
+
+          if (val === 1) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x, y, cellPx, cellPx);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(x + 1, y + 1, Math.max(0, cellPx - 2), Math.max(0, cellPx - 3));
+            continue;
+          }
+
+          if (val === 2) {
+            ctx.fillStyle = 'rgba(180, 83, 9, 0.34)';
+            ctx.fillRect(x, y, cellPx, cellPx);
+            if (cellPx >= 10) {
+              ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+              const dot = Math.max(1.5, cellPx * 0.12);
+              ctx.beginPath();
+              ctx.arc(x + cellPx * 0.3, y + cellPx * 0.35, dot, 0, Math.PI * 2);
+              ctx.arc(x + cellPx * 0.7, y + cellPx * 0.65, dot, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          const st = cellState[idx];
+          if (st === 2 || st === 4) {
+            const freshness = Math.min(1, visitOrder[idx] / maxVisit);
+            ctx.globalAlpha = 0.48 + freshness * 0.52;
+            ctx.fillStyle = st === 4 ? (meta.reverseVisitedColor || 'rgba(244, 63, 94, 0.28)') : meta.visitedColor;
+            ctx.fillRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1);
+            ctx.globalAlpha = 1;
+          } else if (st === 1 || st === 3) {
+            ctx.fillStyle = st === 3 ? (meta.reverseFrontierColor || 'rgba(251, 113, 133, 0.78)') : meta.frontierColor;
+            ctx.fillRect(x + 1, y + 1, Math.max(0, cellPx - 2), Math.max(0, cellPx - 2));
+          }
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let r = 0; r <= rows; r += 1) {
+        const y = r * cellPx;
+        ctx.moveTo(0, y);
+        ctx.lineTo(cssW, y);
+      }
+      for (let c = 0; c <= cols; c += 1) {
+        const x = c * cellPx;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, cssH);
+      }
+      ctx.stroke();
     }
 
-    // Subtle grid lines
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    for (let r = 0; r <= rows; r += 1) {
-      const y = r * cellPx;
-      ctx.moveTo(0, y);
-      ctx.lineTo(cssW, y);
-    }
-    for (let c = 0; c <= cols; c += 1) {
-      const x = c * cellPx;
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, cssH);
-    }
-    ctx.stroke();
+    const markerUnit = isHex ? racer.hex.R * 1.15 : cellPx;
 
     // Neon yellow shortest path
     if (trace && trace.found && pathReveal > 1) {
       const count = Math.min(trace.path.length, Math.floor(pathReveal));
       ctx.save();
       ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = Math.max(2.6, cellPx * 0.34);
+      ctx.lineWidth = Math.max(2.6, markerUnit * 0.3);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = Math.max(8, cellPx * 0.75);
+      ctx.shadowBlur = Math.max(8, markerUnit * 0.7);
       ctx.beginPath();
       for (let i = 0; i < count; i += 1) {
-        const px = trace.path[i].c * cellPx + cellPx / 2;
-        const py = trace.path[i].r * cellPx + cellPx / 2;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        const pt = cellCenter(trace.path[i].r, trace.path[i].c, racer);
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
       }
       ctx.stroke();
-      // Bright core line
       ctx.shadowBlur = 0;
       ctx.strokeStyle = '#fef9c3';
-      ctx.lineWidth = Math.max(1.2, cellPx * 0.14);
+      ctx.lineWidth = Math.max(1.2, markerUnit * 0.13);
       ctx.stroke();
       ctx.restore();
     }
 
+    // Meeting point diamond marker for bidirectional algorithms
+    if (trace && trace.meetingPoint && pathReveal > 1) {
+      const mp = cellCenter(trace.meetingPoint.r, trace.meetingPoint.c, racer);
+      const d = Math.max(4.5, markerUnit * 0.32);
+      ctx.save();
+      ctx.translate(mp.x, mp.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.shadowColor = '#e0f2fe';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#bae6fd';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
+      ctx.strokeRect(-d * 0.7, -d * 0.7, d * 1.4, d * 1.4);
+      ctx.restore();
+    }
+
     // Start marker (emerald)
-    const sx = state.start.c * cellPx + cellPx / 2;
-    const sy = state.start.r * cellPx + cellPx / 2;
-    const rad = Math.max(4, cellPx * 0.38);
+    const sc = cellCenter(state.start.r, state.start.c, racer);
+    const rad = Math.max(4, markerUnit * 0.36);
     ctx.save();
     ctx.shadowColor = '#34d399';
     ctx.shadowBlur = 10;
     ctx.fillStyle = '#34d399';
     ctx.beginPath();
-    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+    ctx.arc(sc.x, sc.y, rad, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#052e16';
     ctx.beginPath();
-    ctx.moveTo(sx - rad * 0.28, sy - rad * 0.42);
-    ctx.lineTo(sx + rad * 0.48, sy);
-    ctx.lineTo(sx - rad * 0.28, sy + rad * 0.42);
+    ctx.moveTo(sc.x - rad * 0.28, sc.y - rad * 0.42);
+    ctx.lineTo(sc.x + rad * 0.48, sc.y);
+    ctx.lineTo(sc.x - rad * 0.28, sc.y + rad * 0.42);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
     // Goal marker (rose target)
-    const gx = state.goal.c * cellPx + cellPx / 2;
-    const gy = state.goal.r * cellPx + cellPx / 2;
+    const gc = cellCenter(state.goal.r, state.goal.c, racer);
     ctx.save();
     ctx.shadowColor = '#fb7185';
     ctx.shadowBlur = 10;
     ctx.fillStyle = '#fb7185';
     ctx.beginPath();
-    ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+    ctx.arc(gc.x, gc.y, rad, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#fff1f2';
     ctx.beginPath();
-    ctx.arc(gx, gy, rad * 0.42, 0, Math.PI * 2);
+    ctx.arc(gc.x, gc.y, rad * 0.42, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -601,7 +774,14 @@
   function prepareTraces() {
     sim.finishCounter = 0;
     sim.racers.forEach((racer) => {
-      racer.trace = ALGO.computeTrace(racer.algoId, state.grid, state.start, state.goal, state.allowDiagonals);
+      racer.trace = ALGO.computeTrace(
+        racer.algoId,
+        state.grid,
+        state.start,
+        state.goal,
+        state.allowDiagonals,
+        state.geometry
+      );
       racer.eventIdx = 0;
       racer.cellState.fill(0);
       racer.visitOrder.fill(0);
@@ -627,10 +807,13 @@
       if (racer.eventIdx < trace.events.length) {
         const ev = trace.events[racer.eventIdx++];
         const idx = ev.r * cols + ev.c;
+        const isRev = ev.side === 'b';
         if (ev.type === 'frontier') {
-          if (racer.cellState[idx] === 0) racer.cellState[idx] = 1;
+          if (racer.cellState[idx] === 0) {
+            racer.cellState[idx] = isRev ? 3 : 1;
+          }
         } else {
-          racer.cellState[idx] = 2;
+          racer.cellState[idx] = isRev ? 4 : 2;
           racer.visitedLive += 1;
           racer.visitOrder[idx] = racer.visitedLive;
         }
@@ -689,6 +872,9 @@
     });
     const bestCost = sorted.reduce((acc, r) => (r.found && r.trace.pathCost < acc ? r.trace.pathCost : acc), Infinity);
     const fewestVisited = sorted.reduce((acc, r) => (r.trace && r.trace.visitedCount < acc ? r.trace.visitedCount : acc), Infinity);
+    const geomLabel = state.geometry === 'hex'
+      ? 'Malla Hexagonal (6 vecinos)'
+      : `Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · 8 direcciones' : ' · 4 direcciones'}`;
 
     const rowsHtml = sorted.map((r) => {
       const m = ALGO.ALGO_META[r.algoId];
@@ -718,7 +904,7 @@
           <svg class="w-4 h-4 text-yellow-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
           <span>Resultados de la Carrera</span>
         </h3>
-        <span class="text-[11px] font-semibold text-slate-400">Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · 8 direcciones' : ' · 4 direcciones'}</span>
+        <span class="text-[11px] font-semibold text-slate-400">${escapeHtml(geomLabel)}</span>
       </div>
       <div class="overflow-x-auto custom-scroll">
         <table class="w-full text-left border-collapse">
@@ -824,8 +1010,31 @@
     }
   }
 
-  function pointerToCell(canvas, clientX, clientY) {
+  function pointerToCell(canvas, clientX, clientY, racer) {
     const rect = canvas.getBoundingClientRect();
+    if (state.geometry === 'hex' && racer && racer.hex) {
+      const m = racer.hex;
+      const px = ((clientX - rect.left) / rect.width) * m.cssW;
+      const py = ((clientY - rect.top) / rect.height) * m.cssH;
+      const approxR = Math.round((py - m.pad - m.R) / (m.R * 1.5));
+      const approxC = Math.round((px - m.pad - m.hexW * 0.5) / m.hexW);
+      let best = null;
+      let bestD2 = (m.R * 1.1) * (m.R * 1.1);
+      for (let r = Math.max(0, approxR - 2); r <= Math.min(state.rows - 1, approxR + 2); r += 1) {
+        for (let c = Math.max(0, approxC - 2); c <= Math.min(state.cols - 1, approxC + 2); c += 1) {
+          const ctr = hexCenter(r, c, m);
+          const dx = px - ctr.x;
+          const dy = py - ctr.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = { r, c };
+          }
+        }
+      }
+      return best;
+    }
+
     const c = Math.floor(((clientX - rect.left) / rect.width) * state.cols);
     const r = Math.floor(((clientY - rect.top) / rect.height) * state.rows);
     if (r < 0 || r >= state.rows || c < 0 || c >= state.cols) return null;
@@ -873,7 +1082,7 @@
       cv.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         AUDIO.unlock();
-        const cell = pointerToCell(cv, e.clientX, e.clientY);
+        const cell = pointerToCell(cv, e.clientX, e.clientY, racer);
         if (!cell) return;
         pushGridHistory();
         if (cell.r === state.start.r && cell.c === state.start.c) {
@@ -891,7 +1100,7 @@
 
       cv.addEventListener('pointermove', (e) => {
         if (!sim.activePointer) return;
-        handleCellInteraction(pointerToCell(cv, e.clientX, e.clientY));
+        handleCellInteraction(pointerToCell(cv, e.clientX, e.clientY, racer));
       });
 
       const endDraw = () => {
@@ -906,8 +1115,9 @@
     if (!sim.racers.length) return;
     const colsGrid = sim.racers.length === 1 ? 1 : (sim.racers.length === 3 ? 3 : 2);
     const rowsGrid = Math.ceil(sim.racers.length / colsGrid);
+    const aspect = sim.racers[0].cssH / Math.max(1, sim.racers[0].cssW);
     const tileW = 540;
-    const tileH = Math.round(tileW * (state.rows / state.cols));
+    const tileH = Math.round(tileW * aspect);
     const headerH = 74;
     const cardPad = 18;
     const cardTitleH = 44;
@@ -925,13 +1135,15 @@
     ctx.fillStyle = '#070b14';
     ctx.fillRect(0, 0, totalW, totalH);
 
-    // Header
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v1.1 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
-    ctx.fillText(`Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · Diagonales' : ' · 4 direcciones'} · Camino más corto en amarillo neón`, outerPad, 66);
+    const subGeom = state.geometry === 'hex'
+      ? `Malla Hexagonal (6 vecinos) · ${state.cols} × ${state.rows}`
+      : `Cuadrícula ${state.cols} × ${state.rows}${state.allowDiagonals ? ' · Diagonales' : ' · 4 direcciones'}`;
+    ctx.fillText(`${subGeom} · Camino más corto en amarillo neón`, outerPad, 66);
 
     sim.racers.forEach((racer, idx) => {
       const col = idx % colsGrid;
@@ -967,11 +1179,24 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-rdev.png';
+    link.download = 'carrera-laberintos-v1.1-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();
     showToast('Imagen PNG HD descargada.');
+  }
+
+  function switchGeometry(nextGeom) {
+    const geom = nextGeom === 'hex' ? 'hex' : 'square';
+    if (state.geometry === geom) return;
+    pushGridHistory();
+    state.geometry = geom;
+    state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal, state.geometry);
+    syncControlsUI();
+    buildArena();
+    saveState(true);
+    AUDIO.maze();
+    showToast(geom === 'hex' ? 'Malla hexagonal activada (6 vecinos).' : 'Cuadrícula cuadrada activada.');
   }
 
   function bindEvents() {
@@ -1014,6 +1239,9 @@
       AUDIO.click();
     });
 
+    if (el.geomSquareBtn) el.geomSquareBtn.addEventListener('click', () => switchGeometry('square'));
+    if (el.geomHexBtn) el.geomHexBtn.addEventListener('click', () => switchGeometry('hex'));
+
     el.algoChips.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-algo-chip]');
       if (!chip) return;
@@ -1050,40 +1278,65 @@
       });
     });
 
-    el.mazeTypeSelect.addEventListener('change', (e) => {
-      state.mazeType = e.target.value;
-      saveState(true);
+    // Custom dropdown popovers
+    document.querySelectorAll('[data-dd-trigger]').forEach((trigger) => {
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = trigger.getAttribute('data-dd-trigger');
+        const menu = document.querySelector(`[data-dd-menu="${name}"]`);
+        if (!menu) return;
+        const willOpen = menu.classList.contains('hidden');
+        closeAllDropdowns();
+        if (willOpen) {
+          menu.classList.remove('hidden');
+          trigger.setAttribute('aria-expanded', 'true');
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-dd-opt]').forEach((opt) => {
+      opt.addEventListener('click', () => {
+        const name = opt.getAttribute('data-dd-opt');
+        const val = opt.getAttribute('data-val');
+        closeAllDropdowns();
+        if (name === 'maze') {
+          state.mazeType = val;
+          syncDropdownUI('maze', val, MAZE_LABELS);
+          saveState(true);
+        } else if (name === 'speed') {
+          state.speed = val;
+          syncDropdownUI('speed', val, SPEED_LABELS);
+          saveState(false);
+        } else if (name === 'size') {
+          const [cStr, rStr] = val.split('x');
+          const cols = parseInt(cStr, 10);
+          const rows = parseInt(rStr, 10);
+          if (!cols || !rows) return;
+          state.cols = cols;
+          state.rows = rows;
+          const pts = defaultEndpoints(rows, cols);
+          state.start = pts.start;
+          state.goal = pts.goal;
+          state.grid = ALGO.generateMaze(state.mazeType, rows, cols, state.start, state.goal, state.geometry);
+          syncDropdownUI('size', val, SIZE_LABELS);
+          buildArena();
+          saveState(true);
+          AUDIO.maze();
+        }
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.pf-dropdown')) closeAllDropdowns();
     });
 
     el.btnGenerateMaze.addEventListener('click', () => {
       pushGridHistory();
-      state.mazeType = el.mazeTypeSelect.value;
-      state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal);
+      state.grid = ALGO.generateMaze(state.mazeType, state.rows, state.cols, state.start, state.goal, state.geometry);
       resetPathsOnly();
       saveState(true);
       AUDIO.maze();
       showToast('Nuevo laberinto generado.');
-    });
-
-    el.speedSelect.addEventListener('change', (e) => {
-      state.speed = e.target.value;
-      saveState(false);
-    });
-
-    el.sizeSelect.addEventListener('change', (e) => {
-      const [cStr, rStr] = e.target.value.split('x');
-      const cols = parseInt(cStr, 10);
-      const rows = parseInt(rStr, 10);
-      if (!cols || !rows) return;
-      state.cols = cols;
-      state.rows = rows;
-      const pts = defaultEndpoints(rows, cols);
-      state.start = pts.start;
-      state.goal = pts.goal;
-      state.grid = ALGO.generateMaze(state.mazeType, rows, cols, state.start, state.goal);
-      buildArena();
-      saveState(true);
-      AUDIO.maze();
     });
 
     el.chkDiagonals.addEventListener('change', (e) => {
@@ -1094,8 +1347,12 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllDropdowns();
+        return;
+      }
       const tag = document.activeElement ? document.activeElement.tagName : '';
-      const editing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
+      const editing = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
       if (editing) return;
 
       const mod = e.ctrlKey || e.metaKey;
