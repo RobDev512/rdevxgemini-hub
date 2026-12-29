@@ -290,7 +290,9 @@ window.DADO_MACROS = (function () {
 
   function buildLaunchSpecs(tray, mode) {
     const cleanTray = Array.isArray(tray) && tray.length
-      ? tray.filter(function (s) { return VALID_SIDES.indexOf(Number(s)) !== -1; }).map(Number).slice(0, MAX_DICE)
+      ? tray.filter(function (s) { return s === 'jenga' || VALID_SIDES.indexOf(Number(s)) !== -1; })
+        .map(function (s) { return s === 'jenga' ? 'jenga' : Number(s); })
+        .slice(0, MAX_DICE)
       : [6];
     if (!cleanTray.length) return [6];
     const cleanMode = sanitizeMode(mode);
@@ -310,7 +312,7 @@ window.DADO_MACROS = (function () {
 
     const dice = (Array.isArray(rawDice) ? rawDice : []).map(function (d) {
       return {
-        sides: Number(d.sides) || 6,
+        sides: d.sides === 'jenga' ? 'jenga' : (Number(d.sides) || 6),
         value: Number(d.value) || 1,
         color: d.color || '#e2e8f0',
         dropped: false,
@@ -350,11 +352,12 @@ window.DADO_MACROS = (function () {
     const keptDice = dice.filter(function (d) { return !d.dropped; });
     const baseSum = keptDice.reduce(function (s, d) { return s + d.value; }, 0);
 
-    const hasD20Crit = keptDice.some(function (d) { return d.sides === 20 && d.value >= critThreshold; });
-    const hasD20Fumble = keptDice.some(function (d) { return d.sides === 20 && d.value === 1; });
-    const allMax = keptDice.length >= 2 && keptDice.every(function (d) { return d.value === d.sides; });
+    const numericKept = keptDice.filter(function (d) { return d.sides !== 'jenga'; });
+    const hasD20Crit = numericKept.some(function (d) { return d.sides === 20 && d.value >= critThreshold; });
+    const hasD20Fumble = numericKept.some(function (d) { return d.sides === 20 && d.value === 1; });
+    const allMax = numericKept.length >= 2 && numericKept.every(function (d) { return d.value === d.sides; });
     const crit = hasD20Crit || allMax;
-    const fumble = !crit && hasD20Fumble && keptDice.length === 1;
+    const fumble = !crit && hasD20Fumble && numericKept.length === 1;
 
     let critBonus = 0;
     if (crit) {

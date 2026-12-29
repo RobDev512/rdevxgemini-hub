@@ -21,7 +21,8 @@ window.DADO_TABLE = (function () {
   ];
 
   const HP_PRESETS = [10, 20, 40, 100];
-  const TIMER_PRESETS = [0, 15, 30, 60, 90, 120];
+  const MARATHON_TIMER_SECONDS = 66; // 1 minuto + 6 segundos extra por tirada de dados
+  const TIMER_PRESETS = [MARATHON_TIMER_SECONDS];
 
   const GAME_PRESETS = [
     {
@@ -29,6 +30,7 @@ window.DADO_TABLE = (function () {
       label: 'Clásico',
       scoreLabel: 'Puntos',
       hpMode: false,
+      showTimer: false,
       startingHp: 20,
       startingScore: 0,
       timerSeconds: 0,
@@ -42,6 +44,7 @@ window.DADO_TABLE = (function () {
       label: 'Banco ($)',
       scoreLabel: 'Dinero',
       hpMode: false,
+      showTimer: false,
       startingHp: 20,
       startingScore: 1500,
       timerSeconds: 0,
@@ -55,19 +58,36 @@ window.DADO_TABLE = (function () {
       label: 'Maratón',
       scoreLabel: 'Puntos',
       hpMode: false,
+      showTimer: true,
       startingHp: 20,
       startingScore: 0,
-      timerSeconds: 30,
+      timerSeconds: MARATHON_TIMER_SECONDS,
       scoreSteps: [-5, -1, 1, 5],
       quickStep: 1,
       bonusAction: null,
       addRollToScore: true,
     },
     {
+      id: 'jenga',
+      label: 'Jenga',
+      scoreLabel: 'Bloques',
+      hpMode: false,
+      showTimer: false,
+      startingHp: 20,
+      startingScore: 0,
+      timerSeconds: 0,
+      scoreSteps: [-5, -1, 1, 5],
+      quickStep: 1,
+      bonusAction: { label: '+1 Bloque', delta: 1 },
+      addRollToScore: false,
+      trayPreset: ['jenga'],
+    },
+    {
       id: 'combat',
       label: 'Combate',
       scoreLabel: 'Puntos',
       hpMode: true,
+      showTimer: false,
       startingHp: 20,
       startingScore: 0,
       timerSeconds: 0,
@@ -122,14 +142,14 @@ window.DADO_TABLE = (function () {
     const startingHp = parseInt(raw.startingHp, 10);
     const startingScore = parseInt(raw.startingScore, 10);
     const round = parseInt(raw.round, 10);
-    const timerSeconds = parseInt(raw.timerSeconds, 10);
+    const fixedTimer = gamePreset === 'trivia' ? MARATHON_TIMER_SECONDS : 0;
     return {
       gamePreset: gamePreset,
       hpMode: Boolean(raw.hpMode),
       startingHp: Number.isFinite(startingHp) ? clamp(startingHp, 1, 999) : base.startingHp,
       startingScore: Number.isFinite(startingScore) ? clamp(startingScore, -999999, 999999) : base.startingScore,
       round: Number.isFinite(round) ? Math.max(1, round) : base.round,
-      timerSeconds: Number.isFinite(timerSeconds) ? clamp(timerSeconds, 0, 600) : base.timerSeconds,
+      timerSeconds: fixedTimer,
       autoStartTimer: raw.autoStartTimer !== false,
       autoAdvanceOnTimeout: Boolean(raw.autoAdvanceOnTimeout),
       autoNextTurn: Boolean(raw.autoNextTurn),
@@ -280,6 +300,7 @@ window.DADO_TABLE = (function () {
   return {
     PLAYER_COLORS: PLAYER_COLORS,
     HP_PRESETS: HP_PRESETS,
+    MARATHON_TIMER_SECONDS: MARATHON_TIMER_SECONDS,
     TIMER_PRESETS: TIMER_PRESETS,
     GAME_PRESETS: GAME_PRESETS,
     sanitizeGamePreset: sanitizeGamePreset,

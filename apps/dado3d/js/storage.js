@@ -224,19 +224,30 @@ window.DADO_STORAGE = (function () {
     return [legacyDeck].concat(starter);
   }
 
+  function cleanTray(rawTray, fallback) {
+    if (!Array.isArray(rawTray) || !rawTray.length) return fallback;
+    const valid = [4, 6, 8, 10, 12, 20];
+    const out = rawTray
+      .filter(function (s) { return s === 'jenga' || valid.indexOf(Number(s)) !== -1; })
+      .map(function (s) { return s === 'jenga' ? 'jenga' : Number(s); })
+      .slice(0, 12);
+    return out.length ? out : fallback;
+  }
+
   function cleanTable(raw) {
     if (window.DADO_TABLE && typeof window.DADO_TABLE.sanitizeTableConfig === 'function') {
       return window.DADO_TABLE.sanitizeTableConfig(raw);
     }
     const obj = raw && typeof raw === 'object' ? raw : {};
-    const validPresets = ['classic', 'bank', 'trivia', 'combat'];
+    const validPresets = ['classic', 'bank', 'trivia', 'jenga', 'combat'];
+    const gamePreset = validPresets.indexOf(obj.gamePreset) !== -1 ? obj.gamePreset : 'classic';
     return {
-      gamePreset: validPresets.indexOf(obj.gamePreset) !== -1 ? obj.gamePreset : 'classic',
+      gamePreset: gamePreset,
       hpMode: Boolean(obj.hpMode),
       startingHp: Number.isFinite(Number(obj.startingHp)) ? Math.max(1, Math.min(999, Math.round(Number(obj.startingHp)))) : 20,
       startingScore: Number.isFinite(Number(obj.startingScore)) ? Math.max(-999999, Math.min(999999, Math.round(Number(obj.startingScore)))) : 0,
       round: Number.isFinite(Number(obj.round)) ? Math.max(1, Math.round(Number(obj.round))) : 1,
-      timerSeconds: Number.isFinite(Number(obj.timerSeconds)) ? Math.max(0, Math.min(600, Math.round(Number(obj.timerSeconds)))) : 0,
+      timerSeconds: gamePreset === 'trivia' ? 66 : 0,
       autoStartTimer: obj.autoStartTimer !== false,
       autoAdvanceOnTimeout: Boolean(obj.autoAdvanceOnTimeout),
       autoNextTurn: Boolean(obj.autoNextTurn),
@@ -304,9 +315,7 @@ window.DADO_STORAGE = (function () {
       const rawPlayers = Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [];
       return {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim().slice(0, 48) : base.title,
-        tray: Array.isArray(parsed.tray) && parsed.tray.length
-          ? parsed.tray.filter(function (s) { return [4, 6, 8, 10, 12, 20].indexOf(Number(s)) !== -1; }).map(Number).slice(0, 12)
-          : base.tray,
+        tray: cleanTray(parsed.tray, base.tray),
         modifier: Number.isFinite(Number(parsed.modifier)) ? Math.max(-99, Math.min(99, Math.round(Number(parsed.modifier)))) : 0,
         d20Mode: cleanMode(parsed.d20Mode),
         keepCount: cleanKeepCount(parsed.keepCount),
@@ -341,7 +350,7 @@ window.DADO_STORAGE = (function () {
       const tableCfg = cleanTable(state.table);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         title: state.title,
-        tray: state.tray,
+        tray: cleanTray(state.tray, [6, 6]),
         modifier: Number.isFinite(Number(state.modifier)) ? Math.max(-99, Math.min(99, Math.round(Number(state.modifier)))) : 0,
         d20Mode: cleanMode(state.d20Mode),
         keepCount: cleanKeepCount(state.keepCount),
@@ -400,18 +409,30 @@ window.DADO_STORAGE = (function () {
 
   function formatRollWhatsApp(entry, title) {
     if (!entry) return '';
+    const isJengaOnly = Array.isArray(entry.dice) && entry.dice.length > 0 && entry.dice.every(function (d) { return d.sides === 'jenga'; });
+    const colorName = function (val) {
+      if (window.DADO_SKINS && typeof window.DADO_SKINS.getJengaFace === 'function') {
+        return window.DADO_SKINS.getJengaFace(val).name;
+      }
+      const names = ['Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Morado'];
+      return names[(parseInt(val, 10) || 1) - 1] || 'Rojo';
+    };
     const diceStr = (entry.dice || []).map(function (d) {
+      if (d.sides === 'jenga') return 'Jenga: ' + colorName(d.value);
       return 'D' + d.sides + ': ' + (d.dropped ? ('~' + d.value + '~') : d.value);
     }).join(' | ');
-    const modStr = entry.modifier ? (entry.modifier > 0 ? ' (+' + entry.modifier + ')' : ' (' + entry.modifier + ')') : '';
-    const bonusStr = entry.critBonus > 0 ? (' [+' + entry.critBonus + ' Crítico]') : '';
+    const modStr = !isJengaOnly && entry.modifier ? (entry.modifier > 0 ? ' (+' + entry.modifier + ')' : ' (' + entry.modifier + ')') : '';
+    const bonusStr = !isJengaOnly && entry.critBonus > 0 ? (' [+' + entry.critBonus + ' Crítico]') : '';
+    const totalLine = isJengaOnly
+      ? ('Color: *' + (entry.dice || []).map(function (d) { return colorName(d.value); }).join(', ') + '*')
+      : ('Total: *' + entry.total + '*' + (entry.crit ? ' (CRITICO)' : (entry.fumble ? ' (PIFIA)' : '')));
     const lines = [
       '*' + (title || 'Dado 3D') + '*',
       entry.macroName ? ('Macro: ' + entry.macroName) : null,
       entry.player ? ('Turno: ' + entry.player) : null,
       'Tirada: ' + diceStr + modStr + bonusStr,
-      'Total: *' + entry.total + '*' + (entry.crit ? ' (CRITICO)' : (entry.fumble ? ' (PIFIA)' : '')),
-      entry.dc ? ('CD ' + entry.dc + ': ' + (entry.dcLabel || (entry.dcPassed ? 'ÉXITO' : 'FALLO'))) : null,
+      totalLine,
+      !isJengaOnly && entry.dc ? ('CD ' + entry.dc + ': ' + (entry.dcLabel || (entry.dcPassed ? 'ÉXITO' : 'FALLO'))) : null,
       entry.challenge ? ('Reto: ' + entry.challenge) : null,
     ].filter(Boolean);
     return lines.join('\n');

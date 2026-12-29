@@ -66,6 +66,7 @@
     dismissChallengeBtn: document.getElementById('dismiss-challenge-btn'),
     turnRepeatBanner: document.getElementById('turn-repeat-banner'),
     turnRepeatText: document.getElementById('turn-repeat-text'),
+    jengaFellBtn: document.getElementById('jenga-fell-btn'),
     repeatRollBtn: document.getElementById('repeat-roll-btn'),
     confirmNextTurnBtn: document.getElementById('confirm-next-turn-btn'),
 
@@ -141,12 +142,12 @@
     roundPill: document.getElementById('round-pill'),
     panelOpenTableBtn: document.getElementById('panel-open-table-btn'),
     turnsPresetRow: document.getElementById('turns-preset-row'),
+    turnTimerBar: document.getElementById('turn-timer-bar'),
     timerDisplay: document.getElementById('timer-display'),
     timerActiveControls: document.getElementById('timer-active-controls'),
     timerToggleBtn: document.getElementById('timer-toggle-btn'),
     timerResetBtn: document.getElementById('timer-reset-btn'),
     timerProgressFill: document.getElementById('timer-progress-fill'),
-    timerPresetsRow: document.getElementById('timer-presets-row'),
     hpModeToggle: document.getElementById('hp-mode-toggle'),
     resetMatchBtn: document.getElementById('reset-match-btn'),
     nextTurnBtn: document.getElementById('next-turn-btn'),
@@ -166,6 +167,8 @@
     tableNextTurnBtn: document.getElementById('table-next-turn-btn'),
     tableRollBtn: document.getElementById('table-roll-btn'),
     tableResetBtn: document.getElementById('table-reset-btn'),
+    tableTimerPanel: document.getElementById('table-timer-panel'),
+    tableSettingsCol: document.getElementById('table-settings-col'),
     tableModalTimer: document.getElementById('table-modal-timer'),
     tableTimerToggleBtn: document.getElementById('table-timer-toggle-btn'),
     tableTimerResetBtn: document.getElementById('table-timer-reset-btn'),
@@ -176,7 +179,6 @@
     tableHpModeRow: document.getElementById('table-hp-mode-row'),
     tableHpPresetsWrap: document.getElementById('table-hp-presets-wrap'),
     tableHpPresetsRow: document.getElementById('table-hp-presets-row'),
-    tableTimerPresetsRow: document.getElementById('table-timer-presets-row'),
     tableAddPlayerForm: document.getElementById('table-add-player-form'),
     tablePlayerInput: document.getElementById('table-player-input'),
     tablePlayersGrid: document.getElementById('table-players-grid'),
@@ -303,23 +305,52 @@
     el.dadoCloudStatus.textContent = text;
   }
 
+  function getJengaFaceInfo(val) {
+    if (SKINS && typeof SKINS.getJengaFace === 'function') return SKINS.getJengaFace(val);
+    const fallback = [
+      { id: 1, name: 'Rojo', hex: '#ef4444', text: '#ffffff' },
+      { id: 2, name: 'Azul', hex: '#3b82f6', text: '#ffffff' },
+      { id: 3, name: 'Verde', hex: '#22c55e', text: '#ffffff' },
+      { id: 4, name: 'Amarillo', hex: '#eab308', text: '#0f172a' },
+      { id: 5, name: 'Naranja', hex: '#f97316', text: '#ffffff' },
+      { id: 6, name: 'Morado', hex: '#a855f7', text: '#ffffff' },
+    ];
+    return fallback[(parseInt(val, 10) || 1) - 1] || fallback[0];
+  }
+
+  function isMarathonMode() {
+    return ensureTableConfig().gamePreset === 'trivia';
+  }
+
   function formatFormula() {
     const counts = {};
-    state.tray.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
+    state.tray.forEach(function (s) {
+      const k = s === 'jenga' ? 'jenga' : String(s);
+      counts[k] = (counts[k] || 0) + 1;
+    });
     const parts = Object.keys(counts)
-      .map(Number)
-      .sort(function (a, b) { return a - b; })
-      .map(function (s) { return counts[s] + '× ' + s + ' caras'; });
+      .sort(function (a, b) {
+        if (a === 'jenga') return 1;
+        if (b === 'jenga') return -1;
+        return Number(a) - Number(b);
+      })
+      .map(function (k) {
+        return k === 'jenga'
+          ? (counts[k] + '× Jenga (colores)')
+          : (counts[k] + '× ' + k + ' caras');
+      });
     let txt = parts.join(' + ') || '1× 6 caras';
-    if (state.tray.length === 1 && (state.d20Mode === 'adv' || state.d20Mode === 'dis')) {
+    if (state.tray.length === 1 && state.tray[0] !== 'jenga' && (state.d20Mode === 'adv' || state.d20Mode === 'dis')) {
       txt = '2× ' + state.tray[0] + ' caras (' + (state.d20Mode === 'adv' ? 'Ventaja' : 'Desventaja') + ')';
     } else if (state.d20Mode === 'kh' && state.tray.length >= 2) {
       txt += ' (Mejores ' + (state.keepCount || 1) + ')';
     } else if (state.d20Mode === 'kl' && state.tray.length >= 2) {
       txt += ' (Menores ' + (state.keepCount || 1) + ')';
     }
-    if (state.modifier > 0) txt += ' +' + state.modifier;
-    else if (state.modifier < 0) txt += ' ' + state.modifier;
+    if (state.tray.some(function (s) { return s !== 'jenga'; })) {
+      if (state.modifier > 0) txt += ' +' + state.modifier;
+      else if (state.modifier < 0) txt += ' ' + state.modifier;
+    }
     if (state.critThreshold && state.critThreshold < 20) txt += ' · Crit ' + state.critThreshold + '+';
     if (state.targetDC) txt += ' · CD ' + state.targetDC;
     return txt;
@@ -363,7 +394,7 @@
     el.trayFormulaLabel.textContent = formatFormula();
     el.modValue.textContent = state.modifier > 0 ? '+' + state.modifier : String(state.modifier);
 
-    const isSingleDie = state.tray.length === 1;
+    const isSingleDie = state.tray.length === 1 && state.tray[0] !== 'jenga';
     const isKeepMode = (state.d20Mode === 'kh' || state.d20Mode === 'kl') && state.tray.length >= 2;
     el.d20ModeWrap.classList.toggle('hidden', !isSingleDie && !isKeepMode);
     el.d20ModeWrap.querySelectorAll('[data-d20-mode]').forEach(function (btn) {
@@ -381,20 +412,24 @@
     });
 
     const counts = {};
-    state.tray.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
+    state.tray.forEach(function (s) {
+      const k = s === 'jenga' ? 'jenga' : String(s);
+      counts[k] = (counts[k] || 0) + 1;
+    });
     el.dicePickerGrid.querySelectorAll('[data-die-count]').forEach(function (badge) {
-      const s = Number(badge.getAttribute('data-die-count'));
-      const n = counts[s] || 0;
+      const k = badge.getAttribute('data-die-count');
+      const n = counts[k] || 0;
       badge.classList.toggle('hidden', n === 0);
       if (n > 0) badge.textContent = '×' + n;
     });
 
     el.trayPillsWrap.innerHTML = state.tray.map(function (sides, idx) {
       const c = ENGINE.getDieColor(sides).edge;
+      const label = sides === 'jenga' ? 'Jenga' : (sides + ' caras');
       return (
         '<button type="button" class="die-pill" data-rm-die="' + idx + '" style="--die-accent:' + c + ';" title="Clic para quitar este dado">' +
           '<span class="w-2 h-2 rounded-full" style="background:' + c + ';"></span>' +
-          '<span>' + sides + ' caras</span>' +
+          '<span>' + label + '</span>' +
           '<span class="text-slate-400 text-[10px]">×</span>' +
         '</button>'
       );
@@ -425,12 +460,35 @@
     const res = TABLE.applyGamePreset(state.players, ensureTableConfig(), presetId);
     state.players = res.players;
     state.table = res.table;
-    resetTimer(false);
+
+    if (Array.isArray(res.preset.trayPreset) && res.preset.trayPreset.length) {
+      state.tray = res.preset.trayPreset.slice();
+      state.modifier = 0;
+      state.d20Mode = 'normal';
+      renderTray();
+      ENGINE.setPreviewDice(state.tray);
+    }
+
+    if (res.preset.id === 'trivia') {
+      timerRemaining = state.table.timerSeconds || 66;
+      startTimer();
+    } else {
+      stopTimerInterval();
+      timerRemaining = 0;
+      renderTimerUI();
+    }
+
+    if (el.jengaFellBtn) el.jengaFellBtn.classList.toggle('hidden', res.preset.id !== 'jenga');
     saveState();
     renderPlayers();
-    renderTimerUI();
     AUDIO.playClick();
-    showToast('Modo ' + res.preset.label + (res.scoresReset ? ' activado (saldos reiniciados).' : ' activado.'));
+    if (res.preset.id === 'trivia') {
+      showToast('Modo Maratón activado: reloj iniciado (01:06).');
+    } else if (res.preset.id === 'jenga') {
+      showToast('Modo Jenga activado: dado especial de colores listo.');
+    } else {
+      showToast('Modo ' + res.preset.label + (res.scoresReset ? ' activado (saldos reiniciados).' : ' activado.'));
+    }
   }
 
   function renderPresetButtons() {
@@ -460,55 +518,51 @@
 
   function renderTimerUI() {
     const cfg = ensureTableConfig();
-    const hasTimer = cfg.timerSeconds > 0;
-    const text = hasTimer ? formatTimerText(timerRemaining) : 'Off';
+    const showTimer = cfg.gamePreset === 'trivia' && cfg.timerSeconds > 0;
+    const text = showTimer ? formatTimerText(timerRemaining) : '01:06';
+
+    if (el.turnTimerBar) el.turnTimerBar.classList.toggle('hidden', !showTimer);
+    if (el.tableTimerPanel) el.tableTimerPanel.classList.toggle('hidden', !showTimer);
+    if (el.tableSettingsCol) {
+      el.tableSettingsCol.className = showTimer ? 'md:col-span-7 space-y-2' : 'md:col-span-12 space-y-2';
+    }
+
+    if (!showTimer) {
+      stopTimerInterval();
+      return;
+    }
+
     if (el.timerDisplay) {
       el.timerDisplay.textContent = text;
-      el.timerDisplay.className = 'text-xs font-black tabular-nums ' + (
-        !hasTimer ? 'text-slate-500' : (timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200'))
+      el.timerDisplay.className = 'text-sm font-black tabular-nums ' + (
+        timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200')
       );
-    }
-    if (el.timerActiveControls) {
-      el.timerActiveControls.classList.toggle('hidden', !hasTimer);
     }
     if (el.tableModalTimer) {
       el.tableModalTimer.textContent = text;
       el.tableModalTimer.className = 'text-3xl font-black tabular-nums leading-none mt-0.5 ' + (
-        !hasTimer ? 'text-slate-500' : (timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200'))
+        timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200')
       );
     }
+    if (el.timerActiveControls) el.timerActiveControls.classList.remove('hidden');
     if (el.timerProgressFill) {
-      const pct = hasTimer ? Math.max(0, Math.min(100, (timerRemaining / cfg.timerSeconds) * 100)) : 0;
+      const pct = Math.max(0, Math.min(100, (timerRemaining / cfg.timerSeconds) * 100));
       el.timerProgressFill.style.width = pct + '%';
       el.timerProgressFill.className = 'timer-bar-fill' + (
-        hasTimer && timerRemaining <= 5 ? ' is-danger' : (hasTimer && timerRemaining <= 10 ? ' is-warn' : '')
+        timerRemaining <= 5 ? ' is-danger' : (timerRemaining <= 10 ? ' is-warn' : '')
       );
     }
     const btnLabel = timerRunning ? 'Pausar' : 'Iniciar';
     if (el.timerToggleBtn) {
       el.timerToggleBtn.textContent = btnLabel;
-      el.timerToggleBtn.disabled = !hasTimer;
+      el.timerToggleBtn.disabled = false;
     }
     if (el.tableTimerToggleBtn) {
       el.tableTimerToggleBtn.textContent = btnLabel;
-      el.tableTimerToggleBtn.disabled = !hasTimer;
+      el.tableTimerToggleBtn.disabled = false;
     }
-    if (el.timerResetBtn) el.timerResetBtn.disabled = !hasTimer;
-    if (el.tableTimerResetBtn) el.tableTimerResetBtn.disabled = !hasTimer;
-
-    const compactPresets = [0, 15, 30, 60, 90];
-    if (el.timerPresetsRow) {
-      el.timerPresetsRow.innerHTML = compactPresets.map(function (s) {
-        const active = cfg.timerSeconds === s;
-        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-timer="' + s + '">' + (s === 0 ? 'Off' : (s + 's')) + '</button>';
-      }).join('');
-    }
-    if (el.tableTimerPresetsRow && TABLE) {
-      el.tableTimerPresetsRow.innerHTML = TABLE.TIMER_PRESETS.map(function (s) {
-        const active = cfg.timerSeconds === s;
-        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-timer="' + s + '">' + (s === 0 ? 'Off' : (s + 's')) + '</button>';
-      }).join('');
-    }
+    if (el.timerResetBtn) el.timerResetBtn.disabled = false;
+    if (el.tableTimerResetBtn) el.tableTimerResetBtn.disabled = false;
   }
 
   function startTimer() {
@@ -1034,17 +1088,20 @@
     el.statCrits.textContent = String(crits);
 
     el.historyList.innerHTML = h.map(function (e) {
+      const isJengaOnly = Array.isArray(e.dice) && e.dice.length > 0 && e.dice.every(function (d) { return d.sides === 'jenga'; });
       const diceStr = (e.dice || []).map(function (d) {
+        if (d.sides === 'jenga') return 'Jenga: ' + getJengaFaceInfo(d.value).name;
         return d.dropped ? ('~D' + d.sides + ':' + d.value + '~') : ('D' + d.sides + ':' + d.value);
       }).join(' · ');
-      const modStr = e.modifier ? (e.modifier > 0 ? ' +' + e.modifier : ' ' + e.modifier) : '';
-      const bonusStr = e.critBonus > 0 ? (' [+' + e.critBonus + ' Crit]') : '';
-      const hasBadges = e.player || e.macroName || e.crit || e.fumble || e.dc || e.challenge;
+      const modStr = !isJengaOnly && e.modifier ? (e.modifier > 0 ? ' +' + e.modifier : ' ' + e.modifier) : '';
+      const bonusStr = !isJengaOnly && e.critBonus > 0 ? (' [+' + e.critBonus + ' Crit]') : '';
+      const mainLabel = isJengaOnly ? getJengaFaceInfo(e.dice[0].value).name : String(e.total);
+      const hasBadges = e.player || e.macroName || (!isJengaOnly && (e.crit || e.fumble || e.dc)) || e.challenge;
       return (
         '<div class="p-2.5 rounded-xl bg-slate-900/85 border border-slate-800 space-y-1">' +
           '<div class="flex items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2 min-w-0">' +
-              '<span class="text-sm font-black tabular-nums ' + (e.crit ? 'text-emerald-300' : (e.fumble ? 'text-rose-300' : 'text-white')) + '">' + e.total + '</span>' +
+              '<span class="text-sm font-black tabular-nums ' + (e.crit && !isJengaOnly ? 'text-emerald-300' : (e.fumble && !isJengaOnly ? 'text-rose-300' : 'text-white')) + '">' + escapeHtml(mainLabel) + '</span>' +
               '<span class="text-[11px] font-semibold text-slate-400 truncate">' + escapeHtml(diceStr + modStr + bonusStr) + '</span>' +
             '</div>' +
             '<span class="text-[10px] text-slate-500 shrink-0">' + escapeHtml(e.time || '') + '</span>' +
@@ -1053,9 +1110,9 @@
             ? '<div class="flex flex-wrap items-center gap-1.5">' +
                 (e.player ? '<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 text-[9px] font-bold">' + escapeHtml(e.player) + '</span>' : '') +
                 (e.macroName ? '<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[9px] font-bold">' + escapeHtml(e.macroName) + '</span>' : '') +
-                (e.crit ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[9px] font-black uppercase">Crítico</span>' : '') +
-                (e.fumble ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[9px] font-black uppercase">Pifia</span>' : '') +
-                (e.dc ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ' + (e.dcPassed ? 'dc-badge-pass' : 'dc-badge-fail') + '">CD ' + e.dc + ' · ' + escapeHtml(e.dcLabel || (e.dcPassed ? 'ÉXITO' : 'FALLO')) + '</span>' : '') +
+                (!isJengaOnly && e.crit ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[9px] font-black uppercase">Crítico</span>' : '') +
+                (!isJengaOnly && e.fumble ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[9px] font-black uppercase">Pifia</span>' : '') +
+                (!isJengaOnly && e.dc ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ' + (e.dcPassed ? 'dc-badge-pass' : 'dc-badge-fail') + '">CD ' + e.dc + ' · ' + escapeHtml(e.dcLabel || (e.dcPassed ? 'ÉXITO' : 'FALLO')) + '</span>' : '') +
                 (e.challenge ? '<span class="text-[10px] text-slate-300 truncate max-w-full">' + escapeHtml(e.challenge) + '</span>' : '') +
               '</div>'
             : '') +
@@ -1416,12 +1473,38 @@
   }
 
   function showRollHud(entry) {
+    const isJengaOnly = Array.isArray(entry.dice) && entry.dice.length > 0 && entry.dice.every(function (d) { return d.sides === 'jenga'; });
     el.resultHud.classList.remove('hidden');
     el.resultHudCard.className = 'result-hud-card result-pop rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2' +
-      (entry.crit ? ' is-crit' : (entry.fumble ? ' is-fumble' : ''));
+      (!isJengaOnly && entry.crit ? ' is-crit' : (!isJengaOnly && entry.fumble ? ' is-fumble' : ''));
+
+    if (isJengaOnly) {
+      const firstFace = getJengaFaceInfo(entry.dice[0].value);
+      el.hudTotal.textContent = entry.dice.length === 1
+        ? firstFace.name.toUpperCase()
+        : (entry.dice.length + '× JENGA');
+      el.hudDiceBreakdown.innerHTML = entry.dice.map(function (d) {
+        const f = getJengaFaceInfo(d.value);
+        return '<span class="px-2.5 py-0.5 rounded-lg border text-[11px] font-black uppercase" style="background:' + f.hex + '22;border-color:' + f.hex + ';color:' + f.hex + ';">' + escapeHtml(f.name) + '</span>';
+      }).join('');
+      el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border';
+      el.hudSpecialBadge.style.background = firstFace.hex + '26';
+      el.hudSpecialBadge.style.borderColor = firstFace.hex;
+      el.hudSpecialBadge.style.color = firstFace.hex;
+      el.hudSpecialBadge.textContent = 'Saca bloque ' + firstFace.name;
+      return;
+    }
+
+    el.hudSpecialBadge.style.background = '';
+    el.hudSpecialBadge.style.borderColor = '';
+    el.hudSpecialBadge.style.color = '';
     el.hudTotal.textContent = String(entry.total);
 
     const chips = (entry.dice || []).map(function (d) {
+      if (d.sides === 'jenga') {
+        const f = getJengaFaceInfo(d.value);
+        return '<span class="px-2 py-0.5 rounded-lg bg-slate-900 border text-[11px] font-extrabold" style="border-color:' + f.hex + ';color:' + f.hex + ';">Jenga: ' + escapeHtml(f.name) + '</span>';
+      }
       const c = ENGINE.getDieColor(d.sides).edge;
       const faded = d.dropped ? 'opacity-40 line-through' : '';
       return '<span class="px-2 py-0.5 rounded-lg bg-slate-900 border text-[11px] font-extrabold tabular-nums ' + faded + '" style="border-color:' + c + '66;color:' + c + ';">D' + d.sides + ': ' + d.value + '</span>';
@@ -1512,19 +1595,24 @@
     const crit = evaluated.crit;
     const fumble = evaluated.fumble;
 
+    const isJengaOnly = Array.isArray(evaluated.dice) && evaluated.dice.length > 0 && evaluated.dice.every(function (d) { return d.sides === 'jenga'; });
     const playerIdx = state.turnIdx;
     const player = getActivePlayer();
     const cfg = ensureTableConfig();
     const preset = getActiveGamePreset();
     const challengeTxt = state.autoChallenge ? drawRandomChallenge(true) : null;
     const prevLastRoll = player ? player.lastRoll : null;
-    const addedScore = (player && preset.addRollToScore !== false) ? total : 0;
+    const addedScore = (player && !isJengaOnly && preset.addRollToScore !== false) ? total : 0;
 
     if (player) {
-      player.lastRoll = total;
+      player.lastRoll = isJengaOnly ? getJengaFaceInfo(evaluated.dice[0].value).name : total;
       if (addedScore !== 0) {
         player.score = (player.score || 0) + addedScore;
       }
+    }
+
+    if (cfg.gamePreset === 'trivia' && !timerRunning) {
+      resetTimer(true);
     }
 
     const entry = {
@@ -1571,10 +1659,16 @@
         prevRound: prevRound,
         turnAlreadyAdvanced: turnAlreadyAdvanced,
       };
+      if (el.jengaFellBtn) {
+        el.jengaFellBtn.classList.toggle('hidden', cfg.gamePreset !== 'jenga');
+      }
       if (el.turnRepeatText && el.turnRepeatBanner) {
+        const rollSummary = isJengaOnly ? getJengaFaceInfo(evaluated.dice[0].value).name : String(total);
         el.turnRepeatText.textContent = turnAlreadyAdvanced
-          ? ('Tirada de ' + player.name + ' (' + total + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '.')
-          : ('Tirada de ' + player.name + ' (' + total + '). Termina tu jugada y pasa el turno.');
+          ? ('Tirada de ' + player.name + ' (' + rollSummary + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '.')
+          : (cfg.gamePreset === 'jenga'
+              ? (player.name + ': saca bloque ' + rollSummary + '. Al terminar pulsa Terminar turno.')
+              : ('Tirada de ' + player.name + ' (' + rollSummary + '). Termina tu jugada y pasa el turno.'));
         el.turnRepeatBanner.classList.remove('hidden');
       }
     } else {
@@ -1803,7 +1897,8 @@
         showToast('Máximo ' + MAX_DICE + ' dados simultáneos.');
         return;
       }
-      state.tray.push(parseInt(btn.getAttribute('data-add-die'), 10));
+      const rawDie = btn.getAttribute('data-add-die');
+      state.tray.push(rawDie === 'jenga' ? 'jenga' : parseInt(rawDie, 10));
       saveState();
       renderTray();
       ENGINE.setPreviewDice(state.tray);
@@ -1887,14 +1982,34 @@
       activeChallenge = null;
       el.arenaChallengeBanner.classList.add('hidden');
     });
+    if (el.jengaFellBtn) {
+      el.jengaFellBtn.addEventListener('click', function () {
+        const pl = getActivePlayer();
+        lastTurnRollContext = null;
+        if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+        AUDIO.playFumble();
+        showToast(pl ? ('¡Cayó la torre en el turno de ' + pl.name + '!') : '¡Cayó la torre!');
+        if (state.players.length >= 2) advanceTurn();
+      });
+    }
     if (el.confirmNextTurnBtn) {
       el.confirmNextTurnBtn.addEventListener('click', function () {
         const ctx = lastTurnRollContext;
+        const cfg = ensureTableConfig();
         lastTurnRollContext = null;
         if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+        if (cfg.gamePreset === 'jenga' && ctx) {
+          const pl = state.players.find(function (x) { return x.id === ctx.playerId; });
+          if (pl) {
+            if (TABLE) TABLE.applyScoreDelta(pl, 1);
+            else pl.score = (pl.score || 0) + 1;
+          }
+        }
         if (ctx && !ctx.turnAlreadyAdvanced && state.players.length >= 2) {
           advanceTurn();
         } else {
+          saveState();
+          renderPlayers();
           AUDIO.playClick();
         }
       });
@@ -2230,21 +2345,9 @@
     if (el.turnsPresetRow) el.turnsPresetRow.addEventListener('click', handleGamePresetClick);
     if (el.tableGamePresetsRow) el.tableGamePresetsRow.addEventListener('click', handleGamePresetClick);
     if (el.timerToggleBtn) el.timerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
-    if (el.timerResetBtn) el.timerResetBtn.addEventListener('click', function () { resetTimer(false); AUDIO.playClick(); });
+    if (el.timerResetBtn) el.timerResetBtn.addEventListener('click', function () { resetTimer(true); AUDIO.playClick(); });
     if (el.tableTimerToggleBtn) el.tableTimerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
-    if (el.tableTimerResetBtn) el.tableTimerResetBtn.addEventListener('click', function () { resetTimer(false); AUDIO.playClick(); });
-
-    function handleTimerPresetClick(e) {
-      const btn = e.target.closest('[data-set-timer]');
-      if (!btn) return;
-      const secs = parseInt(btn.getAttribute('data-set-timer'), 10);
-      ensureTableConfig().timerSeconds = Number.isFinite(secs) ? secs : 30;
-      resetTimer(false);
-      saveState();
-      AUDIO.playClick();
-    }
-    if (el.timerPresetsRow) el.timerPresetsRow.addEventListener('click', handleTimerPresetClick);
-    if (el.tableTimerPresetsRow) el.tableTimerPresetsRow.addEventListener('click', handleTimerPresetClick);
+    if (el.tableTimerResetBtn) el.tableTimerResetBtn.addEventListener('click', function () { resetTimer(true); AUDIO.playClick(); });
 
     if (el.tableHpModeRow) {
       el.tableHpModeRow.addEventListener('click', function (e) {

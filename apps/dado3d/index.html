@@ -204,6 +204,9 @@
               <button id="repeat-roll-btn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-extrabold transition active:scale-95">
                 Repetir tirada
               </button>
+              <button id="jenga-fell-btn" type="button" class="hidden px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 text-xs font-extrabold transition active:scale-95">
+                ¡Cayó la torre!
+              </button>
               <button id="confirm-next-turn-btn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-extrabold transition active:scale-95">
                 Terminar turno →
               </button>
@@ -218,7 +221,7 @@
             <span id="tray-formula-label" class="text-xs font-black text-cyan-300">2D6</span>
           </div>
 
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="dice-picker-grid">
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-2" id="dice-picker-grid">
             <button type="button" class="die-add-btn relative" data-add-die="4" style="--die-accent:#34d399;" title="Añadir dado de 4 caras (pirámide)">
               <span data-die-count="4" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
               <svg class="w-7 h-7 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 3 21 19 3 19" fill="rgba(52,211,153,0.16)"/><line x1="12" y1="3" x2="12" y2="19" stroke-opacity="0.5"/></svg>
@@ -248,6 +251,11 @@
               <span data-die-count="20" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
               <svg class="w-7 h-7 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 20.5 7 20.5 17 12 22 3.5 17 3.5 7" fill="rgba(251,113,133,0.18)"/><polygon points="12 4.5 17.5 15 6.5 15" stroke-opacity="0.8"/><line x1="12" y1="22" x2="6.5" y2="15" stroke-opacity="0.5"/><line x1="12" y1="22" x2="17.5" y2="15" stroke-opacity="0.5"/></svg>
               <span class="text-[11px] font-black text-rose-200 leading-tight">20 caras</span>
+            </button>
+            <button type="button" class="die-add-btn relative" data-add-die="jenga" style="--die-accent:#f59e0b;" title="Añadir dado especial Jenga de colores">
+              <span data-die-count="jenga" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center border border-slate-950"></span>
+              <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="5" rx="1.5" fill="#ef4444" stroke="#7f1d1d" stroke-width="1"/><rect x="3" y="9.5" width="18" height="5" rx="1.5" fill="#eab308" stroke="#713f12" stroke-width="1"/><rect x="3" y="15" width="18" height="5" rx="1.5" fill="#3b82f6" stroke="#1e3a8a" stroke-width="1"/></svg>
+              <span class="text-[11px] font-black text-amber-200 leading-tight">Jenga</span>
             </button>
           </div>
 
@@ -380,22 +388,21 @@
             <div id="turns-preset-row" class="flex flex-wrap gap-1"></div>
           </div>
 
-          <!-- Temporizador de turno (compacto si está en Off) -->
-          <div id="turn-timer-bar" class="p-2.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+          <!-- Temporizador fijo exclusivo de Maratón (1 min + 6s extra por tirada) -->
+          <div id="turn-timer-bar" class="hidden p-2.5 rounded-2xl bg-slate-950/75 border border-cyan-500/30 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Temporizador</span>
-                <span id="timer-display" class="text-xs font-black text-slate-500 tabular-nums">Off</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Maratón · 1m + 6s</span>
+                <span id="timer-display" class="text-sm font-black text-cyan-200 tabular-nums">01:06</span>
               </div>
-              <div id="timer-presets-row" class="flex flex-wrap gap-1"></div>
+              <div class="flex items-center gap-1.5">
+                <button id="timer-toggle-btn" type="button" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold transition active:scale-95">Pausar</button>
+                <button id="timer-reset-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold transition active:scale-95">Reiniciar</button>
+              </div>
             </div>
-            <div id="timer-active-controls" class="hidden space-y-1.5">
+            <div id="timer-active-controls" class="space-y-1">
               <div class="timer-bar-track">
                 <div id="timer-progress-fill" class="timer-bar-fill" style="width:100%;"></div>
-              </div>
-              <div class="flex items-center justify-end gap-1.5">
-                <button id="timer-toggle-btn" type="button" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold transition active:scale-95">Iniciar</button>
-                <button id="timer-reset-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold transition active:scale-95">Reiniciar</button>
               </div>
             </div>
           </div>
@@ -897,14 +904,14 @@
 
       <!-- Banda temporizador + ajustes -->
       <div class="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 rounded-2xl bg-slate-950/75 border border-slate-800">
-        <div class="md:col-span-5 flex flex-col justify-between gap-2">
+        <div id="table-timer-panel" class="hidden md:col-span-5 flex flex-col justify-between gap-2 md:border-r md:border-slate-800 md:pr-3">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Temporizador</p>
-              <p id="table-modal-timer" class="text-3xl font-black text-slate-500 tabular-nums leading-none mt-0.5">Off</p>
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Maratón · 1m + 6s (fijo)</p>
+              <p id="table-modal-timer" class="text-3xl font-black text-cyan-200 tabular-nums leading-none mt-0.5">01:06</p>
             </div>
             <div class="flex items-center gap-1.5">
-              <button id="table-timer-toggle-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition">Iniciar</button>
+              <button id="table-timer-toggle-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition">Pausar</button>
               <button id="table-timer-reset-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold transition">Reiniciar</button>
             </div>
           </div>
@@ -917,14 +924,10 @@
               <input id="table-autoadvance-toggle" type="checkbox" class="w-3.5 h-3.5 accent-emerald-400 rounded cursor-pointer" />
               <span class="text-[10px] font-semibold text-slate-300">Pasar turno al acabar</span>
             </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none">
-              <input id="table-autonext-toggle" type="checkbox" class="w-3.5 h-3.5 accent-indigo-400 rounded cursor-pointer" />
-              <span class="text-[10px] font-semibold text-slate-300">Pasar turno automático al tirar</span>
-            </label>
           </div>
         </div>
 
-        <div class="md:col-span-7 space-y-2 md:border-l md:border-slate-800 md:pl-3">
+        <div id="table-settings-col" class="md:col-span-12 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tipo de juego</span>
             <div id="table-game-presets-row" class="flex flex-wrap gap-1"></div>
@@ -937,10 +940,10 @@
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Vida inicial</span>
             <div id="table-hp-presets-row" class="flex flex-wrap gap-1"></div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Duración turno</span>
-            <div id="table-timer-presets-row" class="flex flex-wrap gap-1"></div>
-          </div>
+          <label class="flex items-center gap-1.5 cursor-pointer select-none pt-0.5">
+            <input id="table-autonext-toggle" type="checkbox" class="w-3.5 h-3.5 accent-indigo-400 rounded cursor-pointer" />
+            <span class="text-[10px] font-semibold text-slate-300">Pasar turno automático al tirar</span>
+          </label>
         </div>
       </div>
 

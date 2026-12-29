@@ -94,6 +94,9 @@ window.DADO_ENGINE = (function () {
   }
 
   function getDieColor(sides) {
+    if (sides === 'jenga') {
+      return { body: '#d97706', edge: '#fbbf24', text: '#ffffff', glow: '#fbbf24' };
+    }
     if (SKINS && typeof SKINS.resolveDiePalette === 'function') {
       return SKINS.resolveDiePalette(sides, appearance.diceSkin, appearance.diceAccent);
     }
@@ -101,6 +104,7 @@ window.DADO_ENGINE = (function () {
   }
 
   function getDieRadius(sides) {
+    if (sides === 'jenga') return 0.68;
     if (sides === 4) return 0.72;
     if (sides === 6) return 0.68;
     if (sides === 8) return 0.7;
@@ -349,6 +353,50 @@ window.DADO_ENGINE = (function () {
     const skinMeta = SKINS ? SKINS.getSkin(appearance.diceSkin) : null;
     const palette = getDieColor(sides);
     const radius = getDieRadius(sides);
+
+    if (sides === 'jenga') {
+      const boxSize = radius * 1.62;
+      const half = boxSize / 2;
+      const geom = createRoundedBoxGeometry(boxSize, boxSize * 0.16, 6);
+      const values = [1, 2, 3, 4, 5, 6];
+      const normals = [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(0, 0, -1),
+      ];
+      const materials = values.map(function (v) {
+        if (SKINS && typeof SKINS.drawJengaFaceCanvas === 'function') {
+          const bundle = SKINS.drawJengaFaceCanvas(v);
+          const mapTex = new THREE.CanvasTexture(bundle.mapCanvas);
+          mapTex.anisotropy = 4;
+          mapTex.needsUpdate = true;
+          return new THREE.MeshStandardMaterial({
+            map: mapTex,
+            roughness: 0.42,
+            metalness: 0.04,
+          });
+        }
+        return new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.45, metalness: 0.04 });
+      });
+      const cannonShape = CANNON ? new CANNON.Box(new CANNON.Vec3(half, half, half)) : null;
+      const entry = {
+        geometry: geom,
+        edgeGeom: null,
+        edgeColor: '#fbbf24',
+        edgeOpacity: 0.55,
+        materials: materials,
+        faceValues: values,
+        faceNormals: normals,
+        radius: radius,
+        restHeight: half,
+        cannonShape: cannonShape,
+      };
+      geometryCache[cacheKey] = entry;
+      return entry;
+    }
 
     if (sides === 6) {
       const boxSize = radius * 1.62;
@@ -940,7 +988,8 @@ window.DADO_ENGINE = (function () {
     rolling = false;
     const results = activeDice.map(function (d) {
       if (fallbackRandom) {
-        return { sides: d.sides, value: secureInt(d.sides) + 1, color: d.color };
+        const maxFace = d.sides === 'jenga' ? 6 : (Number(d.sides) || 6);
+        return { sides: d.sides, value: secureInt(maxFace) + 1, color: d.color };
       }
       if (d.body && !isDieBodyFinite(d.body)) recoverDieBody(d);
       return { sides: d.sides, value: readPhysicalTopFace(d), color: d.color };
@@ -1165,7 +1214,8 @@ window.DADO_ENGINE = (function () {
     if (!scene) {
       const specs = (Array.isArray(traySpecs) && traySpecs.length) ? traySpecs : [6];
       const results = specs.map(function (s) {
-        return { sides: s, value: secureInt(s) + 1, color: getDieColor(s).edge };
+        const maxFace = s === 'jenga' ? 6 : (Number(s) || 6);
+        return { sides: s, value: secureInt(maxFace) + 1, color: getDieColor(s).edge };
       });
       return Promise.resolve({
         results: results,

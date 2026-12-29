@@ -721,10 +721,94 @@ window.DADO_SKINS = (function () {
     return c;
   }
 
+  const JENGA_FACES = [
+    { id: 1, name: 'Rojo',     hex: '#ef4444', dark: '#991b1b', text: '#ffffff' },
+    { id: 2, name: 'Azul',     hex: '#3b82f6', dark: '#1e3a8a', text: '#ffffff' },
+    { id: 3, name: 'Verde',    hex: '#22c55e', dark: '#14532d', text: '#ffffff' },
+    { id: 4, name: 'Amarillo', hex: '#eab308', dark: '#a16207', text: '#0f172a' },
+    { id: 5, name: 'Naranja',  hex: '#f97316', dark: '#9a3412', text: '#ffffff' },
+    { id: 6, name: 'Morado',   hex: '#a855f7', dark: '#581c87', text: '#ffffff' },
+  ];
+
+  function getJengaFace(val) {
+    const idx = parseInt(val, 10) - 1;
+    if (idx >= 0 && idx < JENGA_FACES.length) return JENGA_FACES[idx];
+    return JENGA_FACES[0];
+  }
+
+  function drawJengaFaceCanvas(faceId) {
+    const size = 256;
+    const face = getJengaFace(faceId);
+    const mapCanvas = makeCanvas(size, size);
+    const ctx = mapCanvas.getContext('2d');
+
+    // Base madera clara de bloque Jenga
+    ctx.fillStyle = '#d6a56e';
+    ctx.fillRect(0, 0, size, size);
+    const rng = seededRand(face.id * 97 + 13);
+    for (let i = 0; i < 18; i++) {
+      const yBase = (i / 18) * size;
+      ctx.beginPath();
+      ctx.moveTo(0, yBase);
+      for (let x = 0; x <= size; x += 32) {
+        ctx.lineTo(x, yBase + Math.sin(x * 0.03 + i) * (2 + rng() * 2.5));
+      }
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(105,62,25,0.28)' : 'rgba(255,232,196,0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Panel central redondeado del color de Jenga
+    const pad = 22;
+    const r = 34;
+    const pg = ctx.createLinearGradient(pad, pad, size - pad, size - pad);
+    pg.addColorStop(0, face.hex);
+    pg.addColorStop(1, face.dark);
+    ctx.beginPath();
+    ctx.moveTo(pad + r, pad);
+    ctx.lineTo(size - pad - r, pad);
+    ctx.quadraticCurveTo(size - pad, pad, size - pad, pad + r);
+    ctx.lineTo(size - pad, size - pad - r);
+    ctx.quadraticCurveTo(size - pad, size - pad, size - pad - r, size - pad);
+    ctx.lineTo(pad + r, size - pad);
+    ctx.quadraticCurveTo(pad, size - pad, pad, size - pad - r);
+    ctx.lineTo(pad, pad + r);
+    ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+    ctx.closePath();
+    ctx.fillStyle = pg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Franja sutil de brillo satinado
+    const sheen = ctx.createRadialGradient(size * 0.36, size * 0.3, 8, size * 0.5, size * 0.5, size * 0.52);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+
+    // Nombre del color nítido
+    const label = face.name.toUpperCase();
+    const fontSize = label.length >= 8 ? 36 : (label.length >= 7 ? 40 : 48);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 ' + fontSize + 'px Inter, system-ui, sans-serif';
+    ctx.fillStyle = face.text === '#0f172a' ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.42)';
+    ctx.fillText(label, size / 2 + 2, size / 2 + 3);
+    ctx.fillStyle = face.text;
+    ctx.fillText(label, size / 2, size / 2);
+
+    return { mapCanvas: mapCanvas, emissiveCanvas: null };
+  }
+
   return {
     DICE_SKINS: DICE_SKINS,
     DICE_ACCENTS: DICE_ACCENTS,
     TABLE_MATS: TABLE_MATS,
+    JENGA_FACES: JENGA_FACES,
+    getJengaFace: getJengaFace,
+    drawJengaFaceCanvas: drawJengaFaceCanvas,
     sanitizeSkin: sanitizeSkin,
     sanitizeMat: sanitizeMat,
     sanitizeAccent: sanitizeAccent,
