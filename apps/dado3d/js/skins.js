@@ -736,34 +736,7 @@ window.DADO_SKINS = (function () {
     return JENGA_FACES[0];
   }
 
-  function drawJengaFaceCanvas(faceId) {
-    const size = 256;
-    const face = getJengaFace(faceId);
-    const mapCanvas = makeCanvas(size, size);
-    const ctx = mapCanvas.getContext('2d');
-
-    // Base madera clara de bloque Jenga
-    ctx.fillStyle = '#d6a56e';
-    ctx.fillRect(0, 0, size, size);
-    const rng = seededRand(face.id * 97 + 13);
-    for (let i = 0; i < 18; i++) {
-      const yBase = (i / 18) * size;
-      ctx.beginPath();
-      ctx.moveTo(0, yBase);
-      for (let x = 0; x <= size; x += 32) {
-        ctx.lineTo(x, yBase + Math.sin(x * 0.03 + i) * (2 + rng() * 2.5));
-      }
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(105,62,25,0.28)' : 'rgba(255,232,196,0.18)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    // Panel central redondeado del color de Jenga
-    const pad = 22;
-    const r = 34;
-    const pg = ctx.createLinearGradient(pad, pad, size - pad, size - pad);
-    pg.addColorStop(0, face.hex);
-    pg.addColorStop(1, face.dark);
+  function roundedRectPath(ctx, pad, size, r) {
     ctx.beginPath();
     ctx.moveTo(pad + r, pad);
     ctx.lineTo(size - pad - r, pad);
@@ -775,22 +748,182 @@ window.DADO_SKINS = (function () {
     ctx.lineTo(pad, pad + r);
     ctx.quadraticCurveTo(pad, pad, pad + r, pad);
     ctx.closePath();
+  }
+
+  function drawJengaFaceCanvas(faceId, skinId) {
+    const size = 256;
+    const face = getJengaFace(faceId);
+    const skin = sanitizeSkin(skinId);
+    const rng = seededRand(face.id * 97 + 13);
+    const mapCanvas = makeCanvas(size, size);
+    const ctx = mapCanvas.getContext('2d');
+    const pad = 8;
+    const r = 16;
+    let emissiveCanvas = null;
+
+    if (skin === 'neon') {
+      // Fondo oscuro con tinte neón vivo ocupando casi toda la cara
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, size, size);
+
+      roundedRectPath(ctx, pad, size, r);
+      ctx.fillStyle = hexToRgba(face.hex, 0.36);
+      ctx.fill();
+
+      // Trama carbono muy sutil
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      for (let y = 0; y < size; y += 16) {
+        for (let x = (y % 32 === 0 ? 0 : 8); x < size; x += 16) {
+          ctx.fillRect(x, y, 5, 5);
+        }
+      }
+
+      // Borde neón saturado cerca de la orilla
+      roundedRectPath(ctx, 10, size, 14);
+      ctx.strokeStyle = face.hex;
+      ctx.lineWidth = 9;
+      ctx.shadowColor = face.hex;
+      ctx.shadowBlur = 13;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Texto neón equilibrado (color saturado + núcleo translúcido)
+      const label = face.name.toUpperCase();
+      const fontSize = label.length >= 8 ? 38 : (label.length >= 7 ? 42 : 50);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 ' + fontSize + 'px Inter, system-ui, sans-serif';
+      ctx.shadowColor = face.hex;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = face.hex;
+      ctx.fillText(label, size / 2, size / 2);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = face.hex;
+      ctx.fillText(label, size / 2, size / 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.fillText(label, size / 2, size / 2);
+
+      emissiveCanvas = makeCanvas(size, size);
+      const ectx = emissiveCanvas.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, size, size);
+      const glowEm = ectx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size * 0.56);
+      glowEm.addColorStop(0, hexToRgba(face.hex, 0.24));
+      glowEm.addColorStop(1, 'rgba(0,0,0,0)');
+      ectx.fillStyle = glowEm;
+      ectx.fillRect(0, 0, size, size);
+      roundedRectPath(ectx, 10, size, 14);
+      ectx.strokeStyle = face.hex;
+      ectx.lineWidth = 8;
+      ectx.shadowColor = face.hex;
+      ectx.shadowBlur = 12;
+      ectx.stroke();
+      ectx.shadowBlur = 0;
+      ectx.textAlign = 'center';
+      ectx.textBaseline = 'middle';
+      ectx.font = '900 ' + fontSize + 'px Inter, system-ui, sans-serif';
+      ectx.shadowColor = face.hex;
+      ectx.shadowBlur = 12;
+      ectx.fillStyle = face.hex;
+      ectx.fillText(label, size / 2, size / 2);
+      ectx.shadowBlur = 0;
+      ectx.fillStyle = face.hex;
+      ectx.fillText(label, size / 2, size / 2);
+
+      return { mapCanvas: mapCanvas, emissiveCanvas: emissiveCanvas };
+    }
+
+    // Orilla fina según material (madera fina en wood, tono oscuro sutil en los demás)
+    ctx.fillStyle = skin === 'wood' ? '#7a4a24' : face.dark;
+    ctx.fillRect(0, 0, size, size);
+
+    // Superficie amplia del color Jenga
+    const pg = ctx.createLinearGradient(pad, pad, size - pad, size - pad);
+    if (skin === 'metal') {
+      pg.addColorStop(0, face.hex);
+      pg.addColorStop(0.5, face.dark);
+      pg.addColorStop(1, face.hex);
+    } else {
+      pg.addColorStop(0, face.hex);
+      pg.addColorStop(1, face.dark);
+    }
+    roundedRectPath(ctx, pad, size, r);
     ctx.fillStyle = pg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
-    ctx.lineWidth = 5;
-    ctx.stroke();
 
-    // Franja sutil de brillo satinado
-    const sheen = ctx.createRadialGradient(size * 0.36, size * 0.3, 8, size * 0.5, size * 0.5, size * 0.52);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    ctx.fill();
+    if (skin === 'wood') {
+      for (let i = 0; i < 28; i++) {
+        const yBase = pad + (i / 28) * (size - pad * 2);
+        ctx.beginPath();
+        ctx.moveTo(pad, yBase);
+        for (let x = pad; x <= size - pad; x += 24) {
+          ctx.lineTo(x, yBase + Math.sin(x * 0.025 + i * 0.45) * (3 + rng() * 3));
+        }
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(36,18,6,0.22)' : 'rgba(255,235,195,0.14)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    } else if (skin === 'crystal') {
+      const sheen = ctx.createRadialGradient(size * 0.34, size * 0.28, 12, size * 0.5, size * 0.5, size * 0.72);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.46)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.16)');
+      roundedRectPath(ctx, pad, size, r);
+      ctx.fillStyle = sheen;
+      ctx.fill();
+      // Faceta diagonal suave
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(pad, pad);
+      ctx.lineTo(size * 0.68, pad);
+      ctx.lineTo(pad, size * 0.64);
+      ctx.closePath();
+      ctx.fill();
+    } else if (skin === 'metal') {
+      for (let y = pad; y < size - pad; y += 3) {
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.09)';
+        ctx.fillRect(pad, y, size - pad * 2, 1.5);
+      }
+      const mSheen = ctx.createLinearGradient(0, 0, size, size);
+      mSheen.addColorStop(0, 'rgba(255,255,255,0.28)');
+      mSheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+      mSheen.addColorStop(1, 'rgba(255,255,255,0.22)');
+      roundedRectPath(ctx, pad, size, r);
+      ctx.fillStyle = mSheen;
+      ctx.fill();
+    } else if (skin === 'marble') {
+      for (let v = 0; v < 7; v++) {
+        ctx.beginPath();
+        let x = pad;
+        let y = pad + rng() * (size - pad * 2);
+        ctx.moveTo(x, y);
+        while (x < size - pad) {
+          x += 20;
+          y += (rng() - 0.5) * 30;
+          ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = v % 3 === 0 ? 'rgba(212,175,55,0.44)' : 'rgba(255,255,255,0.24)';
+        ctx.lineWidth = v % 3 === 0 ? 2.4 : (1.5 + rng() * 2.5);
+        ctx.stroke();
+      }
+    } else {
+      // Classic acrílico brillante
+      const sheen = ctx.createRadialGradient(size * 0.36, size * 0.3, 10, size * 0.5, size * 0.5, size * 0.62);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
+      sheen.addColorStop(1, 'rgba(255,255,255,0)');
+      roundedRectPath(ctx, pad, size, r);
+      ctx.fillStyle = sheen;
+      ctx.fill();
+    }
+
+    roundedRectPath(ctx, pad, size, r);
+    ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
 
     // Nombre del color nítido
     const label = face.name.toUpperCase();
-    const fontSize = label.length >= 8 ? 36 : (label.length >= 7 ? 40 : 48);
+    const fontSize = label.length >= 8 ? 38 : (label.length >= 7 ? 42 : 50);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '900 ' + fontSize + 'px Inter, system-ui, sans-serif';

@@ -357,7 +357,7 @@ window.DADO_ENGINE = (function () {
     if (sides === 'jenga') {
       const boxSize = radius * 1.62;
       const half = boxSize / 2;
-      const geom = createRoundedBoxGeometry(boxSize, boxSize * 0.16, 6);
+      const geom = createRoundedBoxGeometry(boxSize, boxSize * 0.09, 6);
       const values = [1, 2, 3, 4, 5, 6];
       const normals = [
         new THREE.Vector3(1, 0, 0),
@@ -369,15 +369,7 @@ window.DADO_ENGINE = (function () {
       ];
       const materials = values.map(function (v) {
         if (SKINS && typeof SKINS.drawJengaFaceCanvas === 'function') {
-          const bundle = SKINS.drawJengaFaceCanvas(v);
-          const mapTex = new THREE.CanvasTexture(bundle.mapCanvas);
-          mapTex.anisotropy = 4;
-          mapTex.needsUpdate = true;
-          return new THREE.MeshStandardMaterial({
-            map: mapTex,
-            roughness: 0.42,
-            metalness: 0.04,
-          });
+          return makeStandardFaceMaterial(SKINS.drawJengaFaceCanvas(v, appearance.diceSkin), skinMeta);
         }
         return new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.45, metalness: 0.04 });
       });
@@ -386,7 +378,7 @@ window.DADO_ENGINE = (function () {
         geometry: geom,
         edgeGeom: null,
         edgeColor: '#fbbf24',
-        edgeOpacity: 0.55,
+        edgeOpacity: skinMeta ? skinMeta.edgeOpacity : 0.55,
         materials: materials,
         faceValues: values,
         faceNormals: normals,
