@@ -728,10 +728,14 @@
   /**
    * Geometría radial exacta para 1, 2 o 3 anillos concéntricos dentro de un Canvas cuadrado.
    */
+  function getWheelOuterMargin(size) {
+    return Math.min(34, Math.max(22, Math.round((Number(size) || 440) * 0.065)));
+  }
+
   function getConcentricLayout(size, ringCount) {
     const cx = size / 2;
     const cy = size / 2;
-    const totalR = size / 2 - 8;
+    const totalR = size / 2 - getWheelOuterMargin(size);
     const outerRimOuter = totalR;
     const outerR = totalR * 0.945;
 
@@ -903,7 +907,7 @@
     const offX = (cw - 48 * sc) / 2;
     const offY = (ch - 56 * sc) / 2;
 
-    const totalR = size / 2 - 8;
+    const totalR = size / 2 - getWheelOuterMargin(size);
     const tipY = size / 2 - totalR * 0.915;
     const top = tipY - (offY + 53 * sc);
     wrap.style.top = `${top.toFixed(1)}px`;
@@ -968,7 +972,7 @@
   function getInnerPointerGeom(size, ringSpec) {
     const cx = size / 2;
     const cy = size / 2;
-    const totalR = size / 2 - 8;
+    const totalR = size / 2 - getWheelOuterMargin(size);
     const t = Math.max(4.6, totalR * 0.029);
     const tipY = cy - ringSpec.rOuter + t * 0.55;
     const pivotY = cy - ringSpec.sepOuter - t * 0.68;
@@ -1546,6 +1550,7 @@
     const ringCount = wheelIndices.length;
     const layout = getConcentricLayout(size, ringCount);
     const { cx, cy, outerRimOuter, outerR, hubR, rings } = layout;
+    const outerGlowBlur = Math.min(20, Math.max(12, Math.round(getWheelOuterMargin(size) * 0.65)));
 
     c.clearRect(0, 0, size, size);
 
@@ -1553,7 +1558,7 @@
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
     c.shadowColor = isNeon ? '#00f5d4' : 'rgba(0, 0, 0, 0.56)';
-    c.shadowBlur = isNeon ? 26 : (compact ? 18 : 24);
+    c.shadowBlur = isNeon ? outerGlowBlur : Math.min(outerGlowBlur, compact ? 16 : 20);
     c.fillStyle = theme.emptyBg || '#0f172a';
     c.fill();
     c.restore();
@@ -1594,7 +1599,7 @@
       c.strokeStyle = isNeon ? '#22d3ee' : '#d97706';
       if (isNeon && !state.gameFinished) {
         c.shadowColor = '#00f5d4';
-        c.shadowBlur = 22;
+        c.shadowBlur = outerGlowBlur;
       }
       c.stroke();
       c.beginPath();
@@ -1605,7 +1610,7 @@
     } else if (isNeon && !state.gameFinished) {
       c.strokeStyle = '#00f5d4';
       c.shadowColor = '#00f5d4';
-      c.shadowBlur = 24;
+      c.shadowBlur = outerGlowBlur;
       c.lineWidth = 3.2;
       c.stroke();
       c.strokeStyle = '#ffffff';
