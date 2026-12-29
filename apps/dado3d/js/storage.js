@@ -226,10 +226,11 @@ window.DADO_STORAGE = (function () {
 
   function cleanTray(rawTray, fallback) {
     if (!Array.isArray(rawTray) || !rawTray.length) return fallback;
+    if (rawTray.indexOf('jenga') !== -1) return ['jenga'];
     const valid = [4, 6, 8, 10, 12, 20];
     const out = rawTray
-      .filter(function (s) { return s === 'jenga' || valid.indexOf(Number(s)) !== -1; })
-      .map(function (s) { return s === 'jenga' ? 'jenga' : Number(s); })
+      .filter(function (s) { return valid.indexOf(Number(s)) !== -1; })
+      .map(function (s) { return Number(s); })
       .slice(0, 12);
     return out.length ? out : fallback;
   }

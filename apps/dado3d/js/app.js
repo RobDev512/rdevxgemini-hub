@@ -423,6 +423,11 @@
       if (n > 0) badge.textContent = '×' + n;
     });
 
+    const hasJenga = state.tray.indexOf('jenga') !== -1;
+    el.dicePickerGrid.querySelectorAll('[data-add-die]').forEach(function (btn) {
+      btn.classList.toggle('opacity-45', hasJenga);
+    });
+
     el.trayPillsWrap.innerHTML = state.tray.map(function (sides, idx) {
       const c = ENGINE.getDieColor(sides).edge;
       const label = sides === 'jenga' ? 'Jenga' : (sides + ' caras');
@@ -465,6 +470,10 @@
       state.tray = res.preset.trayPreset.slice();
       state.modifier = 0;
       state.d20Mode = 'normal';
+      renderTray();
+      ENGINE.setPreviewDice(state.tray);
+    } else if (state.tray.indexOf('jenga') !== -1) {
+      state.tray = [6, 6];
       renderTray();
       ENGINE.setPreviewDice(state.tray);
     }
@@ -1893,12 +1902,32 @@
     el.dicePickerGrid.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-add-die]');
       if (!btn || isBusy) return;
+      const rawDie = btn.getAttribute('data-add-die');
+      const hasJenga = state.tray.indexOf('jenga') !== -1;
+      if (rawDie === 'jenga') {
+        if (hasJenga) {
+          showToast('El dado Jenga solo permite 1 dado a la vez.');
+          return;
+        }
+        state.tray = ['jenga'];
+        state.modifier = 0;
+        state.d20Mode = 'normal';
+        saveState();
+        renderTray();
+        ENGINE.setPreviewDice(state.tray);
+        AUDIO.playAdd();
+        showToast('Dado Jenga activado (exclusivo).');
+        return;
+      }
+      if (hasJenga) {
+        showToast('El dado Jenga no se mezcla con otros dados. Quítalo o reinicia la bandeja.');
+        return;
+      }
       if (state.tray.length >= MAX_DICE) {
         showToast('Máximo ' + MAX_DICE + ' dados simultáneos.');
         return;
       }
-      const rawDie = btn.getAttribute('data-add-die');
-      state.tray.push(rawDie === 'jenga' ? 'jenga' : parseInt(rawDie, 10));
+      state.tray.push(parseInt(rawDie, 10));
       saveState();
       renderTray();
       ENGINE.setPreviewDice(state.tray);
@@ -1908,11 +1937,21 @@
     el.trayPillsWrap.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-rm-die]');
       if (!btn || isBusy) return;
+      const rmIdx = parseInt(btn.getAttribute('data-rm-die'), 10);
+      if (state.tray.length === 1 && state.tray[0] === 'jenga') {
+        state.tray = [6];
+        saveState();
+        renderTray();
+        ENGINE.setPreviewDice(state.tray);
+        AUDIO.playRemove();
+        showToast('Dado Jenga retirado.');
+        return;
+      }
       if (state.tray.length <= 1) {
         showToast('Debe haber al menos 1 dado en la bandeja.');
         return;
       }
-      state.tray.splice(parseInt(btn.getAttribute('data-rm-die'), 10), 1);
+      state.tray.splice(rmIdx, 1);
       saveState();
       renderTray();
       ENGINE.setPreviewDice(state.tray);

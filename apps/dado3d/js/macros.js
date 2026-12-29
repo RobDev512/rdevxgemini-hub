@@ -289,9 +289,12 @@ window.DADO_MACROS = (function () {
   }
 
   function buildLaunchSpecs(tray, mode) {
+    if (Array.isArray(tray) && tray.indexOf('jenga') !== -1) {
+      return ['jenga'];
+    }
     const cleanTray = Array.isArray(tray) && tray.length
-      ? tray.filter(function (s) { return s === 'jenga' || VALID_SIDES.indexOf(Number(s)) !== -1; })
-        .map(function (s) { return s === 'jenga' ? 'jenga' : Number(s); })
+      ? tray.filter(function (s) { return VALID_SIDES.indexOf(Number(s)) !== -1; })
+        .map(function (s) { return Number(s); })
         .slice(0, MAX_DICE)
       : [6];
     if (!cleanTray.length) return [6];
