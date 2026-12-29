@@ -22,6 +22,7 @@
   let state = STORAGE.getActiveList(library);
   let draggedInfo = null; // { zoneId, itemId }
   let activeQuickCard = null; // { zoneId, itemId }
+  let qrDraftTags = [];
   let libSearchQuery = '';
   let libCategoryFilter = 'Todas';
   let tplCategoryFilter = 'Todas';
@@ -59,7 +60,6 @@
     quickNewListBtn: document.getElementById('quick-new-list-btn'),
     quickDupListBtn: document.getElementById('quick-dup-list-btn'),
     quickTemplatesBtn: document.getElementById('quick-templates-btn'),
-    quickCompareBtn: document.getElementById('quick-compare-btn'),
     quickLibraryBtn: document.getElementById('quick-library-btn'),
 
     cardSearchInput: document.getElementById('card-search-input'),
@@ -135,6 +135,9 @@
     quickRankModal: document.getElementById('quick-rank-modal'),
     qrCloseX: document.getElementById('qr-close-x'),
     qrTextInput: document.getElementById('qr-text-input'),
+    qrTagsBox: document.getElementById('qr-tags-box'),
+    qrTagsChips: document.getElementById('qr-tags-chips'),
+    qrTagsCounter: document.getElementById('qr-tags-counter'),
     qrTagsInput: document.getElementById('qr-tags-input'),
     qrExistingTags: document.getElementById('qr-existing-tags'),
     qrNoteInput: document.getElementById('qr-note-input'),
@@ -806,20 +809,55 @@
     }
   }
 
+  function renderQuickTagsEditor() {
+    if (el.qrTagsCounter) el.qrTagsCounter.textContent = qrDraftTags.length + '/5';
+    if (el.qrTagsChips) {
+      el.qrTagsChips.innerHTML = qrDraftTags.map(function (tag, idx) {
+        return '<span class="tag-chip-pill"><span>#' + escapeHtml(tag) + '</span><button type="button" class="tag-chip-remove" data-qr-remove-tag="' + idx + '" aria-label="Quitar etiqueta ' + escapeHtml(tag) + '">×</button></span>';
+      }).join('');
+    }
+    if (el.qrTagsInput) {
+      el.qrTagsInput.placeholder = qrDraftTags.length >= 5
+        ? 'Límite de 5 etiquetas'
+        : (qrDraftTags.length ? 'Añadir otra...' : 'Escribe una etiqueta y pulsa Enter...');
+    }
+    if (el.qrExistingTags && COMPARE) {
+      const existing = COMPARE.collectAllTags(state);
+      el.qrExistingTags.innerHTML = existing.slice(0, 12).map(function (tg) {
+        const isAdded = qrDraftTags.some(function (t) { return t.toLowerCase() === tg.key; });
+        return '<button type="button" data-qr-add-tag="' + escapeHtml(tg.label) + '" class="px-2 py-0.5 rounded-full border text-[10px] font-bold transition ' +
+          (isAdded
+            ? 'bg-cyan-500/25 border-cyan-400/55 text-cyan-100'
+            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300') +
+          '">' + (isAdded ? '− ' : '+ ') + '#' + escapeHtml(tg.label) + '</button>';
+      }).join('');
+    }
+  }
+
+  function addDraftTag(raw) {
+    const clean = String(raw || '').replace(/^#+/, '').replace(/[,;]+/g, '').trim().slice(0, 20);
+    if (!clean) return false;
+    if (qrDraftTags.length >= 5) {
+      showToast('Máximo 5 etiquetas por tarjeta.');
+      return false;
+    }
+    const exists = qrDraftTags.some(function (t) { return t.toLowerCase() === clean.toLowerCase(); });
+    if (exists) return false;
+    qrDraftTags.push(clean);
+    renderQuickTagsEditor();
+    return true;
+  }
+
   function openQuickRankModal(zoneId, itemId) {
     const list = getZoneList(zoneId);
     const item = list && list.find(function (x) { return x.id === itemId; });
     if (!item) return;
     activeQuickCard = { zoneId: zoneId, itemId: itemId };
     el.qrTextInput.value = item.text || '';
-    if (el.qrTagsInput) el.qrTagsInput.value = Array.isArray(item.tags) ? item.tags.join(', ') : '';
+    qrDraftTags = Array.isArray(item.tags) ? item.tags.slice(0, 5) : [];
+    if (el.qrTagsInput) el.qrTagsInput.value = '';
     if (el.qrNoteInput) el.qrNoteInput.value = typeof item.note === 'string' ? item.note : '';
-    if (el.qrExistingTags && COMPARE) {
-      const existing = COMPARE.collectAllTags(state);
-      el.qrExistingTags.innerHTML = existing.slice(0, 10).map(function (tg) {
-        return '<button type="button" data-qr-add-tag="' + escapeHtml(tg.label) + '" class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-200 transition">#' + escapeHtml(tg.label) + '</button>';
-      }).join('');
-    }
+    renderQuickTagsEditor();
 
     const btns = state.tiers.map(function (t) {
       const isCur = zoneId === t.id;
@@ -1562,7 +1600,6 @@
 
     // Modal Comparación A vs B (v1.3, sin cierre al clic afuera)
     if (el.openCompareBtn) el.openCompareBtn.addEventListener('click', function () { openCompareModal('duel'); });
-    if (el.quickCompareBtn) el.quickCompareBtn.addEventListener('click', function () { openCompareModal('duel'); });
     if (el.cmpCloseX) el.cmpCloseX.addEventListener('click', closeCompareModal);
     if (el.cmpDoneBtn) el.cmpDoneBtn.addEventListener('click', closeCompareModal);
     if (el.cmpTabDuel) el.cmpTabDuel.addEventListener('click', function () { setCompareTab('duel'); });
@@ -1601,16 +1638,45 @@
 
     // Quick-rank modal (sin cierre al clic afuera)
     el.qrCloseX.addEventListener('click', closeQuickRankModal);
+    if (el.qrTagsBox && el.qrTagsInput) {
+      el.qrTagsBox.addEventListener('click', function (e) {
+        const rmBtn = e.target.closest('[data-qr-remove-tag]');
+        if (rmBtn) {
+          const rmIdx = parseInt(rmBtn.getAttribute('data-qr-remove-tag'), 10);
+          if (Number.isInteger(rmIdx) && rmIdx >= 0 && rmIdx < qrDraftTags.length) {
+            qrDraftTags.splice(rmIdx, 1);
+            renderQuickTagsEditor();
+          }
+          return;
+        }
+        el.qrTagsInput.focus();
+      });
+      el.qrTagsInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ',') {
+          e.preventDefault();
+          const val = el.qrTagsInput.value;
+          if (val.trim()) {
+            STORAGE.parseTagsInput(val).forEach(function (tg) { addDraftTag(tg); });
+            el.qrTagsInput.value = '';
+          }
+        } else if (e.key === 'Backspace' && !el.qrTagsInput.value && qrDraftTags.length) {
+          qrDraftTags.pop();
+          renderQuickTagsEditor();
+        }
+      });
+    }
     if (el.qrExistingTags) {
       el.qrExistingTags.addEventListener('click', function (e) {
         const btn = e.target.closest('[data-qr-add-tag]');
-        if (!btn || !el.qrTagsInput) return;
+        if (!btn) return;
         const pick = btn.getAttribute('data-qr-add-tag');
-        const current = STORAGE.parseTagsInput(el.qrTagsInput.value);
-        const idx = current.findIndex(function (t) { return t.toLowerCase() === pick.toLowerCase(); });
-        if (idx !== -1) current.splice(idx, 1);
-        else if (current.length < 5) current.push(pick);
-        el.qrTagsInput.value = current.join(', ');
+        const idx = qrDraftTags.findIndex(function (t) { return t.toLowerCase() === pick.toLowerCase(); });
+        if (idx !== -1) {
+          qrDraftTags.splice(idx, 1);
+          renderQuickTagsEditor();
+        } else {
+          addDraftTag(pick);
+        }
       });
     }
     el.qrTiersGrid.addEventListener('click', function (e) {
@@ -1624,8 +1690,12 @@
       const list = getZoneList(activeQuickCard.zoneId);
       const item = list && list.find(function (x) { return x.id === activeQuickCard.itemId; });
       if (item) {
+        if (el.qrTagsInput && el.qrTagsInput.value.trim()) {
+          STORAGE.parseTagsInput(el.qrTagsInput.value).forEach(function (tg) { addDraftTag(tg); });
+          el.qrTagsInput.value = '';
+        }
         item.text = el.qrTextInput.value.trim().slice(0, 48);
-        if (el.qrTagsInput) item.tags = STORAGE.parseTagsInput(el.qrTagsInput.value);
+        item.tags = qrDraftTags.slice(0, 5);
         if (el.qrNoteInput) item.note = el.qrNoteInput.value.trim().slice(0, 240);
         saveState();
         renderAll();
