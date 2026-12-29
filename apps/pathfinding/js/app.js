@@ -104,6 +104,7 @@
     ddAlgosDots: document.getElementById('dd-algos-dots'),
     ddAlgosLabel: document.getElementById('dd-algos-label'),
     toolTerrainLabel: document.getElementById('tool-terrain-label'),
+    btnToolTerrain: document.getElementById('btn-tool-terrain'),
     btnResetCosts: document.getElementById('btn-reset-costs'),
     checkpointCountBadge: document.getElementById('checkpoint-count-badge'),
     btnClearCheckpoints: document.getElementById('btn-clear-checkpoints'),
@@ -317,12 +318,15 @@
     if (sim.running && !sim.paused) {
       el.runIcon.innerHTML = ICON_PAUSE;
       el.runLabel.textContent = 'Pausar';
+      el.btnRunPause.title = 'Pausar la búsqueda (Espacio)';
     } else if (sim.running && sim.paused) {
       el.runIcon.innerHTML = ICON_PLAY;
       el.runLabel.textContent = 'Reanudar';
+      el.btnRunPause.title = 'Reanudar la búsqueda (Espacio)';
     } else {
       el.runIcon.innerHTML = ICON_PLAY;
       el.runLabel.textContent = 'Iniciar';
+      el.btnRunPause.title = 'Iniciar la búsqueda (Espacio)';
     }
   }
 
@@ -404,13 +408,13 @@
 
     if (el.geomSquareBtn) {
       el.geomSquareBtn.className = !isHex
-        ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
-        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent';
+        ? 'w-8 h-8 inline-flex items-center justify-center rounded-lg transition bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
+        : 'w-8 h-8 inline-flex items-center justify-center rounded-lg transition text-slate-400 hover:text-white border border-transparent';
     }
     if (el.geomHexBtn) {
       el.geomHexBtn.className = isHex
-        ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
-        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent';
+        ? 'w-8 h-8 inline-flex items-center justify-center rounded-lg transition bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
+        : 'w-8 h-8 inline-flex items-center justify-center rounded-lg transition text-slate-400 hover:text-white border border-transparent';
     }
 
     renderAlgoChips();
@@ -427,7 +431,10 @@
 
     const activeTMeta = (ALGO.TERRAIN_META && ALGO.TERRAIN_META[state.activeTerrain]) || { name: 'Lodo' };
     if (el.toolTerrainLabel) {
-      el.toolTerrainLabel.textContent = `${activeTMeta.name} ×${state.terrainCosts[state.activeTerrain]}`;
+      el.toolTerrainLabel.textContent = `×${state.terrainCosts[state.activeTerrain]}`;
+    }
+    if (el.btnToolTerrain) {
+      el.btnToolTerrain.title = `Pincel: ${activeTMeta.name} (×${state.terrainCosts[state.activeTerrain]})`;
     }
     [2, 3, 4].forEach((tid) => {
       const costEl = document.getElementById(`cost-val-${tid}`);

@@ -58,13 +58,14 @@
         <button
           id="btn-run-pause"
           type="button"
-          class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 shrink-0"
-          title="Iniciar o pausar la búsqueda (Espacio)"
+          class="w-9 h-9 lg:w-auto lg:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 shadow-lg shadow-cyan-500/20 shrink-0"
+          title="Iniciar la búsqueda (Espacio)"
+          aria-label="Iniciar o pausar"
         >
           <span id="run-icon" class="flex items-center">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           </span>
-          <span id="run-label">Iniciar</span>
+          <span id="run-label" class="hidden lg:inline">Iniciar</span>
         </button>
 
         <button
@@ -154,13 +155,11 @@
           </div>
 
           <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 shrink-0" role="group" aria-label="Geometría de malla">
-            <button id="geom-square-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-cyan-500/20 border border-cyan-400/45 text-cyan-200" title="Cuadrícula rectangular (4 u 8 vecinos)">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-              <span>Cuadrada</span>
+            <button id="geom-square-btn" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg transition bg-cyan-500/20 border border-cyan-400/45 text-cyan-200" title="Cuadrícula cuadrada (4 u 8 vecinos)" aria-label="Cuadrícula cuadrada">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             </button>
-            <button id="geom-hex-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent" title="Malla hexagonal odd-r (6 vecinos)">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/></svg>
-              <span>Hexagonal</span>
+            <button id="geom-hex-btn" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg transition text-slate-400 hover:text-white border border-transparent" title="Malla hexagonal odd-r (6 vecinos)" aria-label="Malla hexagonal">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/></svg>
             </button>
           </div>
         </div>
@@ -183,20 +182,18 @@
       <!-- Fila 2: Dibujo + Generador + Ajustes -->
       <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-800/80">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-bold text-slate-400 mr-0.5">Pincel:</span>
-          <button type="button" data-tool="wall" class="tool-pill tool-pill-active px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="3" x2="12" y2="9"/><line x1="8" y1="9" x2="8" y2="15"/><line x1="16" y1="9" x2="16" y2="15"/></svg>
-            <span>Muro</span>
+          <button type="button" data-tool="wall" class="tool-pill tool-pill-active w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0" title="Pincel: Muro" aria-label="Pincel: Muro">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="3" x2="12" y2="9"/><line x1="8" y1="9" x2="8" y2="15"/><line x1="16" y1="9" x2="16" y2="15"/></svg>
           </button>
 
-          <div class="inline-flex items-center gap-1">
-            <button id="btn-tool-terrain" type="button" data-tool="weight" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5" title="Pintar terreno pesado con costo configurable">
-              <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-              <span id="tool-terrain-label">Lodo ×5</span>
+          <div class="inline-flex items-center gap-1.5">
+            <button id="btn-tool-terrain" type="button" data-tool="weight" class="tool-pill relative w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0" title="Pincel: Lodo (×5)" aria-label="Pincel de terreno pesado">
+              <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              <span id="tool-terrain-label" class="pf-mini-badge tabular-nums">×5</span>
             </button>
             <div class="pf-dropdown" data-dd="terrain">
-              <button id="dd-terrain-trigger" type="button" data-dd-trigger="terrain" class="pf-dd-trigger px-2" aria-haspopup="dialog" aria-expanded="false" title="Configurar terrenos y costos por celda" aria-label="Configurar costos de terreno">
-                <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <button id="dd-terrain-trigger" type="button" data-dd-trigger="terrain" class="pf-dd-trigger pf-dd-trigger-icon" aria-haspopup="dialog" aria-expanded="false" title="Configurar terrenos y costos por celda" aria-label="Configurar costos de terreno">
+                <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
               </button>
               <div id="dd-terrain-menu" data-dd-menu="terrain" class="pf-dd-menu hidden min-w-[235px] p-2 space-y-1.5" role="dialog" aria-label="Costos por terreno">
                 <p class="px-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Terreno y costo (×2 a ×25)</p>
@@ -238,18 +235,18 @@
             </div>
           </div>
 
-          <div class="inline-flex items-center gap-1">
-            <button type="button" data-tool="checkpoint" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5" title="Añade hasta 6 puntos obligatorios antes de la meta">
-              <svg class="w-3.5 h-3.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-              <span>Checkpoint</span>
-              <span id="checkpoint-count-badge" class="hidden px-1.5 py-0.2 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-100 text-[10px] font-black tabular-nums">0</span>
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button" data-tool="checkpoint" class="tool-pill relative w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0" title="Colocar Checkpoint (máx. 6)" aria-label="Colocar Checkpoint">
+              <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              <span id="checkpoint-count-badge" class="pf-mini-badge pf-mini-badge-sky tabular-nums hidden">0</span>
             </button>
-            <button id="btn-clear-checkpoints" type="button" class="hidden px-2 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition" title="Quitar todos los checkpoints" aria-label="Quitar checkpoints">×</button>
+            <button id="btn-clear-checkpoints" type="button" class="hidden w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 transition active:scale-95 shrink-0" title="Quitar todos los checkpoints" aria-label="Quitar checkpoints">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
 
-          <button type="button" data-tool="erase" class="tool-pill px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.8 2.4c.8-.8 2-.8 2.8 0L21.6 7.4c.8.8.8 2 0 2.8L11 20"/></svg>
-            <span>Borrador</span>
+          <button type="button" data-tool="erase" class="tool-pill w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0" title="Borrador" aria-label="Borrador">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.8 2.4c.8-.8 2-.8 2.8 0L21.6 7.4c.8.8.8 2 0 2.8L11 20"/></svg>
           </button>
         </div>
 
@@ -267,8 +264,8 @@
                 <button type="button" class="pf-dd-option" data-dd-opt="maze" data-val="weighted">Terreno con Lodo ×5</button>
               </div>
             </div>
-            <button id="btn-generate-maze" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">
-              Generar
+            <button id="btn-generate-maze" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 transition active:scale-95 shrink-0" title="Generar nuevo laberinto" aria-label="Generar nuevo laberinto">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
             </button>
           </div>
 

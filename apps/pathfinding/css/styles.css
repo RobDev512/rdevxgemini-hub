@@ -135,6 +135,40 @@ select {
   background: rgba(15, 23, 42, 0.96);
 }
 
+.pf-dd-trigger-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pf-mini-badge {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  color: #fde68a;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.pf-mini-badge-sky {
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #bae6fd;
+  background: rgba(12, 74, 110, 0.92);
+}
+
+.pf-mini-badge.hidden {
+  display: none;
+}
+
 .pf-dd-menu {
   position: absolute;
   top: calc(100% + 6px);
