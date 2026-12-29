@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.4 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TIER LIST MAKER v1.5 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Modo Presentación paso a paso (revelar con suspense y clasificar en directo)
  * - Importar/exportar packs completos de plantillas con imágenes (.tierpack.json) y enlaces #tpl=
  * - Etiquetas en chips, búsqueda/filtro en vivo, notas por tarjeta y comparación A vs B
  * - Estudio de Exportación PNG HD (Auto, 1:1, 16:9, 9:16), fondos y marcas de agua opcionales
@@ -20,6 +21,7 @@
   const TEMPLATES = window.TIER_TEMPLATES;
   const PACKS = window.TIER_PACKS;
   const COMPARE = window.TIER_COMPARE;
+  const PRESENT = window.TIER_PRESENT;
   let library = STORAGE.getDefaultLibrary();
   let state = STORAGE.getActiveList(library);
   let draggedInfo = null; // { zoneId, itemId }
@@ -38,12 +40,15 @@
   let duelSession = null;
   let cmpListAId = '';
   let cmpListBId = '';
+  let presentState = null;
+  let presentAutoTimer = null;
 
   const el = {
     editableTitle: document.getElementById('editable-title'),
     openLibraryBtn: document.getElementById('open-library-btn'),
     libraryCountBadge: document.getElementById('library-count-badge'),
     openTemplatesBtn: document.getElementById('open-templates-btn'),
+    openPresentBtn: document.getElementById('open-present-btn'),
     openCompareBtn: document.getElementById('open-compare-btn'),
     exportPngBtn: document.getElementById('export-png-btn'),
     copyWhatsappBtn: document.getElementById('copy-whatsapp-btn'),
@@ -192,6 +197,29 @@
     expCounterToggle: document.getElementById('exp-counter-toggle'),
     expCopyImgBtn: document.getElementById('exp-copy-img-btn'),
     expDownloadBtn: document.getElementById('exp-download-btn'),
+
+    presentOverlay: document.getElementById('present-overlay'),
+    presTitle: document.getElementById('pres-title'),
+    presProgressPill: document.getElementById('pres-progress-pill'),
+    presModeReveal: document.getElementById('pres-mode-reveal'),
+    presModeLive: document.getElementById('pres-mode-live'),
+    presOrderWrap: document.getElementById('pres-order-wrap'),
+    presOrderBottom: document.getElementById('pres-order-bottom'),
+    presOrderTop: document.getElementById('pres-order-top'),
+    presOrderRandom: document.getElementById('pres-order-random'),
+    presNotesBtn: document.getElementById('pres-notes-btn'),
+    presSoundBtn: document.getElementById('pres-sound-btn'),
+    presFullscreenBtn: document.getElementById('pres-fullscreen-btn'),
+    presExitBtn: document.getElementById('pres-exit-btn'),
+    presProgressFill: document.getElementById('pres-progress-fill'),
+    presSpotlight: document.getElementById('pres-spotlight'),
+    presBoard: document.getElementById('pres-board'),
+    presControlsBar: document.getElementById('pres-controls-bar'),
+    presPrevBtn: document.getElementById('pres-prev-btn'),
+    presNextBtn: document.getElementById('pres-next-btn'),
+    presAutoplayBtn: document.getElementById('pres-autoplay-btn'),
+    presRevealAllBtn: document.getElementById('pres-reveal-all-btn'),
+    presResetBtn: document.getElementById('pres-reset-btn'),
 
     toastContainer: document.getElementById('toast-container'),
   };
@@ -1449,6 +1477,329 @@
     el.dataModal.classList.remove('flex');
   }
 
+  function isPresentationOpen() {
+    return Boolean(el.presentOverlay && !el.presentOverlay.classList.contains('hidden'));
+  }
+
+  function stopPresentAutoPlay() {
+    if (presentAutoTimer) {
+      clearInterval(presentAutoTimer);
+      presentAutoTimer = null;
+    }
+    if (presentState) presentState.autoPlay = false;
+  }
+
+  function startPresentAutoPlay() {
+    stopPresentAutoPlay();
+    if (!presentState || presentState.mode !== 'reveal') return;
+    const prog = PRESENT.getProgress(presentState);
+    if (!prog.total || prog.done) return;
+    presentState.autoPlay = true;
+    presentAutoTimer = setInterval(function () {
+      if (!isPresentationOpen() || !presentState || presentState.mode !== 'reveal') {
+        stopPresentAutoPlay();
+        return;
+      }
+      handlePresentNext();
+      if (!presentState || PRESENT.getProgress(presentState).done) {
+        stopPresentAutoPlay();
+        renderPresentation();
+      }
+    }, Math.round((presentState.intervalSec || 3.5) * 1000));
+  }
+
+  function togglePresentAutoPlay() {
+    if (!presentState || presentState.mode !== 'reveal') return;
+    if (presentState.autoPlay) {
+      stopPresentAutoPlay();
+    } else {
+      startPresentAutoPlay();
+    }
+    renderPresentation();
+  }
+
+  function togglePresentFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(function () {});
+      } else if (el.presentOverlay && typeof el.presentOverlay.requestFullscreen === 'function') {
+        el.presentOverlay.requestFullscreen().catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function openPresentationMode(forcedMode) {
+    if (!PRESENT || !el.presentOverlay) return;
+    closeListSwitcherMenu();
+    stopPresentAutoPlay();
+    const prevSound = presentState ? presentState.soundEnabled : true;
+    const prevNotes = presentState ? presentState.showNotes : true;
+    const prevOrder = presentState ? presentState.order : 'bottom_up';
+    presentState = PRESENT.createPresentationState(state, {
+      mode: forcedMode,
+      order: prevOrder,
+      soundEnabled: prevSound,
+      showNotes: prevNotes,
+    });
+    PRESENT.audio.setEnabled(presentState.soundEnabled);
+    PRESENT.audio.unlock();
+    el.presentOverlay.classList.remove('hidden');
+    el.presentOverlay.classList.add('flex');
+    renderPresentation();
+  }
+
+  function closePresentationMode() {
+    stopPresentAutoPlay();
+    if (el.presentOverlay) {
+      el.presentOverlay.classList.add('hidden');
+      el.presentOverlay.classList.remove('flex');
+    }
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function handlePresentNext() {
+    if (!PRESENT || !presentState) return;
+    if (presentState.mode === 'live_rank') {
+      skipLivePresentCard();
+      return;
+    }
+    const res = PRESENT.stepRevealNext(presentState);
+    if (res.step) {
+      PRESENT.audio.playReveal(res.step.isTopTier);
+      if (res.done) {
+        stopPresentAutoPlay();
+        setTimeout(function () { PRESENT.audio.playComplete(); }, 220);
+      }
+    } else if (res.done) {
+      stopPresentAutoPlay();
+    }
+    renderPresentation();
+  }
+
+  function handlePresentPrev() {
+    if (!PRESENT || !presentState || presentState.mode !== 'reveal') return;
+    stopPresentAutoPlay();
+    PRESENT.stepRevealPrev(presentState);
+    renderPresentation();
+  }
+
+  function assignLivePresentCardToTier(tierIndex) {
+    if (!PRESENT || !presentState || presentState.mode !== 'live_rank') return;
+    const tier = state.tiers && state.tiers[tierIndex];
+    const current = presentState.liveQueue && presentState.liveQueue[presentState.liveCursor];
+    if (!tier || !current) return;
+
+    const poolIdx = state.pool.findIndex(function (it) { return it.id === current.id; });
+    if (poolIdx !== -1) {
+      const moved = state.pool.splice(poolIdx, 1)[0];
+      tier.items.push(moved);
+      saveState();
+      renderAll();
+    }
+    PRESENT.audio.playPlace();
+    presentState.liveCursor += 1;
+    if (presentState.liveCursor >= presentState.liveQueue.length) {
+      setTimeout(function () { PRESENT.audio.playComplete(); }, 180);
+    }
+    renderPresentation();
+  }
+
+  function skipLivePresentCard() {
+    if (!PRESENT || !presentState || presentState.mode !== 'live_rank') return;
+    if (presentState.liveCursor < presentState.liveQueue.length) {
+      presentState.liveCursor += 1;
+      renderPresentation();
+    }
+  }
+
+  function buildPresItemMetaHtml(item) {
+    if (!presentState || !presentState.showNotes) return '';
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const note = typeof item.note === 'string' ? item.note.trim() : '';
+    const parts = [];
+    if (tags.length) {
+      parts.push('<div class="flex flex-wrap items-center justify-center gap-1.5">' +
+        tags.map(function (t) {
+          return '<span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold">#' + escapeHtml(t) + '</span>';
+        }).join('') +
+      '</div>');
+    }
+    if (note) {
+      parts.push('<p class="text-xs sm:text-sm italic text-amber-200/90 max-w-xl leading-snug">' + escapeHtml(note) + '</p>');
+    }
+    return parts.join('');
+  }
+
+  function renderPresentation() {
+    if (!PRESENT || !presentState || !el.presentOverlay) return;
+    const isReveal = presentState.mode === 'reveal';
+    const prog = PRESENT.getProgress(presentState);
+
+    if (el.presTitle) el.presTitle.textContent = state.title || 'Mi Tier List';
+    if (el.presProgressPill) el.presProgressPill.textContent = prog.current + ' / ' + prog.total;
+    if (el.presProgressFill) el.presProgressFill.style.width = prog.pct + '%';
+
+    if (el.presModeReveal) {
+      el.presModeReveal.className = isReveal
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition bg-violet-500/28 border border-violet-400/50 text-violet-100'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+    }
+    if (el.presModeLive) {
+      el.presModeLive.className = !isReveal
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition bg-emerald-500/25 border border-emerald-400/50 text-emerald-100'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+    }
+    if (el.presOrderWrap) el.presOrderWrap.classList.toggle('hidden', !isReveal);
+
+    const setOrderBtn = function (btn, active) {
+      if (!btn) return;
+      btn.className = active
+        ? 'px-2 py-1 rounded-lg text-[10px] font-extrabold transition bg-cyan-500/25 border border-cyan-400/45 text-cyan-200'
+        : 'px-2 py-1 rounded-lg text-[10px] font-bold transition text-slate-400 hover:text-white border border-transparent';
+    };
+    setOrderBtn(el.presOrderBottom, presentState.order === 'bottom_up');
+    setOrderBtn(el.presOrderTop, presentState.order === 'top_down');
+    setOrderBtn(el.presOrderRandom, presentState.order === 'random');
+
+    if (el.presNotesBtn) {
+      el.presNotesBtn.textContent = presentState.showNotes ? 'Notas: Sí' : 'Notas: No';
+      el.presNotesBtn.classList.toggle('text-amber-200', presentState.showNotes);
+      el.presNotesBtn.classList.toggle('border-amber-400/40', presentState.showNotes);
+    }
+    if (el.presSoundBtn) {
+      el.presSoundBtn.textContent = presentState.soundEnabled ? 'Audio: Sí' : 'Audio: No';
+      el.presSoundBtn.classList.toggle('text-cyan-200', presentState.soundEnabled);
+      el.presSoundBtn.classList.toggle('text-slate-500', !presentState.soundEnabled);
+    }
+    if (el.presAutoplayBtn) {
+      el.presAutoplayBtn.textContent = presentState.autoPlay ? 'Pausar auto' : 'Auto-play';
+      el.presAutoplayBtn.classList.toggle('bg-amber-500/25', presentState.autoPlay);
+      el.presAutoplayBtn.classList.toggle('border-amber-400/50', presentState.autoPlay);
+      el.presAutoplayBtn.classList.toggle('text-amber-100', presentState.autoPlay);
+    }
+    if (el.presControlsBar) {
+      el.presControlsBar.classList.toggle('hidden', !isReveal);
+    }
+    if (el.presPrevBtn) el.presPrevBtn.disabled = presentState.cursor < 0;
+    if (el.presNextBtn) el.presNextBtn.disabled = !prog.total || prog.done;
+
+    // Spotlight
+    if (el.presSpotlight) {
+      el.presSpotlight.classList.remove('is-top-tier');
+      if (isReveal) {
+        if (!presentState.queue.length) {
+          el.presSpotlight.innerHTML =
+            '<p class="text-sm sm:text-base font-black text-white">Aún no hay elementos clasificados para revelar.</p>' +
+            '<p class="text-xs text-slate-400">Clasifica tarjetas en el tablero o cambia al modo <strong>Clasificar en directo</strong> para ordenar tu bandeja paso a paso.</p>' +
+            (state.pool.length ? '<button id="pres-switch-live-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-100 text-xs font-black transition">Clasificar bandeja (' + state.pool.length + ')</button>' : '');
+        } else if (presentState.cursor < 0) {
+          el.presSpotlight.innerHTML =
+            '<span class="px-3 py-1 rounded-full bg-violet-500/20 border border-violet-400/40 text-violet-200 text-[10px] font-black uppercase tracking-wider">Listo para empezar</span>' +
+            '<p class="text-lg sm:text-2xl font-black text-white">' + prog.total + (prog.total === 1 ? ' elemento listo' : ' elementos listos') + ' para revelar</p>' +
+            '<p class="text-xs text-slate-400">Pulsa <strong>Siguiente</strong>, <strong>Espacio</strong> o <strong>Flecha derecha</strong> para iniciar el suspense.</p>';
+        } else {
+          const step = presentState.queue[presentState.cursor];
+          if (step && step.isTopTier) el.presSpotlight.classList.add('is-top-tier');
+          const imgHtml = step && step.item && step.item.image
+            ? '<img src="' + step.item.image + '" alt="" class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border border-white/25 shadow-2xl pres-card-pop" />'
+            : '<div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex items-center justify-center p-2 border border-white/25 shadow-xl pres-card-pop text-xs sm:text-sm font-black text-white" style="background:' + escapeHtml((step && step.item && step.item.color) || '#1e293b') + ';">' + escapeHtml((step && step.item && step.item.text) || '') + '</div>';
+          el.presSpotlight.innerHTML =
+            '<div class="flex flex-wrap items-center justify-center gap-2">' +
+              '<span class="px-3 py-1 rounded-full text-slate-950 text-xs font-black" style="background:' + escapeHtml(step.tierColor) + ';">Tier ' + escapeHtml(step.tierLabel) + '</span>' +
+              (step.isTopTier ? '<span class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-black uppercase">Máxima categoría</span>' : '') +
+              '<span class="text-[11px] font-bold text-slate-400 tabular-nums">#' + prog.current + ' de ' + prog.total + '</span>' +
+            '</div>' +
+            '<div class="flex flex-col sm:flex-row items-center justify-center gap-4">' +
+              imgHtml +
+              '<div class="space-y-2 max-w-lg text-center sm:text-left">' +
+                '<h3 class="text-xl sm:text-3xl font-black text-white leading-tight break-words">' + escapeHtml((step && step.item && step.item.text) || 'Imagen') + '</h3>' +
+                buildPresItemMetaHtml(step.item) +
+              '</div>' +
+            '</div>';
+        }
+      } else {
+        const current = presentState.liveQueue[presentState.liveCursor];
+        if (!presentState.liveQueue.length) {
+          el.presSpotlight.innerHTML =
+            '<p class="text-sm sm:text-base font-black text-white">No hay tarjetas pendientes en la bandeja.</p>' +
+            '<p class="text-xs text-slate-400">Añade tarjetas a "Elementos sin clasificar" o cambia al modo <strong>Revelar</strong>.</p>' +
+            '<button id="pres-switch-reveal-btn" type="button" class="px-4 py-2 rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/45 text-violet-100 text-xs font-black transition">Ir a Revelar ranking</button>';
+        } else if (!current) {
+          el.presSpotlight.innerHTML =
+            '<span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[10px] font-black uppercase tracking-wider">Clasificación completada</span>' +
+            '<p class="text-lg sm:text-2xl font-black text-white">Terminaste de recorrer la bandeja</p>' +
+            '<button id="pres-switch-reveal-btn" type="button" class="px-4 py-2 rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/45 text-violet-100 text-xs font-black transition">Revelar ranking final</button>';
+        } else {
+          const imgHtml = current.image
+            ? '<img src="' + current.image + '" alt="" class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border border-white/25 shadow-2xl pres-card-pop" />'
+            : '';
+          const tierBtns = (state.tiers || []).map(function (t, i) {
+            const keyHint = i < 9 ? ('[' + (i + 1) + '] ') : '';
+            return '<button type="button" data-pres-tier-idx="' + i + '" class="px-3.5 py-2 rounded-xl font-black text-xs text-slate-950 transition active:scale-95 shadow-md" style="background:' + escapeHtml(t.color) + ';">' + keyHint + escapeHtml(t.label) + '</button>';
+          }).join('');
+          el.presSpotlight.innerHTML =
+            '<div class="flex flex-wrap items-center justify-center gap-2">' +
+              '<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[10px] font-black uppercase">Clasificar en directo</span>' +
+              '<span class="text-[11px] font-bold text-slate-400 tabular-nums">Tarjeta ' + (presentState.liveCursor + 1) + ' de ' + presentState.liveQueue.length + '</span>' +
+            '</div>' +
+            '<div class="flex flex-col sm:flex-row items-center justify-center gap-3">' +
+              imgHtml +
+              '<div class="space-y-1.5">' +
+                '<h3 class="text-xl sm:text-3xl font-black text-white leading-tight break-words">' + escapeHtml(current.text || 'Imagen') + '</h3>' +
+                buildPresItemMetaHtml(current) +
+              '</div>' +
+            '</div>' +
+            '<div id="pres-live-tier-btns" class="flex flex-wrap items-center justify-center gap-2 pt-1">' +
+              tierBtns +
+              '<button id="pres-live-skip-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold transition">Saltar (Espacio)</button>' +
+            '</div>';
+        }
+      }
+    }
+
+    // Tablero
+    if (el.presBoard) {
+      const currentRevealItemId = (isReveal && presentState.cursor >= 0 && presentState.queue[presentState.cursor] && presentState.queue[presentState.cursor].item)
+        ? presentState.queue[presentState.cursor].item.id
+        : '';
+      el.presBoard.innerHTML = (state.tiers || []).map(function (tier) {
+        const items = Array.isArray(tier.items) ? tier.items : [];
+        let cardsHtml = '';
+        let hiddenCount = 0;
+
+        items.forEach(function (it) {
+          if (isReveal && !presentState.revealedIds[it.id]) {
+            hiddenCount++;
+            return;
+          }
+          const isCur = isReveal && it.id === currentRevealItemId;
+          const cls = 'pres-card' + (it.image ? ' has-image' : '') + (isCur ? ' is-current pres-card-pop' : '');
+          const bg = it.image ? '' : (' style="background:' + escapeHtml(it.color || '#1e293b') + ';"');
+          cardsHtml +=
+            '<div class="' + cls + '"' + bg + '>' +
+              (it.image ? '<img src="' + it.image + '" alt="" />' : '') +
+              (it.text ? '<span class="pres-card-caption">' + escapeHtml(it.text) + '</span>' : '') +
+            '</div>';
+        });
+
+        if (isReveal && hiddenCount > 0) {
+          cardsHtml += '<span class="pres-hidden-badge">' + hiddenCount + (hiddenCount === 1 ? ' oculto' : ' ocultos') + '</span>';
+        }
+
+        return (
+          '<div class="pres-row">' +
+            '<div class="pres-row-label" style="background:' + escapeHtml(tier.color) + ';">' + escapeHtml(tier.label) + '</div>' +
+            '<div class="pres-row-items">' + cardsHtml + '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
   function bindEvents() {
     el.editableTitle.addEventListener('blur', function () {
       state.title = el.editableTitle.textContent.trim().slice(0, 60) || 'Mi Tier List';
@@ -2194,7 +2545,142 @@
       reader.readAsText(file, 'utf-8');
     });
 
+    // Modo Presentación Paso a Paso (v1.5)
+    if (el.openPresentBtn) el.openPresentBtn.addEventListener('click', function () { openPresentationMode(); });
+    if (el.presExitBtn) el.presExitBtn.addEventListener('click', closePresentationMode);
+    if (el.presModeReveal) {
+      el.presModeReveal.addEventListener('click', function () {
+        if (!PRESENT) return;
+        stopPresentAutoPlay();
+        presentState = PRESENT.createPresentationState(state, {
+          mode: 'reveal',
+          order: presentState ? presentState.order : 'bottom_up',
+          soundEnabled: presentState ? presentState.soundEnabled : true,
+          showNotes: presentState ? presentState.showNotes : true,
+        });
+        renderPresentation();
+      });
+    }
+    if (el.presModeLive) {
+      el.presModeLive.addEventListener('click', function () {
+        if (!PRESENT) return;
+        stopPresentAutoPlay();
+        presentState = PRESENT.createPresentationState(state, {
+          mode: 'live_rank',
+          order: presentState ? presentState.order : 'bottom_up',
+          soundEnabled: presentState ? presentState.soundEnabled : true,
+          showNotes: presentState ? presentState.showNotes : true,
+        });
+        renderPresentation();
+      });
+    }
+    const setPresentOrder = function (order) {
+      if (!PRESENT || !presentState) return;
+      stopPresentAutoPlay();
+      presentState = PRESENT.createPresentationState(state, {
+        mode: 'reveal',
+        order: order,
+        soundEnabled: presentState.soundEnabled,
+        showNotes: presentState.showNotes,
+      });
+      renderPresentation();
+    };
+    if (el.presOrderBottom) el.presOrderBottom.addEventListener('click', function () { setPresentOrder('bottom_up'); });
+    if (el.presOrderTop) el.presOrderTop.addEventListener('click', function () { setPresentOrder('top_down'); });
+    if (el.presOrderRandom) el.presOrderRandom.addEventListener('click', function () { setPresentOrder('random'); });
+    if (el.presNotesBtn) {
+      el.presNotesBtn.addEventListener('click', function () {
+        if (!presentState) return;
+        presentState.showNotes = !presentState.showNotes;
+        renderPresentation();
+      });
+    }
+    if (el.presSoundBtn) {
+      el.presSoundBtn.addEventListener('click', function () {
+        if (!PRESENT || !presentState) return;
+        presentState.soundEnabled = !presentState.soundEnabled;
+        PRESENT.audio.setEnabled(presentState.soundEnabled);
+        if (presentState.soundEnabled) PRESENT.audio.unlock();
+        renderPresentation();
+      });
+    }
+    if (el.presFullscreenBtn) el.presFullscreenBtn.addEventListener('click', togglePresentFullscreen);
+    if (el.presPrevBtn) el.presPrevBtn.addEventListener('click', handlePresentPrev);
+    if (el.presNextBtn) el.presNextBtn.addEventListener('click', handlePresentNext);
+    if (el.presAutoplayBtn) el.presAutoplayBtn.addEventListener('click', togglePresentAutoPlay);
+    if (el.presRevealAllBtn) {
+      el.presRevealAllBtn.addEventListener('click', function () {
+        if (!PRESENT || !presentState) return;
+        stopPresentAutoPlay();
+        PRESENT.revealAll(presentState);
+        renderPresentation();
+      });
+    }
+    if (el.presResetBtn) {
+      el.presResetBtn.addEventListener('click', function () {
+        if (!PRESENT || !presentState) return;
+        stopPresentAutoPlay();
+        PRESENT.resetReveal(presentState);
+        renderPresentation();
+      });
+    }
+    if (el.presSpotlight) {
+      el.presSpotlight.addEventListener('click', function (e) {
+        const tierBtn = e.target.closest('[data-pres-tier-idx]');
+        if (tierBtn) {
+          const idx = parseInt(tierBtn.getAttribute('data-pres-tier-idx'), 10);
+          if (Number.isInteger(idx)) assignLivePresentCardToTier(idx);
+          return;
+        }
+        if (e.target.closest('#pres-live-skip-btn')) {
+          skipLivePresentCard();
+          return;
+        }
+        if (e.target.closest('#pres-switch-live-btn')) {
+          openPresentationMode('live_rank');
+          return;
+        }
+        if (e.target.closest('#pres-switch-reveal-btn')) {
+          openPresentationMode('reveal');
+        }
+      });
+    }
+
     document.addEventListener('keydown', function (e) {
+      if (isPresentationOpen()) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closePresentationMode();
+          return;
+        }
+        if (presentState && presentState.mode === 'reveal') {
+          if (e.key === ' ' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            handlePresentNext();
+            return;
+          }
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            handlePresentPrev();
+            return;
+          }
+        } else if (presentState && presentState.mode === 'live_rank') {
+          if (e.key >= '1' && e.key <= '9') {
+            const idx = parseInt(e.key, 10) - 1;
+            if (idx < state.tiers.length) {
+              e.preventDefault();
+              assignLivePresentCardToTier(idx);
+            }
+            return;
+          }
+          if (e.key === ' ' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            skipLivePresentCard();
+            return;
+          }
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         if (el.listSwitcherMenu && !el.listSwitcherMenu.classList.contains('hidden')) closeListSwitcherMenu();
         else if (el.compareModal && !el.compareModal.classList.contains('hidden')) closeCompareModal();

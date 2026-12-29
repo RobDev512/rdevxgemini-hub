@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tier List Maker v1.4 · RDev × Gemini • Hub</title>
+  <title>Tier List Maker v1.5 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -50,12 +50,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[190px] sm:max-w-[300px]"
             >Mi Tier List</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.4</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Packs</span>
+              <span>v1.5</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Presentación</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Packs de plantillas con imágenes (.tierpack.json), etiquetas, notas, comparación A vs B y Export PNG HD
+            Modo presentación paso a paso (revelar y clasificar en directo), packs, etiquetas, A vs B y Export PNG HD
           </p>
         </div>
       </div>
@@ -90,6 +90,16 @@
           aria-label="Plantillas rápidas"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+
+        <button
+          id="open-present-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-violet-500/18 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 transition active:scale-95 shrink-0"
+          title="Modo presentación paso a paso (revelar o clasificar en directo)"
+          aria-label="Modo presentación"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
         </button>
 
         <button
@@ -654,9 +664,62 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       OVERLAY PANTALLA COMPLETA: MODO PRESENTACIÓN PASO A PASO (v1.5)
+       ========================================================================= -->
+  <div id="present-overlay" class="fixed inset-0 z-50 hidden flex-col bg-[#050814] text-slate-100" role="dialog" aria-modal="true" aria-label="Modo presentación paso a paso">
+    <div class="w-full border-b border-slate-800/80 bg-[#070c1c]/95 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-violet-200 text-[10px] font-black uppercase tracking-wider shrink-0">En directo</span>
+        <h2 id="pres-title" class="text-sm sm:text-base font-black text-white truncate max-w-[200px] sm:max-w-[320px]">Mi Tier List</h2>
+        <span id="pres-progress-pill" class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-200 text-[11px] font-extrabold tabular-nums shrink-0">0 / 0</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="inline-flex p-0.5 rounded-xl bg-slate-950 border border-slate-800" role="group" aria-label="Submodo de presentación">
+          <button id="pres-mode-reveal" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">Revelar</button>
+          <button id="pres-mode-live" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition">Clasificar</button>
+        </div>
+
+        <div id="pres-order-wrap" class="inline-flex p-0.5 rounded-xl bg-slate-950 border border-slate-800" role="group" aria-label="Orden de revelación">
+          <button id="pres-order-bottom" type="button" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Del último tier al S (más suspense)">Subida</button>
+          <button id="pres-order-top" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold transition" title="Del S hacia abajo">Bajada</button>
+          <button id="pres-order-random" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold transition" title="Orden aleatorio">Aleatorio</button>
+        </div>
+
+        <button id="pres-notes-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition" title="Mostrar u ocultar notas y etiquetas">Notas</button>
+        <button id="pres-sound-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-200 transition" title="Activar o silenciar sonido">Audio</button>
+        <button id="pres-fullscreen-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition" title="Pantalla completa">Pantalla</button>
+        <button id="pres-exit-btn" type="button" class="px-3 py-1 rounded-xl bg-rose-500/18 hover:bg-rose-500/30 border border-rose-400/45 text-rose-200 text-[11px] font-black transition" title="Salir del modo presentación (Esc)">Salir</button>
+      </div>
+    </div>
+
+    <div class="w-full h-1 bg-slate-900 shrink-0 overflow-hidden">
+      <div id="pres-progress-fill" class="h-full bg-gradient-to-r from-violet-400 via-cyan-400 to-emerald-400 transition-all duration-300" style="width:0%;"></div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto custom-scroll p-3 sm:p-5 flex flex-col gap-4 max-w-[1440px] w-full mx-auto">
+      <section id="pres-spotlight" class="pres-spotlight-card shrink-0"></section>
+      <section id="pres-board" class="space-y-2 pb-4"></section>
+    </div>
+
+    <div id="pres-controls-bar" class="w-full border-t border-slate-800/80 bg-[#070c1c]/95 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="pres-prev-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-extrabold transition active:scale-95">Anterior</button>
+        <button id="pres-next-btn" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-violet-500 via-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 text-xs font-black transition active:scale-95">Siguiente</button>
+        <button id="pres-autoplay-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">Auto-play</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="pres-reveal-all-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition">Revelar todo</button>
+        <button id="pres-reset-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold transition">Reiniciar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 Edición Packs</span> · RDev × Gemini • Hub · Packs con Imágenes, Comparación A vs B y Export Pro PNG HD
+    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Presentación</span> · RDev × Gemini • Hub · Presentación Paso a Paso, Packs, Comparación A vs B y Export Pro PNG HD
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -667,6 +730,7 @@
   <script src="./js/templates.js"></script>
   <script src="./js/packs.js"></script>
   <script src="./js/compare.js"></script>
+  <script src="./js/present.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>
 </body>

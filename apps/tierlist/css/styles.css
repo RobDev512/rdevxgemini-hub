@@ -673,3 +673,149 @@ textarea {
 .pack-check-item:hover {
   border-color: rgba(56, 189, 248, 0.5);
 }
+
+/* =========================================================================
+   v1.5 · MODO PRESENTACIÓN PASO A PASO (REVELAR Y CLASIFICAR EN DIRECTO)
+   ========================================================================= */
+.pres-spotlight-card {
+  position: relative;
+  border-radius: 24px;
+  padding: 20px 22px;
+  background:
+    radial-gradient(circle at 18% 15%, rgba(139, 92, 246, 0.16), transparent 46%),
+    radial-gradient(circle at 86% 20%, rgba(34, 211, 238, 0.14), transparent 48%),
+    rgba(10, 16, 34, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 20px 48px -20px rgba(0, 0, 0, 0.78);
+  min-height: 158px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.pres-spotlight-card.is-top-tier {
+  border-color: rgba(251, 191, 36, 0.6);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.28), 0 24px 60px -22px rgba(251, 191, 36, 0.35);
+}
+
+.pres-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 68px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(8, 13, 28, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.pres-row-label {
+  width: 92px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  text-align: center;
+  color: #080d1a;
+  font-weight: 900;
+  font-size: 0.98rem;
+  line-height: 1.15;
+  word-break: break-word;
+}
+
+@media (min-width: 640px) {
+  .pres-row-label {
+    width: 118px;
+    font-size: 1.1rem;
+  }
+}
+
+.pres-row-items {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pres-card {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.pres-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pres-card-caption {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.18;
+  color: #f8fafc;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.pres-card.has-image .pres-card-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 3px;
+  font-size: 8.5px;
+  background: rgba(2, 6, 23, 0.8);
+  -webkit-line-clamp: 1;
+}
+
+.pres-card.is-current {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.55), 0 0 20px rgba(34, 211, 238, 0.35);
+}
+
+.pres-hidden-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px dashed rgba(100, 116, 139, 0.55);
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes presCardPop {
+  0% { opacity: 0; transform: scale(0.72) translateY(10px); }
+  70% { opacity: 1; transform: scale(1.06) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.pres-card-pop {
+  animation: presCardPop 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
