@@ -19,6 +19,9 @@ window.DADO_ENGINE = (function () {
     20: { body: '#881337', edge: '#fb7185', text: '#fff1f2', glow: '#fb7185' },
   };
 
+  const GROUP_ENV = 1;
+  const GROUP_DICE = 2;
+
   const SKINS = window.DADO_SKINS;
   let appearance = { diceSkin: 'classic', tableMat: 'studio', diceAccent: 'by_type' };
 
@@ -45,6 +48,7 @@ window.DADO_ENGINE = (function () {
   let rolling = false;
   let rollResolver = null;
   let rollElapsed = 0;
+  let rollSafetyTimer = null;
   let boundsX = 4.6;
   let boundsZ = 2.65;
   let resizeObserver = null;
@@ -260,8 +264,8 @@ window.DADO_ENGINE = (function () {
       const lPrev = 7 + ((i + 4) % 5);
       indices.push(0, l0, u0);
       indices.push(0, u1, l0);
-      indices.push(1, u0, lPrev);
-      indices.push(1, l0, u0);
+      indices.push(1, lPrev, u0);
+      indices.push(1, u0, l0);
     }
 
     const g = new THREE.BufferGeometry();
@@ -370,9 +374,7 @@ window.DADO_ENGINE = (function () {
         });
       });
       const cannonShape = CANNON ? new CANNON.Box(new CANNON.Vec3(half, half, half)) : null;
-      const edgeGeom = (skinMeta && (skinMeta.id === 'neon' || skinMeta.id === 'crystal'))
-        ? new THREE.EdgesGeometry(new THREE.BoxGeometry(boxSize, boxSize, boxSize), 15)
-        : null;
+      const edgeGeom = null;
       const entry = {
         geometry: geom,
         edgeGeom: edgeGeom,
@@ -501,10 +503,25 @@ window.DADO_ENGINE = (function () {
 
       const uvScale = sides === 4 ? 0.34 : (sides === 10 ? 0.38 : 0.42);
       const start = vCursor;
+      const triE1 = new THREE.Vector3();
+      const triE2 = new THREE.Vector3();
+      const triN = new THREE.Vector3();
       for (let ti = 0; ti < grp.tris.length; ti++) {
         const tri = grp.tris[ti];
+        let p0 = tri[0];
+        let p1 = tri[1];
+        let p2 = tri[2];
+        triE1.subVectors(p1, p0);
+        triE2.subVectors(p2, p0);
+        triN.crossVectors(triE1, triE2);
+        if (triN.dot(n) < 0) {
+          const tmpPt = p1;
+          p1 = p2;
+          p2 = tmpPt;
+        }
+        const ordered = [p0, p1, p2];
         for (let k = 0; k < 3; k++) {
-          const pt = tri[k];
+          const pt = ordered[k];
           const rel = pt.clone().sub(centroid);
           const u = 0.5 + (rel.dot(uAxis) / maxExtent) * uvScale;
           const v = 0.5 + (rel.dot(vAxis) / maxExtent) * uvScale;
@@ -598,6 +615,52 @@ window.DADO_ENGINE = (function () {
     const cols = Math.min(specs.length, Math.max(2, Math.ceil(Math.sqrt(specs.length * 1.4))));
     const rows = Math.ceil(specs.length / cols);
 
+    const launchPositions = [];
+    if (isRoll) {
+      const availX = Math.max(1.85, (boundsX - 0.9) * 2);
+      const availZ = Math.max(1.85, (boundsZ - 0.85) * 2);
+      const lSpaceX = cols > 1 ? Math.max(1.85, availX / (cols - 1)) : 0;
+      const lSpaceZ = rows > 1 ? Math.max(1.85, availZ / (rows - 1)) : 0;
+      for (let i = 0; i < specs.length; i++) {
+        const r = i % cols;
+        const c = Math.floor(i / cols);
+        const gx = (r - (cols - 1) / 2) * Math.min(lSpaceX, availX / Math.max(1, cols - 1 || 1));
+        const gz = (c - (rows - 1) / 2) * Math.min(lSpaceZ, availZ / Math.max(1, rows - 1 || 1));
+        const sx = Math.max(-boundsX + 0.9, Math.min(boundsX - 0.9, gx + (secureFloat() - 0.5) * 0.4 - flickVec.x * 1.1));
+        const sz = Math.max(-boundsZ + 0.85, Math.min(boundsZ - 0.85, gz + (secureFloat() - 0.5) * 0.35 - flickVec.z * 0.85));
+        const sy = 4.2 + (c % 2) * 1.2 + Math.floor(i / cols) * 0.35 + secureFloat() * 0.8;
+        launchPositions.push({ x: sx, y: sy, z: sz });
+      }
+      // Guarantee non-overlapping launch grid (minDist >= 1.85)
+      const minLaunchDist = 1.85;
+      for (let iter = 0; iter < 6; iter++) {
+        for (let i = 0; i < launchPositions.length; i++) {
+          for (let j = i + 1; j < launchPositions.length; j++) {
+            const a = launchPositions[i];
+            const b = launchPositions[j];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let dz = b.z - a.z;
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < minLaunchDist) {
+              if (dist < 1e-4) {
+                dx = 0; dy = 1; dz = 0;
+              } else {
+                dx /= dist; dy /= dist; dz /= dist;
+              }
+              const push = (minLaunchDist - dist) * 0.52;
+              a.x = Math.max(-boundsX + 0.9, Math.min(boundsX - 0.9, a.x - dx * push * 0.5));
+              b.x = Math.max(-boundsX + 0.9, Math.min(boundsX - 0.9, b.x + dx * push * 0.5));
+              a.z = Math.max(-boundsZ + 0.85, Math.min(boundsZ - 0.85, a.z - dz * push * 0.5));
+              b.z = Math.max(-boundsZ + 0.85, Math.min(boundsZ - 0.85, b.z + dz * push * 0.5));
+              if (a.y <= b.y) b.y += push * 1.4;
+              else a.y += push * 1.4;
+            }
+          }
+        }
+      }
+    }
+
     specs.forEach(function (sides, idx) {
       const data = buildPolyhedronData(sides);
       const mesh = new THREE.Mesh(data.geometry, data.materials);
@@ -631,11 +694,13 @@ window.DADO_ENGINE = (function () {
           allowSleep: true,
           sleepSpeedLimit: 0.12,
           sleepTimeLimit: 0.36,
+          collisionFilterGroup: GROUP_DICE,
+          collisionFilterMask: GROUP_ENV,
         });
         body.addEventListener('collide', function (e) {
           if (!rolling || !onBounceCb || !e || !e.contact) return;
           const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-          if (impact > 1.2) {
+          if (Number.isFinite(impact) && impact > 1.2) {
             onBounceCb(Math.min(1, impact / 12));
           }
         });
@@ -643,9 +708,10 @@ window.DADO_ENGINE = (function () {
 
       if (isRoll) {
         const q = randomUniformQuaternion();
-        const startX = Math.max(-boundsX + 0.9, Math.min(boundsX - 0.9, restX + (secureFloat() - 0.5) * 2.4 - flickVec.x * 2.2));
-        const startZ = Math.max(-boundsZ + 0.9, Math.min(boundsZ - 0.9, restZ + (secureFloat() - 0.5) * 1.8 - flickVec.z * 1.6));
-        const startY = 4.2 + secureFloat() * 1.8 + idx * 0.25;
+        const lp = launchPositions[idx] || { x: restX, y: 4.5 + idx * 0.35, z: restZ };
+        const startX = lp.x;
+        const startZ = lp.z;
+        const startY = lp.y;
 
         mesh.position.set(startX, startY, startZ);
         mesh.quaternion.copy(q);
@@ -688,6 +754,8 @@ window.DADO_ENGINE = (function () {
         mesh: mesh,
         body: body,
         radius: data.radius,
+        restX: restX,
+        restZ: restZ,
         color: getDieColor(sides).edge,
       });
     });
@@ -711,6 +779,8 @@ window.DADO_ENGINE = (function () {
     world.broadphase = new CANNON.NaiveBroadphase();
     world.solver.iterations = 14;
     world.allowSleep = true;
+    world.quatNormalizeSkip = 0;
+    world.quatNormalizeFast = false;
 
     diceMat = new CANNON.Material('dice');
     const feltMat = new CANNON.Material('felt');
@@ -721,12 +791,24 @@ window.DADO_ENGINE = (function () {
     world.addContactMaterial(new CANNON.ContactMaterial(diceMat, wallMat, { friction: 0.15, restitution: 0.52 }));
     world.addContactMaterial(new CANNON.ContactMaterial(diceMat, diceMat, { friction: 0.12, restitution: 0.55 }));
 
-    const floor = new CANNON.Body({ mass: 0, material: feltMat, shape: new CANNON.Plane() });
+    const floor = new CANNON.Body({
+      mass: 0,
+      material: feltMat,
+      shape: new CANNON.Plane(),
+      collisionFilterGroup: GROUP_ENV,
+      collisionFilterMask: GROUP_DICE,
+    });
     floor.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
     world.addBody(floor);
 
     function makeWall(axis, angle) {
-      const w = new CANNON.Body({ mass: 0, material: wallMat, shape: new CANNON.Plane() });
+      const w = new CANNON.Body({
+        mass: 0,
+        material: wallMat,
+        shape: new CANNON.Plane(),
+        collisionFilterGroup: GROUP_ENV,
+        collisionFilterMask: GROUP_DICE,
+      });
       if (angle !== 0) w.quaternion.setFromAxisAngle(axis, angle);
       world.addBody(w);
       return w;
@@ -741,29 +823,163 @@ window.DADO_ENGINE = (function () {
     updateWallPositions();
   }
 
+  function clearRollSafetyTimer() {
+    if (rollSafetyTimer !== null) {
+      clearTimeout(rollSafetyTimer);
+      rollSafetyTimer = null;
+    }
+  }
+
+  function recoverDieBody(d) {
+    if (!d || !d.body) return;
+    const rx = Number.isFinite(d.restX) ? d.restX : 0;
+    const rz = Number.isFinite(d.restZ) ? d.restZ : 0;
+    const ry = d.data.restHeight || d.radius || 0.72;
+    d.body.position.set(rx, ry, rz);
+    d.body.velocity.set(0, 0, 0);
+    d.body.angularVelocity.set(0, 0, 0);
+    const q = randomUniformQuaternion();
+    d.body.quaternion.set(q.x, q.y, q.z, q.w);
+    if (typeof d.body.sleep === 'function') d.body.sleep();
+    d.mesh.position.set(rx, ry, rz);
+    d.mesh.quaternion.copy(q);
+  }
+
+  function isDieBodyFinite(b) {
+    if (!b || !b.position || !b.quaternion || !b.velocity || !b.angularVelocity) return false;
+    const ok = Number.isFinite(b.position.x) && Number.isFinite(b.position.y) && Number.isFinite(b.position.z)
+      && Number.isFinite(b.quaternion.x) && Number.isFinite(b.quaternion.y)
+      && Number.isFinite(b.quaternion.z) && Number.isFinite(b.quaternion.w)
+      && Number.isFinite(b.velocity.x) && Number.isFinite(b.velocity.y) && Number.isFinite(b.velocity.z)
+      && Number.isFinite(b.angularVelocity.x) && Number.isFinite(b.angularVelocity.y) && Number.isFinite(b.angularVelocity.z);
+    if (!ok) return false;
+    const qLenSq = b.quaternion.x * b.quaternion.x + b.quaternion.y * b.quaternion.y
+      + b.quaternion.z * b.quaternion.z + b.quaternion.w * b.quaternion.w;
+    return Number.isFinite(qLenSq) && qLenSq > 1e-6;
+  }
+
+  // Elastic sphere-pair collision solver avoids Cannon.js 0.6.2 ConvexPolyhedron×ConvexPolyhedron crashes
+  function resolveDicePairCollisions() {
+    const n = activeDice.length;
+    if (n < 2) return;
+    const restitution = 0.5;
+    for (let i = 0; i < n; i++) {
+      const a = activeDice[i];
+      if (!a.body || !isDieBodyFinite(a.body)) continue;
+      for (let j = i + 1; j < n; j++) {
+        const b = activeDice[j];
+        if (!b.body || !isDieBodyFinite(b.body)) continue;
+        let dx = b.body.position.x - a.body.position.x;
+        let dy = b.body.position.y - a.body.position.y;
+        let dz = b.body.position.z - a.body.position.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        const minDist = (a.radius + b.radius) * 0.96;
+        if (!Number.isFinite(distSq) || distSq >= minDist * minDist) continue;
+
+        let dist = Math.sqrt(distSq);
+        let nx;
+        let ny;
+        let nz;
+        if (dist < 1e-4) {
+          nx = 1; ny = 0.15; nz = 0;
+          const nl = Math.hypot(nx, ny, nz);
+          nx /= nl; ny /= nl; nz /= nl;
+          dist = 0;
+        } else {
+          nx = dx / dist;
+          ny = dy / dist;
+          nz = dz / dist;
+        }
+
+        const overlap = (minDist - dist) * 0.5;
+        a.body.position.x -= nx * overlap;
+        a.body.position.y = Math.max(0.25, a.body.position.y - ny * overlap);
+        a.body.position.z -= nz * overlap;
+        b.body.position.x += nx * overlap;
+        b.body.position.y = Math.max(0.25, b.body.position.y + ny * overlap);
+        b.body.position.z += nz * overlap;
+
+        const rvx = b.body.velocity.x - a.body.velocity.x;
+        const rvy = b.body.velocity.y - a.body.velocity.y;
+        const rvz = b.body.velocity.z - a.body.velocity.z;
+        const vn = rvx * nx + rvy * ny + rvz * nz;
+        if (Number.isFinite(vn) && vn < 0) {
+          const jImp = -(1 + restitution) * vn * 0.5;
+          a.body.velocity.x -= jImp * nx;
+          a.body.velocity.y -= jImp * ny;
+          a.body.velocity.z -= jImp * nz;
+          b.body.velocity.x += jImp * nx;
+          b.body.velocity.y += jImp * ny;
+          b.body.velocity.z += jImp * nz;
+
+          // Subtle spin transfer for natural tumbling on die-to-die impacts
+          const spin = Math.min(2.6, Math.abs(vn) * 0.25);
+          a.body.angularVelocity.x -= nz * spin;
+          a.body.angularVelocity.z += nx * spin;
+          b.body.angularVelocity.x += nz * spin;
+          b.body.angularVelocity.z -= nx * spin;
+
+          if (Math.abs(vn) > 0.35) {
+            if (typeof a.body.wakeUp === 'function') a.body.wakeUp();
+            if (typeof b.body.wakeUp === 'function') b.body.wakeUp();
+          }
+          if (onBounceCb && Math.abs(vn) > 1.2) {
+            onBounceCb(Math.min(1, Math.abs(vn) / 12));
+          }
+        }
+      }
+    }
+  }
+
+  function finishRoll(fallbackRandom) {
+    if (!rolling && !rollResolver) {
+      clearRollSafetyTimer();
+      return;
+    }
+    clearRollSafetyTimer();
+    rolling = false;
+    const results = activeDice.map(function (d) {
+      if (fallbackRandom) {
+        return { sides: d.sides, value: secureInt(d.sides) + 1, color: d.color };
+      }
+      if (d.body && !isDieBodyFinite(d.body)) recoverDieBody(d);
+      return { sides: d.sides, value: readPhysicalTopFace(d), color: d.color };
+    });
+    const total = results.reduce(function (s, r) { return s + r.value; }, 0);
+    const cb = rollResolver;
+    rollResolver = null;
+    if (typeof cb === 'function') cb({ results: results, total: total });
+  }
+
   function stepPhysics(dt) {
     if (!rolling || !activeDice.length) return;
     rollElapsed += dt;
 
     if (!world || !CANNON) {
-      rolling = false;
-      const fallbackRes = activeDice.map(function (d) {
-        return { sides: d.sides, value: secureInt(d.sides) + 1, color: d.color };
-      });
-      const cb = rollResolver;
-      rollResolver = null;
-      if (typeof cb === 'function') {
-        cb({ results: fallbackRes, total: fallbackRes.reduce(function (s, r) { return s + r.value; }, 0) });
-      }
+      finishRoll(true);
       return;
     }
 
-    world.step(1 / 60, dt, 4);
+    try {
+      world.step(1 / 60, dt, 3);
+    } catch (_) {
+      // Recover any corrupted bodies so the simulation never stalls
+      for (let i = 0; i < activeDice.length; i++) {
+        if (!isDieBodyFinite(activeDice[i].body)) recoverDieBody(activeDice[i]);
+      }
+    }
+
+    resolveDicePairCollisions();
 
     let allStopped = true;
     for (let i = 0; i < activeDice.length; i++) {
       const d = activeDice[i];
       if (!d.body) continue;
+
+      if (!isDieBodyFinite(d.body)) {
+        recoverDieBody(d);
+        continue;
+      }
 
       // Safety clamp in case a very fast die ever tunnels past a wall plane
       const pad = 0.25;
@@ -784,6 +1000,9 @@ window.DADO_ENGINE = (function () {
       if (d.body.position.y < 0.05) {
         d.body.position.y = d.data.restHeight || d.radius;
         if (d.body.velocity.y < 0) d.body.velocity.y = 0;
+      } else if (d.body.position.y > 14) {
+        d.body.position.y = 14;
+        if (d.body.velocity.y > 0) d.body.velocity.y = -2;
       }
 
       d.mesh.position.copy(d.body.position);
@@ -798,14 +1017,7 @@ window.DADO_ENGINE = (function () {
 
     // Wait for true physical stop (zero slerp, zero auto-leveling)
     if (allStopped || rollElapsed > 6.0) {
-      rolling = false;
-      const results = activeDice.map(function (d) {
-        return { sides: d.sides, value: readPhysicalTopFace(d), color: d.color };
-      });
-      const total = results.reduce(function (s, r) { return s + r.value; }, 0);
-      const cb = rollResolver;
-      rollResolver = null;
-      if (typeof cb === 'function') cb({ results: results, total: total });
+      finishRoll(false);
     }
   }
 
@@ -961,11 +1173,15 @@ window.DADO_ENGINE = (function () {
       });
     }
     if (rolling) return Promise.resolve(null);
+    clearRollSafetyTimer();
     rolling = true;
     rollElapsed = 0;
     spawnDice(traySpecs, true);
     return new Promise(function (resolve) {
       rollResolver = resolve;
+      rollSafetyTimer = setTimeout(function () {
+        finishRoll(false);
+      }, 7500);
     });
   }
 

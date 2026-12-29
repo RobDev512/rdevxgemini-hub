@@ -48,12 +48,12 @@ window.DADO_SKINS = (function () {
       id: 'crystal',
       name: 'Cristal Gema',
       desc: 'Traslúcido con destellos internos y aristas luminosas',
-      roughness: 0.06,
-      metalness: 0.14,
+      roughness: 0.05,
+      metalness: 0.16,
       transparent: true,
-      opacity: 0.80,
+      opacity: 0.86,
       emissive: false,
-      edgeOpacity: 0.92,
+      edgeOpacity: 0.62,
       swatch: 'linear-gradient(135deg,rgba(165,243,252,.92) 0%,rgba(56,189,248,.65) 55%,rgba(99,102,241,.85) 100%)',
     },
     {
@@ -337,38 +337,56 @@ window.DADO_SKINS = (function () {
     }
 
     if (skinId === 'crystal') {
-      const g = ctx.createLinearGradient(0, 0, size, size);
-      g.addColorStop(0, 'rgba(255,255,255,0.42)');
-      g.addColorStop(0.45, 'rgba(255,255,255,0.06)');
-      g.addColorStop(1, 'rgba(0,0,0,0.22)');
+      const g = ctx.createRadialGradient(size * 0.34, size * 0.28, 12, size * 0.5, size * 0.5, size * 0.78);
+      g.addColorStop(0, 'rgba(255,255,255,0.44)');
+      g.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+      g.addColorStop(1, 'rgba(0,0,0,0.20)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
-      // Destellos de facetas internas
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      // Destello suave de faceta interna (sin marco cuadrado rígido)
+      const glint = ctx.createLinearGradient(0, 0, size * 0.7, size * 0.7);
+      glint.addColorStop(0, 'rgba(255,255,255,0.26)');
+      glint.addColorStop(0.55, 'rgba(255,255,255,0.04)');
+      glint.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glint;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(size * 0.62, 0);
-      ctx.lineTo(0, size * 0.56);
+      ctx.lineTo(size * 0.74, 0);
+      ctx.lineTo(0, size * 0.68);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(8, 8, size - 16, size - 16);
+      // Brillo interior redondeado sutil
+      const pad = 20;
+      const r = 34;
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(size - pad - r, pad);
+      ctx.quadraticCurveTo(size - pad, pad, size - pad, pad + r);
+      ctx.lineTo(size - pad, size - pad - r);
+      ctx.quadraticCurveTo(size - pad, size - pad, size - pad - r, size - pad);
+      ctx.lineTo(pad + r, size - pad);
+      ctx.quadraticCurveTo(pad, size - pad, pad, size - pad - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.stroke();
       return;
     }
 
     if (skinId === 'metal') {
       const g = ctx.createLinearGradient(0, 0, size, size);
-      g.addColorStop(0, 'rgba(255,255,255,0.28)');
-      g.addColorStop(0.5, 'rgba(0,0,0,0.08)');
-      g.addColorStop(1, 'rgba(255,255,255,0.22)');
+      g.addColorStop(0, 'rgba(255,255,255,0.36)');
+      g.addColorStop(0.48, 'rgba(255,255,255,0.04)');
+      g.addColorStop(1, 'rgba(255,255,255,0.28)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
       for (let y = 0; y < size; y += 3) {
-        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)';
         ctx.fillRect(0, y, size, 1.5);
       }
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
       ctx.lineWidth = 6;
       ctx.strokeRect(10, 10, size - 20, size - 20);
       return;
