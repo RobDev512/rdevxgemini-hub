@@ -16,7 +16,9 @@
   if (!AUDIO || !WHEEL || !STORAGE) return;
 
   const MAX_WHEELS = STORAGE.MAX_WHEELS || 6;
-  const POLL_MS = 3000;
+  const POLL_FAST_MS = 850;
+  const POLL_IDLE_MS = 1800;
+  const POLL_LOCAL_FALLBACK_MS = 4000;
 
   const state = {
     roomCode: '',
@@ -44,9 +46,16 @@
     sourceLabel: '',
     spinStartTime: 0,
     lastFrameTime: 0,
+    pendingPostSpinPayload: null,
+    pendingPostSpinSource: '',
   };
 
   let pollTimer = null;
+  let pollInFlight = false;
+  let lastActivityAt = 0;
+  let lastLocalMsgAt = 0;
+  let lastLayoutKey = '';
+  let canvasInitialized = false;
   let channel = null;
   let multiCardDom = [];
 
@@ -178,45 +187,125 @@
       requestAnimationFrame(animateLiveSpin);
     } else {
       state.isSpinning = false;
-      if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
-      renderSidePanel();
+      const hadPendingPost = Boolean(state.pendingPostSpinPayload);
+      if (state.pendingPostSpinPayload) {
+        const postPayload = state.pendingPostSpinPayload;
+        const postSrc = state.pendingPostSpinSource;
+        state.pendingPostSpinPayload = null;
+        state.pendingPostSpinSource = '';
+        applyLivePayload(postPayload, postSrc);
+      } else {
+        if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
+        renderSidePanel();
+        WHEEL.drawWheel();
+      }
       if (state.soundEnabled) AUDIO.playWin();
       WHEEL.launchConfetti(state.gameFinished);
+      if (!hadPendingPost && Date.now() - lastLocalMsgAt >= 30000) {
+        setTimeout(() => {
+          if (state.roomCode && !state.isSpinning) pollCloudRoom(false);
+        }, 350);
+      }
     }
   }
 
-  function startSynchronizedSpin(ev) {
+  function startSynchronizedSpin(ev, payload, source) {
     if (!ev || !ev.id || ev.id === state.lastSpinEventId) return;
     state.lastSpinEventId = ev.id;
     const starts = Array.isArray(ev.startAngles) ? ev.startAngles : [];
     const targets = Array.isArray(ev.targetAngles) ? ev.targetAngles : [];
     const durs = Array.isArray(ev.durations) ? ev.durations : [];
-    const age = Math.max(0, Date.now() - (Number(ev.startedAt) || Date.now()));
+
+    const nowMs = Date.now();
+    const startedAt = Number(ev.startedAt) || nowMs;
+    const updatedAt = Number(payload && payload.updatedAt) || startedAt;
+    const isLocal = source === 'En vivo local' || source === 'Local instantáneo';
+    const effectiveAge = isLocal
+      ? Math.max(0, nowMs - startedAt)
+      : Math.abs(nowMs - updatedAt) <= 15000
+        ? Math.max(0, nowMs - startedAt)
+        : Math.max(0, updatedAt - startedAt);
+
+    let maxDur = 0;
+    for (let i = 0; i < state.wheelCount; i++) {
+      const d = Number(durs[i]) || 0;
+      if (d > maxDur) maxDur = d;
+    }
+
+    const twoPi = 2 * Math.PI;
+    if (maxDur > 0 && effectiveAge >= maxDur) {
+      if (effectiveAge < maxDur + 1200) {
+        let anySettle = false;
+        for (let i = 0; i < state.wheelCount; i++) {
+          const dur = Number(durs[i]) || 0;
+          if (dur > 0 && targets[i] !== undefined) {
+            const normTarget = ((Number(targets[i]) % twoPi) + twoPi) % twoPi;
+            state.anims[i] = {
+              active: true,
+              start: state.angles[i] || 0,
+              target: normTarget,
+              duration: 220,
+              done: false,
+              lastIdx: WHEEL.getIndexAtTop(state.angles[i] || 0, state.wheels[i].items),
+            };
+            anySettle = true;
+          } else {
+            state.anims[i] = { active: false, start: state.angles[i], target: state.angles[i], duration: 0, done: true, lastIdx: -1 };
+          }
+        }
+        if (anySettle) {
+          state.isSpinning = true;
+          state.spinStartTime = performance.now();
+          state.lastFrameTime = state.spinStartTime;
+          if (el.centerSpinLabel) el.centerSpinLabel.textContent = 'GIRANDO';
+          if (el.liveStageStatus) el.liveStageStatus.textContent = 'Cerrando giro...';
+          requestAnimationFrame(animateLiveSpin);
+          return;
+        }
+      }
+      for (let i = 0; i < state.wheelCount; i++) {
+        const dur = Number(durs[i]) || 0;
+        if (dur > 0 && targets[i] !== undefined) {
+          state.angles[i] = ((Number(targets[i]) % twoPi) + twoPi) % twoPi;
+        }
+      }
+      state.isSpinning = false;
+      if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
+      renderSidePanel();
+      WHEEL.drawWheel();
+      return;
+    }
 
     let any = false;
     for (let i = 0; i < state.wheelCount; i++) {
       const dur = Number(durs[i]) || 0;
       if (dur > 0 && targets[i] !== undefined) {
-        const rem = Math.max(600, dur - age);
+        const startA = Number(starts[i]) || state.angles[i] || 0;
+        const targetA = Number(targets[i]);
+        const p0 = Math.min(effectiveAge / Math.max(120, dur), 1);
+        const initialAngle = startA + (targetA - startA) * WHEEL.easeOutQuart(p0);
+        state.angles[i] = p0 >= 1 ? ((targetA % twoPi) + twoPi) % twoPi : initialAngle;
         state.anims[i] = {
           active: true,
-          start: Number(starts[i]) || state.angles[i] || 0,
-          target: Number(targets[i]),
-          duration: Math.min(dur, rem + 250),
-          done: false,
-          lastIdx: WHEEL.getIndexAtTop(Number(starts[i]) || 0, state.wheels[i].items),
+          start: startA,
+          target: targetA,
+          duration: dur,
+          done: p0 >= 1,
+          lastIdx: WHEEL.getIndexAtTop(state.angles[i], state.wheels[i].items),
         };
-        any = true;
+        if (p0 < 1) any = true;
       } else {
         state.anims[i] = { active: false, start: state.angles[i], target: state.angles[i], duration: 0, done: true, lastIdx: -1 };
       }
     }
     if (any) {
       state.isSpinning = true;
-      state.spinStartTime = performance.now();
-      state.lastFrameTime = state.spinStartTime;
+      const nowPerf = performance.now();
+      state.spinStartTime = nowPerf - effectiveAge;
+      state.lastFrameTime = nowPerf;
       if (el.centerSpinLabel) el.centerSpinLabel.textContent = 'GIRANDO';
       if (el.liveStageStatus) el.liveStageStatus.textContent = 'Giro en curso...';
+      WHEEL.drawWheel();
       requestAnimationFrame(animateLiveSpin);
     }
   }
@@ -268,8 +357,26 @@
 
   function applyLivePayload(payload, source) {
     if (!payload || typeof payload !== 'object') return false;
+    if (payload.type === 'ruleta_live_hello') return false;
+
+    const ev = payload.spinEvent;
+    const hasNewSpinEvent = Boolean(ev && ev.id && ev.id !== state.lastSpinEventId);
     const ts = Number(payload.updatedAt) || 0;
-    if (ts && ts < state.lastUpdatedAt) return false;
+    if (ts && (ts < state.lastUpdatedAt || (ts === state.lastUpdatedAt && !hasNewSpinEvent))) {
+      return false;
+    }
+
+    lastActivityAt = Date.now();
+    if (source === 'En vivo local' || source === 'Local instantáneo') {
+      lastLocalMsgAt = Date.now();
+    }
+
+    if (state.isSpinning && !hasNewSpinEvent) {
+      state.pendingPostSpinPayload = payload;
+      state.pendingPostSpinSource = source || '';
+      return true;
+    }
+
     state.lastUpdatedAt = Math.max(state.lastUpdatedAt, ts);
     state.sourceLabel = source || state.sourceLabel;
 
@@ -316,10 +423,16 @@
       });
     }
 
-    const ev = payload.spinEvent;
-    if (ev && ev.id && ev.id !== state.lastSpinEventId) {
+    const layoutKey = `${groups.length}|${state.wheelCount}`;
+    const needsResize = !canvasInitialized || layoutKey !== lastLayoutKey;
+    if (needsResize) {
+      canvasInitialized = true;
+      lastLayoutKey = layoutKey;
       WHEEL.resizeCanvas();
-      startSynchronizedSpin(ev);
+    }
+
+    if (hasNewSpinEvent) {
+      startSynchronizedSpin(ev, payload, source);
     } else if (!state.isSpinning) {
       if (Array.isArray(payload.angles)) {
         for (let i = 0; i < state.wheelCount; i++) {
@@ -332,39 +445,68 @@
         }
       }
       if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
-      WHEEL.resizeCanvas();
+      if (!needsResize) WHEEL.drawWheel();
     }
     renderSidePanel();
     return true;
   }
 
+  function scheduleNextPoll() {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    if (!state.roomCode) return;
+    const now = Date.now();
+    const delay = (now - lastLocalMsgAt < 30000)
+      ? POLL_LOCAL_FALLBACK_MS
+      : (state.isSpinning || now - lastActivityAt < 25000)
+        ? POLL_FAST_MS
+        : POLL_IDLE_MS;
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      if (document.visibilityState === 'hidden') {
+        scheduleNextPoll();
+        return;
+      }
+      pollCloudRoom(false);
+    }, delay);
+  }
+
   async function pollCloudRoom(manual = false) {
     if (!state.roomCode) return false;
-    const localSnap = STORAGE.loadLocalLiveRoom(state.roomCode);
-    if (localSnap && localSnap.updatedAt > state.lastUpdatedAt) {
-      applyLivePayload(localSnap, 'Local instantáneo');
-    }
-    if (!window.RDEV_CLOUD || !window.RDEV_CLOUD.isConfigured() || typeof fetch !== 'function') {
-      if (manual && !localSnap) showToast('Sin conexión remota disponible.');
-      return Boolean(localSnap);
-    }
+    if (pollInFlight && !manual) return false;
+    pollInFlight = true;
     try {
-      const url = `${window.RDEV_CLOUD.CLOUD_URL}?action=room_get&room=${encodeURIComponent(state.roomCode)}&t=${Date.now()}`;
-      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-      if (!res.ok) return false;
-      const json = await res.json();
-      if (json && json.ok && !json.empty && json.data) {
-        applyLivePayload(json.data, 'Google Sheets');
-        if (manual) showToast('Sala actualizada.');
-        return true;
+      const localSnap = STORAGE.loadLocalLiveRoom(state.roomCode);
+      if (localSnap && localSnap.updatedAt > state.lastUpdatedAt) {
+        applyLivePayload(localSnap, 'Local instantáneo');
       }
-      if (manual && !localSnap && el.liveStageStatus) {
-        el.liveStageStatus.textContent = 'Sala aún sin transmisión activa';
+      if (!window.RDEV_CLOUD || !window.RDEV_CLOUD.isConfigured() || typeof fetch !== 'function') {
+        if (manual && !localSnap) showToast('Sin conexión remota disponible.');
+        return Boolean(localSnap);
       }
-    } catch (_) {
-      if (el.liveConnDot && !state.lastUpdatedAt) el.liveConnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+      try {
+        const url = `${window.RDEV_CLOUD.CLOUD_URL}?action=room_get&room=${encodeURIComponent(state.roomCode)}&t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+        if (!res.ok) return false;
+        const json = await res.json();
+        if (json && json.ok && !json.empty && json.data) {
+          applyLivePayload(json.data, 'Google Sheets');
+          if (manual) showToast('Sala actualizada.');
+          return true;
+        }
+        if (manual && !localSnap && el.liveStageStatus) {
+          el.liveStageStatus.textContent = 'Sala aún sin transmisión activa';
+        }
+      } catch (_) {
+        if (el.liveConnDot && !state.lastUpdatedAt) el.liveConnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+      }
+      return false;
+    } finally {
+      pollInFlight = false;
+      scheduleNextPoll();
     }
-    return false;
   }
 
   function joinRoom(rawCode) {
@@ -387,14 +529,10 @@
         channel.onmessage = (ev) => {
           if (ev && ev.data) applyLivePayload(ev.data, 'En vivo local');
         };
+        channel.postMessage({ type: 'ruleta_live_hello', roomCode: code });
       } catch (_) {}
     }
     pollCloudRoom(false);
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      pollCloudRoom(false);
-    }, POLL_MS);
     return true;
   }
 
@@ -445,6 +583,12 @@
     window.addEventListener('storage', (e) => {
       if (state.roomCode && e.key === 'ruleta_live_room_' + state.roomCode && e.newValue) {
         try { applyLivePayload(JSON.parse(e.newValue), 'En vivo local'); } catch (_) {}
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden' && state.roomCode) {
+        pollCloudRoom(false);
       }
     });
 

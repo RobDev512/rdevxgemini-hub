@@ -258,6 +258,69 @@
   let woodBaseCanvasCache = null;
   let metalDiscCanvasCache = null;
   const imageCache = new Map();
+  const ringSpriteCache = new Map();
+  let ringCacheVersion = 0;
+
+  function getWoodBasePattern(ctx) {
+    if (!ctx || typeof ctx.createPattern !== 'function') return null;
+    if (materialPatternCache.woodBase && materialPatternCache.woodBaseCtx === ctx) {
+      return materialPatternCache.woodBase;
+    }
+    const woodCanvas = getWoodBaseCanvas();
+    if (!woodCanvas) return null;
+    try {
+      const pat = ctx.createPattern(woodCanvas, 'repeat');
+      if (pat) {
+        materialPatternCache.woodBase = pat;
+        materialPatternCache.woodBaseCtx = ctx;
+      }
+      return pat;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getRingCacheKey(size, scale, wheelIdx, ringPos, ringCount, compact, wheel) {
+    const themeId = getActiveTheme().id;
+    const matId = getActiveMaterial().id;
+    const cp = deps && deps.state && deps.state.customPalette;
+    const cpKey = cp && cp.enabled && Array.isArray(cp.colors) ? ('1:' + cp.colors.join(',')) : '0';
+    const itemsKey = ((wheel && wheel.items) || [])
+      .map((it) => `${it && it.text ? it.text : ''}:${(it && it.weight) || 1}:${it && it.image ? it.image.length : 0}`)
+      .join('|');
+    return `${size}|${Math.round(scale * 100)}|${wheelIdx}|${ringPos}|${ringCount}|${compact ? 1 : 0}|${themeId}|${matId}|${cpKey}|v${ringCacheVersion}|${itemsKey}`;
+  }
+
+  function getOrBuildRingSprite(key, size, scale, drawFn) {
+    if (ringSpriteCache.has(key)) return ringSpriteCache.get(key);
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(size * scale);
+      cv.height = Math.round(size * scale);
+      const sctx = cv.getContext && cv.getContext('2d');
+      if (
+        !sctx ||
+        typeof sctx.setTransform !== 'function' ||
+        typeof sctx.clearRect !== 'function' ||
+        typeof sctx.save !== 'function' ||
+        typeof sctx.restore !== 'function'
+      ) {
+        return null;
+      }
+      sctx.setTransform(scale, 0, 0, scale, 0, 0);
+      sctx.clearRect(0, 0, size, size);
+      drawFn(sctx);
+      if (ringSpriteCache.size >= 12) {
+        const oldestKey = ringSpriteCache.keys().next().value;
+        ringSpriteCache.delete(oldestKey);
+      }
+      ringSpriteCache.set(key, cv);
+      return cv;
+    } catch (_) {
+      return null;
+    }
+  }
 
   function parseHexRgb(hex) {
     const raw = String(hex || '#6366f1').replace('#', '').trim();
@@ -498,6 +561,7 @@
     const entry = { img: new Image(), loaded: false, error: false };
     entry.img.onload = () => {
       entry.loaded = true;
+      ringCacheVersion++;
       drawWheel();
     };
     entry.img.onerror = () => {
@@ -1596,13 +1660,8 @@
     c.save();
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
-    const woodCanvas = material.id === 'wood' ? getWoodBaseCanvas() : null;
-    if (woodCanvas && typeof c.createPattern === 'function') {
-      const wpat = c.createPattern(woodCanvas, 'repeat');
-      c.fillStyle = wpat || rimGrad;
-    } else {
-      c.fillStyle = rimGrad;
-    }
+    const woodPat = material.id === 'wood' ? getWoodBasePattern(c) : null;
+    c.fillStyle = woodPat || rimGrad;
     c.fill();
     if (material.id === 'wood') {
       // Polished brass inlay lip
@@ -1727,33 +1786,84 @@
         }
       } else {
         const slices = getSlices(wheel.items);
-        drawRingSegments({
-          c,
-          size,
-          cx,
-          cy,
-          rInner: spec.rInner,
-          rOuter: spec.rOuter,
-          items: wheel.items,
-          slices,
-          angle: state.angles[wheelIdx],
-          wheelIdx,
-          highlightIdx: state.highlights[wheelIdx],
-          ringPos: r,
-          ringCount,
-          isCompact: compact,
-        });
-        drawRingPins(
-          c,
-          cx,
-          cy,
-          spec.pinOrbit,
-          slices,
-          state.angles[wheelIdx],
-          spec.pinR,
-          r === 0 ? (theme.pinFill || '#f8fafc') : accent.text,
-          theme.pinStroke
+        const canUseSprite = Boolean(
+          state.isSpinning &&
+          !state.isCelebrating &&
+          state.highlights[wheelIdx] === -1 &&
+          wheel.items.length >= 2 &&
+          typeof c.drawImage === 'function'
         );
+        let drewSprite = false;
+        if (canUseSprite) {
+          const scale = getEffectiveCanvasScale(size);
+          const cacheKey = getRingCacheKey(size, scale, wheelIdx, r, ringCount, compact, wheel);
+          const sprite = getOrBuildRingSprite(cacheKey, size, scale, (sctx) => {
+            drawRingSegments({
+              c: sctx,
+              size,
+              cx,
+              cy,
+              rInner: spec.rInner,
+              rOuter: spec.rOuter,
+              items: wheel.items,
+              slices,
+              angle: 0,
+              wheelIdx,
+              highlightIdx: -1,
+              ringPos: r,
+              ringCount,
+              isCompact: compact,
+            });
+            drawRingPins(
+              sctx,
+              cx,
+              cy,
+              spec.pinOrbit,
+              slices,
+              0,
+              spec.pinR,
+              r === 0 ? (theme.pinFill || '#f8fafc') : accent.text,
+              theme.pinStroke
+            );
+          });
+          if (sprite) {
+            c.save();
+            c.translate(cx, cy);
+            c.rotate(state.angles[wheelIdx]);
+            c.drawImage(sprite, -cx, -cy, size, size);
+            c.restore();
+            drewSprite = true;
+          }
+        }
+        if (!drewSprite) {
+          drawRingSegments({
+            c,
+            size,
+            cx,
+            cy,
+            rInner: spec.rInner,
+            rOuter: spec.rOuter,
+            items: wheel.items,
+            slices,
+            angle: state.angles[wheelIdx],
+            wheelIdx,
+            highlightIdx: state.highlights[wheelIdx],
+            ringPos: r,
+            ringCount,
+            isCompact: compact,
+          });
+          drawRingPins(
+            c,
+            cx,
+            cy,
+            spec.pinOrbit,
+            slices,
+            state.angles[wheelIdx],
+            spec.pinR,
+            r === 0 ? (theme.pinFill || '#f8fafc') : accent.text,
+            theme.pinStroke
+          );
+        }
       }
     }
 
@@ -1764,8 +1874,8 @@
     c.save();
     c.beginPath();
     c.arc(cx, cy, hubR, 0, Math.PI * 2);
-    if (material.id === 'wood' && getWoodBaseCanvas() && typeof c.createPattern === 'function') {
-      c.fillStyle = c.createPattern(getWoodBaseCanvas(), 'repeat') || theme.hubFill || '#3b1d0a';
+    if (material.id === 'wood') {
+      c.fillStyle = getWoodBasePattern(c) || theme.hubFill || '#3b1d0a';
     } else if (material.id === 'metal') {
       const hg = c.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
       hg.addColorStop(0, '#475569');
@@ -2319,5 +2429,6 @@
     getZoneForWheel,
     computeTargetAngle,
     launchConfetti,
+    clearRingSpriteCache: () => ringSpriteCache.clear(),
   };
 })();

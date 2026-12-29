@@ -47,7 +47,17 @@
     statsWheelIdx: 0,
     simStats: null,
     audioBankState: { bank: [], assigned: { tick: null, win: null, complete: null } },
-    liveRoom: { active: false, code: '', lastSyncAt: 0, lastError: '', channel: null, pushTimer: null },
+    liveRoom: {
+      active: false,
+      code: '',
+      lastSyncAt: 0,
+      lastError: '',
+      channel: null,
+      pushTimer: null,
+      cloudInFlight: false,
+      pendingCloudPayload: null,
+      activeSpinEvent: null,
+    },
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
     editingWheelIdx: 0, // 0..5
@@ -375,7 +385,7 @@
     STORAGE.saveState(state);
     triggerRuletaAutoSave();
     if (state.liveRoom && state.liveRoom.active) {
-      broadcastLiveRoom(null, false);
+      broadcastLiveRoom(undefined, false);
     }
   }
 
@@ -1113,9 +1123,8 @@
       }
     }
 
-    updateUI();
     if (state.liveRoom && state.liveRoom.active) {
-      broadcastLiveRoom({
+      const spinEvent = {
         id: 'spin_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
         startedAt: Date.now(),
         spinTarget,
@@ -1123,8 +1132,11 @@
         durations: state.anims.slice(0, state.wheelCount).map((a) => (a.active ? a.duration : 0)),
         startAngles: state.anims.slice(0, state.wheelCount).map((a) => a.start),
         targetAngles: state.anims.slice(0, state.wheelCount).map((a) => a.target),
-      }, true);
+      };
+      state.liveRoom.activeSpinEvent = spinEvent;
+      broadcastLiveRoom(spinEvent, true);
     }
+    updateUI();
     requestAnimationFrame(animateSpin);
   }
 
@@ -1320,6 +1332,7 @@
     renderResults();
     if (state.activeTab === 'stats') renderStatsPanel();
     if (state.liveRoom && state.liveRoom.active) {
+      state.liveRoom.activeSpinEvent = null;
       broadcastLiveRoom(null, true);
     }
     AUDIO.playWin();
@@ -3063,6 +3076,11 @@
     if (!isAdminMode() || !window.RDEV_CLOUD || !window.RDEV_CLOUD.isConfigured() || typeof fetch !== 'function') {
       return { ok: false, skipped: true };
     }
+    if (state.liveRoom.cloudInFlight) {
+      state.liveRoom.pendingCloudPayload = { code, payload };
+      return { ok: true, queued: true };
+    }
+    state.liveRoom.cloudInFlight = true;
     try {
       const res = await fetch(window.RDEV_CLOUD.CLOUD_URL, {
         method: 'POST',
@@ -3090,13 +3108,23 @@
       state.liveRoom.lastError = String((err && err.message) || err);
       if (el.liveRoomSyncNote) el.liveRoomSyncNote.textContent = 'Solo local (error de red)';
       return { ok: false, error: state.liveRoom.lastError };
+    } finally {
+      state.liveRoom.cloudInFlight = false;
+      const next = state.liveRoom.pendingCloudPayload;
+      if (next && state.liveRoom.active) {
+        state.liveRoom.pendingCloudPayload = null;
+        pushLiveRoomToCloud(next.code, next.payload);
+      }
     }
   }
 
   function broadcastLiveRoom(spinEvent, immediate = false) {
     if (!state.liveRoom.active || !state.liveRoom.code) return false;
     const code = state.liveRoom.code;
-    const payload = STORAGE.buildLiveRoomPayload(state, code, spinEvent);
+    const evToSend = spinEvent === undefined
+      ? (state.isSpinning ? state.liveRoom.activeSpinEvent : null)
+      : spinEvent;
+    const payload = STORAGE.buildLiveRoomPayload(state, code, evToSend);
     STORAGE.saveLocalLiveRoom(code, payload);
     if (state.liveRoom.channel) {
       try { state.liveRoom.channel.postMessage(payload); } catch (_) {}
@@ -3112,9 +3140,10 @@
         state.liveRoom.pushTimer = setTimeout(() => {
           state.liveRoom.pushTimer = null;
           if (state.liveRoom.active && state.liveRoom.code === code) {
-            pushLiveRoomToCloud(code, STORAGE.buildLiveRoomPayload(state, code, null));
+            const latestEv = state.isSpinning ? state.liveRoom.activeSpinEvent : null;
+            pushLiveRoomToCloud(code, STORAGE.buildLiveRoomPayload(state, code, latestEv));
           }
-        }, 550);
+        }, 250);
       }
     } else if (el.liveRoomSyncNote) {
       el.liveRoomSyncNote.textContent = 'Sincronizado local · ' + getTimeStr();
@@ -3133,7 +3162,19 @@
     state.liveRoom.active = true;
     state.liveRoom.lastError = '';
     if (typeof BroadcastChannel === 'function') {
-      try { state.liveRoom.channel = new BroadcastChannel('rdev_ruleta_live_' + code); } catch (_) {}
+      try {
+        state.liveRoom.channel = new BroadcastChannel('rdev_ruleta_live_' + code);
+        state.liveRoom.channel.onmessage = (ev) => {
+          if (ev && ev.data && ev.data.type === 'ruleta_live_hello' && state.liveRoom.active) {
+            const snap = STORAGE.buildLiveRoomPayload(
+              state,
+              state.liveRoom.code,
+              state.isSpinning ? state.liveRoom.activeSpinEvent : null
+            );
+            try { state.liveRoom.channel.postMessage(snap); } catch (_) {}
+          }
+        };
+      } catch (_) {}
     }
     updateLiveHostIndicator();
     broadcastLiveRoom(null, true);
@@ -3151,6 +3192,8 @@
       state.liveRoom.channel = null;
     }
     state.liveRoom.active = false;
+    state.liveRoom.activeSpinEvent = null;
+    state.liveRoom.pendingCloudPayload = null;
     updateLiveHostIndicator();
     renderLiveRoomModal();
     return true;
