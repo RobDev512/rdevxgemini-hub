@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.5 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TIER LIST MAKER v2.0 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Tier Lists colaborativas y votación comunitaria con promedio en vivo (live.html)
  * - Modo Presentación paso a paso (revelar con suspense y clasificar en directo)
  * - Importar/exportar packs completos de plantillas con imágenes (.tierpack.json) y enlaces #tpl=
  * - Etiquetas en chips, búsqueda/filtro en vivo, notas por tarjeta y comparación A vs B
@@ -22,6 +23,7 @@
   const PACKS = window.TIER_PACKS;
   const COMPARE = window.TIER_COMPARE;
   const PRESENT = window.TIER_PRESENT;
+  const COLLAB = window.TIER_COLLAB;
   let library = STORAGE.getDefaultLibrary();
   let state = STORAGE.getActiveList(library);
   let draggedInfo = null; // { zoneId, itemId }
@@ -42,6 +44,13 @@
   let cmpListBId = '';
   let presentState = null;
   let presentAutoTimer = null;
+  let collabRoomCode = '';
+  let collabRoomClosed = false;
+  let collabVotes = [];
+  let collabIncludeHost = true;
+  let collabChannel = null;
+  let collabAutoTimer = null;
+  let collabOrgMode = 'login';
 
   const el = {
     editableTitle: document.getElementById('editable-title'),
@@ -49,6 +58,8 @@
     libraryCountBadge: document.getElementById('library-count-badge'),
     openTemplatesBtn: document.getElementById('open-templates-btn'),
     openPresentBtn: document.getElementById('open-present-btn'),
+    openCollabBtn: document.getElementById('open-collab-btn'),
+    collabLiveDot: document.getElementById('collab-live-dot'),
     openCompareBtn: document.getElementById('open-compare-btn'),
     exportPngBtn: document.getElementById('export-png-btn'),
     copyWhatsappBtn: document.getElementById('copy-whatsapp-btn'),
@@ -221,6 +232,35 @@
     presRevealAllBtn: document.getElementById('pres-reveal-all-btn'),
     presResetBtn: document.getElementById('pres-reset-btn'),
 
+    collabModal: document.getElementById('collab-modal'),
+    collabCloseX: document.getElementById('collab-close-x'),
+    collabDoneBtn: document.getElementById('collab-done-btn'),
+    collabStatusPill: document.getElementById('collab-status-pill'),
+    collabCodeDisplay: document.getElementById('collab-code-display'),
+    collabStartBtn: document.getElementById('collab-start-btn'),
+    collabCopyLinkBtn: document.getElementById('collab-copy-link-btn'),
+    collabOpenLiveLink: document.getElementById('collab-open-live-link'),
+    collabActiveActions: document.getElementById('collab-active-actions'),
+    collabIncludeHostToggle: document.getElementById('collab-include-host-toggle'),
+    collabToggleCloseBtn: document.getElementById('collab-toggle-close-btn'),
+    collabStopBtn: document.getElementById('collab-stop-btn'),
+    collabOrgBox: document.getElementById('collab-org-box'),
+    collabOrgStatus: document.getElementById('collab-org-status'),
+    collabOrgModeLogin: document.getElementById('collab-org-mode-login'),
+    collabOrgModeReg: document.getElementById('collab-org-mode-reg'),
+    collabOrgLogoutBtn: document.getElementById('collab-org-logout-btn'),
+    collabOrgForm: document.getElementById('collab-org-form'),
+    collabOrgUser: document.getElementById('collab-org-user'),
+    collabOrgPass: document.getElementById('collab-org-pass'),
+    collabOrgDisplay: document.getElementById('collab-org-display'),
+    collabOrgSubmitBtn: document.getElementById('collab-org-submit-btn'),
+    collabVotersSummary: document.getElementById('collab-voters-summary'),
+    collabVotersList: document.getElementById('collab-voters-list'),
+    collabApplyAvgBtn: document.getElementById('collab-apply-avg-btn'),
+    collabSaveAvgListBtn: document.getElementById('collab-save-avg-list-btn'),
+    collabImportCodesInput: document.getElementById('collab-import-codes-input'),
+    collabImportCodesBtn: document.getElementById('collab-import-codes-btn'),
+
     toastContainer: document.getElementById('toast-container'),
   };
 
@@ -331,6 +371,9 @@
         },
         2400
       );
+    }
+    if (collabRoomCode && COLLAB) {
+      scheduleCollabRepublish();
     }
   }
 
@@ -1475,6 +1518,205 @@
   function closeDataModal() {
     el.dataModal.classList.add('hidden');
     el.dataModal.classList.remove('flex');
+  }
+
+  // =========================================================================
+  // v2.0 · SALAS COLABORATIVAS Y VOTACIÓN COMUNITARIA EN VIVO
+  // =========================================================================
+  function getCollabPayload() {
+    return COLLAB.buildRoomPayload(state, {
+      roomCode: collabRoomCode,
+      roomClosed: collabRoomClosed,
+      votes: collabVotes,
+      includeHostVote: collabIncludeHost,
+    });
+  }
+
+  function bindCollabChannel(code) {
+    if (collabChannel && typeof collabChannel.close === 'function') {
+      try { collabChannel.close(); } catch (_) {}
+    }
+    collabChannel = COLLAB ? COLLAB.createChannel(code) : null;
+    if (!collabChannel) return;
+    collabChannel.onmessage = function (ev) {
+      const msg = ev && ev.data;
+      if (!msg || msg.roomCode !== collabRoomCode) return;
+      if (msg.type === 'tierlist_vote_submit' && msg.vote) {
+        collabVotes = COLLAB.mergeVote(collabVotes, msg.vote, state.tiers.length);
+        renderCollabModal();
+        scheduleCollabRepublish();
+        showToast('Nuevo voto recibido de ' + (msg.vote.voterName || 'Invitado'));
+      }
+    };
+  }
+
+  function scheduleCollabRepublish() {
+    if (!COLLAB || !collabRoomCode) return;
+    if (collabAutoTimer) clearTimeout(collabAutoTimer);
+    collabAutoTimer = setTimeout(async function () {
+      if (!collabRoomCode) return;
+      await COLLAB.publishRoom(collabRoomCode, getCollabPayload(), collabChannel);
+      renderCollabModal();
+    }, 900);
+  }
+
+  function setCollabOrgMode(mode) {
+    collabOrgMode = mode === 'register' ? 'register' : 'login';
+    const isReg = collabOrgMode === 'register';
+    if (el.collabOrgModeLogin) el.collabOrgModeLogin.classList.toggle('is-active', !isReg);
+    if (el.collabOrgModeReg) el.collabOrgModeReg.classList.toggle('is-active', isReg);
+    if (el.collabOrgDisplay) el.collabOrgDisplay.classList.toggle('hidden', !isReg);
+    if (el.collabOrgSubmitBtn) el.collabOrgSubmitBtn.textContent = isReg ? 'Crear cuenta' : 'Conectar cuenta';
+  }
+
+  function renderCollabModal() {
+    if (!COLLAB) return;
+    const hasRoom = Boolean(collabRoomCode);
+    if (el.collabLiveDot) el.collabLiveDot.classList.toggle('hidden', !hasRoom);
+    if (el.collabCodeDisplay) el.collabCodeDisplay.textContent = hasRoom ? collabRoomCode : '—';
+    if (el.collabStatusPill) {
+      if (!hasRoom) {
+        el.collabStatusPill.className = 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300';
+        el.collabStatusPill.textContent = 'Sin sala';
+      } else if (collabRoomClosed) {
+        el.collabStatusPill.className = 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200';
+        el.collabStatusPill.textContent = 'Cerrada';
+      } else {
+        el.collabStatusPill.className = 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-200';
+        el.collabStatusPill.textContent = COLLAB.hasEditorSession() ? 'En vivo · Nube' : 'En vivo · Local';
+      }
+    }
+    if (el.collabStartBtn) el.collabStartBtn.textContent = hasRoom ? 'Sincronizar ahora' : 'Publicar sala';
+    if (el.collabCopyLinkBtn) el.collabCopyLinkBtn.classList.toggle('hidden', !hasRoom);
+    if (el.collabOpenLiveLink) {
+      el.collabOpenLiveLink.classList.toggle('hidden', !hasRoom);
+      if (hasRoom) el.collabOpenLiveLink.href = COLLAB.buildLiveUrl(collabRoomCode, window.location.href);
+    }
+    if (el.collabActiveActions) el.collabActiveActions.classList.toggle('hidden', !hasRoom);
+    if (el.collabIncludeHostToggle) el.collabIncludeHostToggle.checked = collabIncludeHost;
+    if (el.collabToggleCloseBtn) el.collabToggleCloseBtn.textContent = collabRoomClosed ? 'Reabrir votación' : 'Cerrar votación';
+
+    // Org session UI
+    const isMaster = COLLAB.isMasterAdmin();
+    const org = COLLAB.getOrgUser();
+    if (el.collabOrgBox) el.collabOrgBox.classList.toggle('hidden', isMaster);
+    if (el.collabOrgForm) el.collabOrgForm.classList.toggle('hidden', Boolean(org));
+    if (el.collabOrgLogoutBtn) el.collabOrgLogoutBtn.classList.toggle('hidden', !org);
+    if (el.collabOrgModeLogin) el.collabOrgModeLogin.classList.toggle('hidden', Boolean(org));
+    if (el.collabOrgModeReg) el.collabOrgModeReg.classList.toggle('hidden', Boolean(org));
+    if (el.collabOrgStatus) {
+      el.collabOrgStatus.textContent = org
+        ? ('Conectado como ' + (org.displayName || org.username) + ' · Tus salas se sincronizan en Google Sheets.')
+        : 'Sin sesión se sincroniza al instante en este navegador y por códigos de voto.';
+    }
+
+    // Consensus summary
+    const items = COLLAB.extractAllItems(state);
+    const consensus = COLLAB.computeCommunityAverage(state.tiers, items, collabVotes, { includeHostVote: collabIncludeHost });
+    if (el.collabVotersSummary) {
+      el.collabVotersSummary.textContent = consensus.totalVoters + (consensus.totalVoters === 1 ? ' votante' : ' votantes') + ' · ' + consensus.totalBallots + ' votos';
+    }
+    if (el.collabVotersList) {
+      if (!consensus.ballots.length) {
+        el.collabVotersList.innerHTML = '<span class="text-[11px] text-slate-500">Comparte el enlace o importa códigos TLVOTE1:... para ver votos aquí.</span>';
+      } else {
+        el.collabVotersList.innerHTML = consensus.ballots.map(function (b) {
+          return '<span class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200">' +
+            escapeHtml(b.voterName || 'Invitado') + ' <span class="text-emerald-300">(' + Object.keys(b.rankings || {}).length + ')</span></span>';
+        }).join('');
+      }
+    }
+    const canApply = consensus.totalBallots > 0;
+    if (el.collabApplyAvgBtn) el.collabApplyAvgBtn.disabled = !canApply;
+    if (el.collabSaveAvgListBtn) el.collabSaveAvgListBtn.disabled = !canApply;
+  }
+
+  function openCollabModal() {
+    if (!COLLAB || !el.collabModal) return;
+    closeListSwitcherMenu();
+    renderCollabModal();
+    el.collabModal.classList.remove('hidden');
+    el.collabModal.classList.add('flex');
+  }
+
+  function closeCollabModal() {
+    if (!el.collabModal) return;
+    el.collabModal.classList.add('hidden');
+    el.collabModal.classList.remove('flex');
+  }
+
+  async function publishOrSyncCollabRoom() {
+    if (!COLLAB) return;
+    if (!collabRoomCode) {
+      collabRoomCode = COLLAB.generateRoomCode();
+      collabRoomClosed = false;
+      bindCollabChannel(collabRoomCode);
+    }
+    const payload = getCollabPayload();
+    const res = await COLLAB.publishRoom(collabRoomCode, payload, collabChannel);
+    COLLAB.setActiveRoom(collabRoomCode);
+    renderCollabModal();
+    if (res && res.cloudSynced) {
+      showToast('Sala publicada en la nube: ' + collabRoomCode);
+    } else if (res && res.localOnly) {
+      showToast('Sala activa localmente: ' + collabRoomCode);
+    } else {
+      showToast((res && res.error) || 'No se pudo sincronizar la sala.');
+    }
+  }
+
+  function importCollabVoteCodes(rawText) {
+    if (!COLLAB) return 0;
+    const decoded = COLLAB.decodeVoteCode(rawText, state.tiers.length);
+    if (!decoded.length) {
+      showToast('No se encontraron códigos TLVOTE1 válidos.');
+      return 0;
+    }
+    decoded.forEach(function (entry) {
+      collabVotes = COLLAB.mergeVote(collabVotes, entry.vote, state.tiers.length);
+    });
+    if (collabRoomCode) scheduleCollabRepublish();
+    renderCollabModal();
+    showToast(decoded.length + (decoded.length === 1 ? ' voto sumado.' : ' votos sumados.'));
+    return decoded.length;
+  }
+
+  function applyCommunityAverageToBoard(asNewList) {
+    if (!COLLAB) return;
+    const items = COLLAB.extractAllItems(state);
+    const consensus = COLLAB.computeCommunityAverage(state.tiers, items, collabVotes, { includeHostVote: collabIncludeHost });
+    if (!consensus.totalBallots) {
+      showToast('Aún no hay votos para calcular el promedio.');
+      return;
+    }
+    if (asNewList) {
+      if (library.lists.length >= STORAGE.MAX_LISTS) {
+        showToast('Límite de biblioteca alcanzado (' + STORAGE.MAX_LISTS + ').');
+        return;
+      }
+      const created = STORAGE.createNewList({
+        title: ((state.title || 'Tier List') + ' · Comunidad').slice(0, 60),
+        category: state.category || 'General',
+        cardStyle: state.cardStyle,
+        tiers: consensus.consensusTiers,
+        pool: consensus.unvotedItems,
+      });
+      library.lists.unshift(created);
+      library.activeListId = created.id;
+      state = created;
+      resetTierHistory();
+      saveState();
+      renderAll();
+      closeCollabModal();
+      showToast('Nueva lista creada con el promedio comunitario.');
+      return;
+    }
+    state.tiers = consensus.consensusTiers;
+    state.pool = consensus.unvotedItems;
+    saveState();
+    renderAll();
+    closeCollabModal();
+    showToast('Promedio comunitario aplicado al tablero.');
   }
 
   function isPresentationOpen() {
@@ -2674,6 +2916,110 @@
       });
     }
 
+    // Sala Colaborativa y Votación en Vivo (v2.0)
+    if (el.openCollabBtn) el.openCollabBtn.addEventListener('click', openCollabModal);
+    if (el.collabCloseX) el.collabCloseX.addEventListener('click', closeCollabModal);
+    if (el.collabDoneBtn) el.collabDoneBtn.addEventListener('click', closeCollabModal);
+    if (el.collabStartBtn) el.collabStartBtn.addEventListener('click', publishOrSyncCollabRoom);
+    if (el.collabCopyLinkBtn) {
+      el.collabCopyLinkBtn.addEventListener('click', function () {
+        if (!collabRoomCode) return;
+        const link = COLLAB.buildLiveUrl(collabRoomCode, window.location.href);
+        STORAGE.copyTextReliable(link).then(function (ok) {
+          if (ok) showToast('Enlace en vivo copiado.');
+        });
+      });
+    }
+    if (el.collabIncludeHostToggle) {
+      el.collabIncludeHostToggle.addEventListener('change', function () {
+        collabIncludeHost = Boolean(el.collabIncludeHostToggle.checked);
+        renderCollabModal();
+        if (collabRoomCode) scheduleCollabRepublish();
+      });
+    }
+    if (el.collabToggleCloseBtn) {
+      el.collabToggleCloseBtn.addEventListener('click', async function () {
+        if (!collabRoomCode) return;
+        if (collabRoomClosed) {
+          const res = await COLLAB.reopenRoom(collabRoomCode, getCollabPayload(), collabChannel);
+          collabRoomClosed = false;
+          showToast(res && res.cloudSynced ? 'Votación reabierta.' : 'Votación reabierta localmente.');
+        } else {
+          const res = await COLLAB.closeRoom(collabRoomCode, getCollabPayload(), collabChannel);
+          collabRoomClosed = true;
+          showToast(res && res.cloudSynced ? 'Votación cerrada.' : 'Votación cerrada localmente.');
+        }
+        renderCollabModal();
+      });
+    }
+    if (el.collabStopBtn) {
+      el.collabStopBtn.addEventListener('click', function () {
+        if (collabAutoTimer) { clearTimeout(collabAutoTimer); collabAutoTimer = null; }
+        if (collabChannel && typeof collabChannel.close === 'function') {
+          try { collabChannel.close(); } catch (_) {}
+        }
+        collabChannel = null;
+        collabRoomCode = '';
+        collabRoomClosed = false;
+        COLLAB.setActiveRoom('');
+        renderCollabModal();
+        showToast('Sala desconectada.');
+      });
+    }
+    if (el.collabOrgModeLogin) el.collabOrgModeLogin.addEventListener('click', function () { setCollabOrgMode('login'); });
+    if (el.collabOrgModeReg) el.collabOrgModeReg.addEventListener('click', function () { setCollabOrgMode('register'); });
+    if (el.collabOrgLogoutBtn) {
+      el.collabOrgLogoutBtn.addEventListener('click', function () {
+        COLLAB.logoutOrg();
+        renderCollabModal();
+        showToast('Sesión de organizador cerrada.');
+      });
+    }
+    if (el.collabOrgForm) {
+      el.collabOrgForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const u = el.collabOrgUser ? el.collabOrgUser.value.trim() : '';
+        const p = el.collabOrgPass ? el.collabOrgPass.value : '';
+        const d = el.collabOrgDisplay ? el.collabOrgDisplay.value.trim() : '';
+        if (!u || !p) { showToast('Ingresa usuario y contraseña.'); return; }
+        const res = collabOrgMode === 'register'
+          ? await COLLAB.registerOrg(u, d || u, p)
+          : await COLLAB.loginOrg(u, p);
+        if (res && res.ok) {
+          if (el.collabOrgPass) el.collabOrgPass.value = '';
+          renderCollabModal();
+          showToast('Cuenta conectada: ' + (res.user.displayName || res.user.username));
+        } else {
+          showToast((res && res.error) || 'No se pudo autenticar.');
+        }
+      });
+    }
+    if (el.collabImportCodesBtn) {
+      el.collabImportCodesBtn.addEventListener('click', function () {
+        const raw = el.collabImportCodesInput ? el.collabImportCodesInput.value : '';
+        if (importCollabVoteCodes(raw) > 0 && el.collabImportCodesInput) {
+          el.collabImportCodesInput.value = '';
+        }
+      });
+    }
+    if (el.collabApplyAvgBtn) el.collabApplyAvgBtn.addEventListener('click', function () { applyCommunityAverageToBoard(false); });
+    if (el.collabSaveAvgListBtn) el.collabSaveAvgListBtn.addEventListener('click', function () { applyCommunityAverageToBoard(true); });
+
+    window.addEventListener('storage', function (e) {
+      if (!COLLAB || !collabRoomCode) return;
+      if (e.key === COLLAB.LOCAL_ROOM_PREFIX + collabRoomCode && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && parsed.app === 'tierlist' && Array.isArray(parsed.votes)) {
+            parsed.votes.forEach(function (v) {
+              collabVotes = COLLAB.mergeVote(collabVotes, v, state.tiers.length);
+            });
+            renderCollabModal();
+          }
+        } catch (_) {}
+      }
+    });
+
     document.addEventListener('keydown', function (e) {
       if (isPresentationOpen()) {
         if (e.key === 'Escape') {
@@ -2711,6 +3057,7 @@
       }
       if (e.key === 'Escape') {
         if (el.listSwitcherMenu && !el.listSwitcherMenu.classList.contains('hidden')) closeListSwitcherMenu();
+        else if (el.collabModal && !el.collabModal.classList.contains('hidden')) closeCollabModal();
         else if (el.compareModal && !el.compareModal.classList.contains('hidden')) closeCompareModal();
         else if (el.exportModal && !el.exportModal.classList.contains('hidden')) closeExportModal();
         else if (el.templatesModal && !el.templatesModal.classList.contains('hidden')) closeTemplatesModal();
@@ -2754,14 +3101,36 @@
     }
     if (isAdminMode()) syncFromCloud(false);
 
-    // Detectar plantilla compartida por enlace (#tpl=)
-    if (PACKS && window.location && window.location.hash && window.location.hash.indexOf('#tpl=') === 0) {
-      const sharedTpl = PACKS.decodeCompactTemplateHash(window.location.hash);
-      if (sharedTpl) {
-        const stats = PACKS.computePackStats([sharedTpl]);
-        openTemplatesModal();
-        showPackImportPreview({ name: sharedTpl.name, author: '', description: sharedTpl.description, templates: [sharedTpl] }, stats);
+    // Detectar plantilla compartida (#tpl=) o voto remoto (#vote=)
+    if (window.location && window.location.hash) {
+      if (COLLAB && window.location.hash.indexOf('#vote=') === 0) {
+        openCollabModal();
+        importCollabVoteCodes(window.location.hash);
         try { window.history.replaceState({}, '', window.location.pathname + window.location.search); } catch (_) {}
+      } else if (PACKS && window.location.hash.indexOf('#tpl=') === 0) {
+        const sharedTpl = PACKS.decodeCompactTemplateHash(window.location.hash);
+        if (sharedTpl) {
+          const stats = PACKS.computePackStats([sharedTpl]);
+          openTemplatesModal();
+          showPackImportPreview({ name: sharedTpl.name, author: '', description: sharedTpl.description, templates: [sharedTpl] }, stats);
+          try { window.history.replaceState({}, '', window.location.pathname + window.location.search); } catch (_) {}
+        }
+      }
+    }
+
+    // Restaurar sala colaborativa activa si existe en caché
+    if (COLLAB) {
+      const savedCode = COLLAB.getActiveRoom();
+      if (savedCode) {
+        collabRoomCode = savedCode;
+        const cached = COLLAB.readLocal(savedCode);
+        if (cached && cached.app === 'tierlist') {
+          collabRoomClosed = Boolean(cached.roomClosed);
+          collabVotes = Array.isArray(cached.votes) ? cached.votes : [];
+          collabIncludeHost = cached.includeHostVote !== false;
+        }
+        bindCollabChannel(savedCode);
+        renderCollabModal();
       }
     }
   }

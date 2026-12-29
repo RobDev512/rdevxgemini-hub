@@ -1,7 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.5 · PERSISTENCIA, BIBLIOTECA, PACKS, PRESENTACIÓN Y EXPORTACIÓN PNG HD
- * - localStorage key: rdev_tierlist_v1 (migración automática v1.0–v1.4 -> v1.5)
+ * TIER LIST MAKER v2.0 · PERSISTENCIA, BIBLIOTECA, PACKS, PRESENTACIÓN, COLABORACIÓN Y PNG HD
+ * - localStorage key: rdev_tierlist_v1 (migración automática v1.0–v1.5 -> v2.0)
  * - Biblioteca de hasta 24 Tier Lists guardadas con categorías
  * - Formatos de exportación PNG HD 2x: Auto, 1:1, 16:9, 9:16 + marcas de agua opcionales
  * - Compresión local de imágenes (<= 240px) sin subir nada a servidores externos
@@ -197,7 +197,7 @@ window.TIER_STORAGE = (function () {
   function getDefaultLibrary() {
     const main = getDefaultState();
     return {
-      version: 'v1.5',
+      version: 'v2.0',
       activeListId: main.id,
       exportSettings: getDefaultExportSettings(),
       customTemplates: [],
@@ -230,7 +230,7 @@ window.TIER_STORAGE = (function () {
         ? raw.activeListId
         : lists[0].id;
       return {
-        version: 'v1.5',
+        version: 'v2.0',
         activeListId: activeId,
         exportSettings: exportSettings,
         customTemplates: customTemplates,
@@ -241,7 +241,7 @@ window.TIER_STORAGE = (function () {
     if (Array.isArray(raw.tiers) && raw.tiers.length > 0) {
       const migrated = sanitizeList(raw, 'tl_main');
       return {
-        version: 'v1.5',
+        version: 'v2.0',
         activeListId: migrated.id,
         exportSettings: exportSettings,
         customTemplates: customTemplates,
@@ -267,7 +267,7 @@ window.TIER_STORAGE = (function () {
     try {
       const clean = normalizeLibrary(lib);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 'v1.5',
+        version: 'v2.0',
         activeListId: clean.activeListId,
         exportSettings: clean.exportSettings,
         customTemplates: clean.customTemplates,
@@ -759,14 +759,14 @@ window.TIER_STORAGE = (function () {
     const payload = isLibrary
       ? {
           app: 'tierlist',
-          version: 'v1.5',
+          version: 'v2.0',
           kind: 'library',
           exportedAt: new Date().toISOString(),
           library: normalizeLibrary(stateOrLib),
         }
       : {
           app: 'tierlist',
-          version: 'v1.5',
+          version: 'v2.0',
           kind: 'single',
           exportedAt: new Date().toISOString(),
           state: sanitizeList(stateOrLib, stateOrLib && stateOrLib.id ? stateOrLib.id : makeId('tl', 0)),

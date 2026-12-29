@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tier List Maker v1.5 · RDev × Gemini • Hub</title>
+  <title>Tier List Maker v2.0 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -50,12 +50,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[190px] sm:max-w-[300px]"
             >Mi Tier List</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.5</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Presentación</span>
+              <span>v2.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Colaborativa</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Modo presentación paso a paso (revelar y clasificar en directo), packs, etiquetas, A vs B y Export PNG HD
+            Tier Lists colaborativas y votación comunitaria con promedio en vivo, modo presentación, packs y Export PNG HD
           </p>
         </div>
       </div>
@@ -100,6 +100,17 @@
           aria-label="Modo presentación"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        </button>
+
+        <button
+          id="open-collab-btn"
+          type="button"
+          class="relative w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/28 border border-emerald-400/40 text-emerald-200 transition active:scale-95 shrink-0"
+          title="Sala colaborativa y votación comunitaria con promedio en vivo"
+          aria-label="Votación colaborativa en vivo"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span id="collab-live-dot" class="collab-live-dot hidden"></span>
         </button>
 
         <button
@@ -736,9 +747,101 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL SEGURA: SALA COLABORATIVA Y VOTACIÓN EN VIVO (v2.0)
+       ========================================================================= -->
+  <div id="collab-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Sala colaborativa y votación en vivo">
+    <div class="glass-card animate-pop-in w-full max-w-2xl max-h-[92dvh] rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-emerald-400/40 flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-400"></div>
+      <button id="collab-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar colaboración">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="flex flex-wrap items-center gap-2 pr-10">
+        <h2 class="text-lg sm:text-xl font-black text-white">Sala Colaborativa · Votación en Vivo</h2>
+        <span id="collab-status-pill" class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Sin sala</span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll pr-0.5 space-y-4">
+        <!-- Control de sala -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Código de sala</p>
+              <p id="collab-code-display" class="text-lg font-mono font-black text-cyan-200 tracking-widest">—</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="collab-start-btn" type="button" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 text-xs font-black transition active:scale-95">Publicar sala</button>
+              <button id="collab-copy-link-btn" type="button" class="hidden px-3 py-2 rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold transition">Copiar enlace</button>
+              <a id="collab-open-live-link" href="./live.html" target="_blank" rel="noopener" class="hidden px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-100 text-xs font-extrabold transition">Abrir en vivo</a>
+            </div>
+          </div>
+
+          <div id="collab-active-actions" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="collab-include-host-toggle" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded cursor-pointer" />
+              <span class="text-xs font-bold text-slate-200">Incluir mi clasificación en el promedio comunitario</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button id="collab-toggle-close-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-extrabold transition">Cerrar votación</button>
+              <button id="collab-stop-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-extrabold transition">Desconectar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cuenta de Organizador opcional (para sincronizar en la nube sin Admin Maestro) -->
+        <div id="collab-org-box" class="p-3.5 rounded-2xl bg-slate-950/75 border border-indigo-500/25 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Sincronización en la nube (Opcional)</p>
+              <p id="collab-org-status" class="text-[11px] text-slate-400">Sin sesión se sincroniza al instante en este navegador y por códigos de voto.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="collab-org-mode-login" type="button" class="cat-filter-pill is-active">Entrar</button>
+              <button id="collab-org-mode-reg" type="button" class="cat-filter-pill">Crear cuenta</button>
+              <button id="collab-org-logout-btn" type="button" class="hidden px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[10px] font-bold transition">Salir</button>
+            </div>
+          </div>
+          <form id="collab-org-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="collab-org-user" type="text" maxlength="24" placeholder="Usuario..." autocomplete="username" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+            <input id="collab-org-pass" type="password" placeholder="Contraseña..." autocomplete="current-password" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+            <input id="collab-org-display" type="text" maxlength="36" placeholder="Nombre visible..." class="hidden px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+            <button id="collab-org-submit-btn" type="submit" class="px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/45 text-indigo-100 text-xs font-extrabold transition">Conectar cuenta</button>
+          </form>
+        </div>
+
+        <!-- Resumen de votos y promedio comunitario -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs font-black text-white">Promedio comunitario en vivo</p>
+            <span id="collab-voters-summary" class="text-[11px] font-extrabold text-emerald-300 tabular-nums">0 votantes · 0 votos</span>
+          </div>
+          <div id="collab-voters-list" class="flex flex-wrap gap-1.5"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button id="collab-apply-avg-btn" type="button" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-xs font-extrabold transition">Aplicar promedio al tablero</button>
+            <button id="collab-save-avg-list-btn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-100 text-xs font-extrabold transition">Guardar promedio como nueva lista</button>
+          </div>
+        </div>
+
+        <!-- Importador de códigos de voto portables -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Importar códigos de voto remotos (TLVOTE1:...)</p>
+          <textarea id="collab-import-codes-input" rows="2" placeholder="Pega uno o varios códigos TLVOTE1:... recibidos por WhatsApp o chat..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-[11px] font-mono text-white placeholder:text-slate-500 resize-y custom-scroll"></textarea>
+          <div class="flex justify-end">
+            <button id="collab-import-codes-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition">Sumar votos</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800/80 flex justify-end">
+        <button id="collab-done-btn" type="button" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-xs transition">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Presentación</span> · RDev × Gemini • Hub · Presentación Paso a Paso, Packs, Comparación A vs B y Export Pro PNG HD
+    <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v2.0 Edición Colaborativa</span> · RDev × Gemini • Hub · Votación en Vivo, Presentación, Packs y Export Pro PNG HD
   </footer>
 
   <!-- Botón flotante circular de regreso al portal -->
@@ -750,6 +853,7 @@
   <script src="./js/packs.js"></script>
   <script src="./js/compare.js"></script>
   <script src="./js/present.js"></script>
+  <script src="./js/collab.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>
 </body>
