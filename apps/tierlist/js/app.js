@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.2 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TIER LIST MAKER v1.3 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Etiquetas, búsqueda/filtro en vivo, notas por tarjeta y comparación A vs B
  * - Estudio de Exportación PNG HD (Auto, 1:1, 16:9, 9:16), fondos y marcas de agua opcionales
  * - Biblioteca de múltiples Tier Lists guardadas con categorías, búsqueda y duplicación
  * - 10 plantillas rápidas (5 escalas y 5 packs listos para clasificar)
@@ -16,6 +17,7 @@
 
   const STORAGE = window.TIER_STORAGE;
   const TEMPLATES = window.TIER_TEMPLATES;
+  const COMPARE = window.TIER_COMPARE;
   let library = STORAGE.getDefaultLibrary();
   let state = STORAGE.getActiveList(library);
   let draggedInfo = null; // { zoneId, itemId }
@@ -23,12 +25,21 @@
   let libSearchQuery = '';
   let libCategoryFilter = 'Todas';
   let tplCategoryFilter = 'Todas';
+  let cardSearchQuery = '';
+  let activeTagFilter = '';
+  let filterHideNonMatches = false;
+  let compareTab = 'duel';
+  let duelScope = 'all';
+  let duelSession = null;
+  let cmpListAId = '';
+  let cmpListBId = '';
 
   const el = {
     editableTitle: document.getElementById('editable-title'),
     openLibraryBtn: document.getElementById('open-library-btn'),
     libraryCountBadge: document.getElementById('library-count-badge'),
     openTemplatesBtn: document.getElementById('open-templates-btn'),
+    openCompareBtn: document.getElementById('open-compare-btn'),
     exportPngBtn: document.getElementById('export-png-btn'),
     copyWhatsappBtn: document.getElementById('copy-whatsapp-btn'),
     resetRanksBtn: document.getElementById('reset-ranks-btn'),
@@ -48,7 +59,43 @@
     quickNewListBtn: document.getElementById('quick-new-list-btn'),
     quickDupListBtn: document.getElementById('quick-dup-list-btn'),
     quickTemplatesBtn: document.getElementById('quick-templates-btn'),
+    quickCompareBtn: document.getElementById('quick-compare-btn'),
     quickLibraryBtn: document.getElementById('quick-library-btn'),
+
+    cardSearchInput: document.getElementById('card-search-input'),
+    cardSearchClear: document.getElementById('card-search-clear'),
+    cardSearchStatus: document.getElementById('card-search-status'),
+    cardFilterModeBtn: document.getElementById('card-filter-mode-btn'),
+    cardTagsBar: document.getElementById('card-tags-bar'),
+
+    compareModal: document.getElementById('compare-modal'),
+    cmpCloseX: document.getElementById('cmp-close-x'),
+    cmpDoneBtn: document.getElementById('cmp-done-btn'),
+    cmpTabDuel: document.getElementById('cmp-tab-duel'),
+    cmpTabLists: document.getElementById('cmp-tab-lists'),
+    cmpPanelDuel: document.getElementById('cmp-panel-duel'),
+    cmpPanelLists: document.getElementById('cmp-panel-lists'),
+    cmpScopeAll: document.getElementById('cmp-scope-all'),
+    cmpScopePool: document.getElementById('cmp-scope-pool'),
+    cmpDuelVotes: document.getElementById('cmp-duel-votes'),
+    cmpDuelReset: document.getElementById('cmp-duel-reset'),
+    cmpDuelEmpty: document.getElementById('cmp-duel-empty'),
+    cmpDuelArena: document.getElementById('cmp-duel-arena'),
+    cmpCardA: document.getElementById('cmp-card-a'),
+    cmpCardB: document.getElementById('cmp-card-b'),
+    cmpPickA: document.getElementById('cmp-pick-a'),
+    cmpPickTie: document.getElementById('cmp-pick-tie'),
+    cmpPickB: document.getElementById('cmp-pick-b'),
+    cmpPickSkip: document.getElementById('cmp-pick-skip'),
+    cmpApplyRankingBtn: document.getElementById('cmp-apply-ranking-btn'),
+    cmpDuelPreview: document.getElementById('cmp-duel-preview'),
+    cmpListARow: document.getElementById('cmp-list-a-row'),
+    cmpListBRow: document.getElementById('cmp-list-b-row'),
+    cmpAffinityVal: document.getElementById('cmp-affinity-val'),
+    cmpCommonCount: document.getElementById('cmp-common-count'),
+    cmpExactCount: document.getElementById('cmp-exact-count'),
+    cmpDiffCount: document.getElementById('cmp-diff-count'),
+    cmpListsResults: document.getElementById('cmp-lists-results'),
 
     libraryModal: document.getElementById('library-modal'),
     libCloseX: document.getElementById('lib-close-x'),
@@ -88,6 +135,9 @@
     quickRankModal: document.getElementById('quick-rank-modal'),
     qrCloseX: document.getElementById('qr-close-x'),
     qrTextInput: document.getElementById('qr-text-input'),
+    qrTagsInput: document.getElementById('qr-tags-input'),
+    qrExistingTags: document.getElementById('qr-existing-tags'),
+    qrNoteInput: document.getElementById('qr-note-input'),
     qrTiersGrid: document.getElementById('qr-tiers-grid'),
     qrSaveTextBtn: document.getElementById('qr-save-text-btn'),
     qrDeleteBtn: document.getElementById('qr-delete-btn'),
@@ -421,6 +471,9 @@
     if (!found) return false;
     library.activeListId = found.id;
     state = found;
+    cardSearchQuery = '';
+    activeTagFilter = '';
+    if (el.cardSearchInput) el.cardSearchInput.value = '';
     resetTierHistory();
     STORAGE.saveLibrary(library);
     closeListSwitcherMenu();
@@ -549,23 +602,91 @@
 
   function buildCardHtml(item, zoneId) {
     const isPill = state.cardStyle === 'pill';
-    const cls = 'tier-card ' + (isPill ? 'is-pill' : 'is-square');
+    const isFilterActive = Boolean(cardSearchQuery.trim() || activeTagFilter);
+    const matched = !isFilterActive || !COMPARE || COMPARE.matchesItemFilter(item, cardSearchQuery, activeTagFilter);
+    if (isFilterActive && filterHideNonMatches && !matched) return '';
+
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const noteText = typeof item.note === 'string' ? item.note.trim() : '';
+    const filterCls = isFilterActive ? (matched ? ' is-filter-match' : ' is-filter-dim') : '';
+    const cls = 'tier-card ' + (isPill ? 'is-pill' : 'is-square') + filterCls;
     const bgStyle = item.image ? '' : (' style="background:' + escapeHtml(item.color || '#1e293b') + ';"');
+
+    const titleParts = [item.text || 'Tarjeta'];
+    if (tags.length) titleParts.push('Etiquetas: ' + tags.join(', '));
+    if (noteText) titleParts.push('Nota: ' + noteText);
+    const tooltip = titleParts.join(' · ');
+
+    const noteBadge = noteText ? '<span class="card-note-dot" aria-hidden="true"></span>' : '';
+    const tagMini = (!isPill && tags.length) ? '<span class="card-tag-mini">' + escapeHtml(tags[0]) + '</span>' : '';
+
     let inner = '';
     if (isPill) {
       inner = (item.image ? '<img src="' + item.image + '" alt="" />' : '') +
-              '<span class="card-text-only">' + escapeHtml(item.text || 'Imagen') + '</span>';
+              '<span class="card-text-only">' + escapeHtml(item.text || 'Imagen') + '</span>' +
+              noteBadge;
     } else if (item.image) {
       inner = '<img src="' + item.image + '" alt="" />' +
+              tagMini +
+              noteBadge +
               (item.text ? '<span class="card-caption-overlay">' + escapeHtml(item.text) + '</span>' : '');
     } else {
-      inner = '<span class="card-text-only">' + escapeHtml(item.text || '') + '</span>';
+      inner = tagMini + noteBadge + '<span class="card-text-only">' + escapeHtml(item.text || '') + '</span>';
     }
     return (
-      '<div class="' + cls + '" draggable="true" data-card-id="' + escapeHtml(item.id) + '" data-zone-id="' + escapeHtml(zoneId) + '"' + bgStyle + ' title="Arrastra para mover o haz clic para opciones">' +
+      '<div class="' + cls + '" draggable="true" data-card-id="' + escapeHtml(item.id) + '" data-zone-id="' + escapeHtml(zoneId) + '"' + bgStyle + ' title="' + escapeHtml(tooltip) + '">' +
         inner +
       '</div>'
     );
+  }
+
+  function renderFilterBar() {
+    const allTags = COMPARE ? COMPARE.collectAllTags(state) : [];
+    if (activeTagFilter && !allTags.some(function (t) { return t.key === activeTagFilter; })) {
+      activeTagFilter = '';
+    }
+    if (el.cardSearchClear) el.cardSearchClear.classList.toggle('hidden', !cardSearchQuery);
+    if (el.cardFilterModeBtn) {
+      el.cardFilterModeBtn.textContent = filterHideNonMatches ? 'Ocultar resto' : 'Resaltar';
+      el.cardFilterModeBtn.classList.toggle('text-cyan-200', filterHideNonMatches);
+      el.cardFilterModeBtn.classList.toggle('border-cyan-400/45', filterHideNonMatches);
+    }
+
+    const isFilterActive = Boolean(cardSearchQuery.trim() || activeTagFilter);
+    if (el.cardSearchStatus) {
+      if (!isFilterActive || !COMPARE) {
+        el.cardSearchStatus.classList.add('hidden');
+      } else {
+        let matchCount = 0;
+        let totalCount = 0;
+        (state.tiers || []).forEach(function (t) {
+          (t.items || []).forEach(function (it) {
+            totalCount++;
+            if (COMPARE.matchesItemFilter(it, cardSearchQuery, activeTagFilter)) matchCount++;
+          });
+        });
+        (state.pool || []).forEach(function (it) {
+          totalCount++;
+          if (COMPARE.matchesItemFilter(it, cardSearchQuery, activeTagFilter)) matchCount++;
+        });
+        el.cardSearchStatus.textContent = matchCount + ' / ' + totalCount;
+        el.cardSearchStatus.classList.remove('hidden');
+      }
+    }
+
+    if (el.cardTagsBar) {
+      if (!allTags.length) {
+        el.cardTagsBar.classList.add('hidden');
+        el.cardTagsBar.innerHTML = '';
+      } else {
+        el.cardTagsBar.classList.remove('hidden');
+        const pills = ['<button type="button" class="cat-filter-pill' + (!activeTagFilter ? ' is-active' : '') + '" data-filter-tag="">Todas</button>'];
+        allTags.forEach(function (tg) {
+          pills.push('<button type="button" class="cat-filter-pill' + (activeTagFilter === tg.key ? ' is-active' : '') + '" data-filter-tag="' + escapeHtml(tg.key) + '">#' + escapeHtml(tg.label) + ' <span class="opacity-70">' + tg.count + '</span></button>');
+        });
+        el.cardTagsBar.innerHTML = pills.join('');
+      }
+    }
   }
 
   function renderStyleToggle() {
@@ -582,6 +703,7 @@
     el.editableTitle.textContent = state.title;
     renderStyleToggle();
     renderListSwitcher();
+    renderFilterBar();
 
     el.tiersContainer.innerHTML = state.tiers.map(function (tier, idx) {
       return (
@@ -649,6 +771,8 @@
       text: clean,
       image: '',
       color: color,
+      tags: [],
+      note: '',
     });
     saveState();
     renderAll();
@@ -669,6 +793,8 @@
           text: rawName && rawName !== 'image' ? rawName.slice(0, 32) : '',
           image: dataUrl,
           color: '#1e293b',
+          tags: [],
+          note: '',
         });
         added++;
       } catch (_) {}
@@ -686,6 +812,14 @@
     if (!item) return;
     activeQuickCard = { zoneId: zoneId, itemId: itemId };
     el.qrTextInput.value = item.text || '';
+    if (el.qrTagsInput) el.qrTagsInput.value = Array.isArray(item.tags) ? item.tags.join(', ') : '';
+    if (el.qrNoteInput) el.qrNoteInput.value = typeof item.note === 'string' ? item.note : '';
+    if (el.qrExistingTags && COMPARE) {
+      const existing = COMPARE.collectAllTags(state);
+      el.qrExistingTags.innerHTML = existing.slice(0, 10).map(function (tg) {
+        return '<button type="button" data-qr-add-tag="' + escapeHtml(tg.label) + '" class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-200 transition">#' + escapeHtml(tg.label) + '</button>';
+      }).join('');
+    }
 
     const btns = state.tiers.map(function (t) {
       const isCur = zoneId === t.id;
@@ -860,6 +994,199 @@
     }
     el.exportModal.classList.add('hidden');
     el.exportModal.classList.remove('flex');
+  }
+
+  function getDuelItemsForScope() {
+    const out = [];
+    if (duelScope === 'all') {
+      (state.tiers || []).forEach(function (t) {
+        (t.items || []).forEach(function (it) { out.push(it); });
+      });
+    }
+    (state.pool || []).forEach(function (it) { out.push(it); });
+    return out;
+  }
+
+  function findItemZoneLabel(itemId) {
+    for (let i = 0; i < (state.tiers || []).length; i++) {
+      const t = state.tiers[i];
+      if ((t.items || []).some(function (it) { return it.id === itemId; })) {
+        return t.label;
+      }
+    }
+    return 'Bandeja';
+  }
+
+  function initOrResetDuel() {
+    if (!COMPARE) return;
+    duelSession = COMPARE.createDuelSession(getDuelItemsForScope());
+    renderDuelTab();
+  }
+
+  function renderDuelCardInner(item, tagLabel) {
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const zoneLbl = findItemZoneLabel(item.id);
+    return (
+      '<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[9px] font-black uppercase text-cyan-200">' + escapeHtml(tagLabel) + ' · ' + escapeHtml(zoneLbl) + '</span>' +
+      (item.image ? '<img src="' + item.image + '" alt="" />' : '') +
+      '<span class="text-sm sm:text-base font-black text-white leading-tight break-words max-w-full">' + escapeHtml(item.text || 'Imagen') + '</span>' +
+      (tags.length ? '<span class="text-[10px] font-bold text-slate-400">#' + tags.map(escapeHtml).join(' · #') + '</span>' : '') +
+      (item.note ? '<span class="text-[10px] italic text-amber-200/85 line-clamp-2 max-w-full">' + escapeHtml(item.note) + '</span>' : '')
+    );
+  }
+
+  function renderDuelTab() {
+    if (!COMPARE || !el.cmpPanelDuel) return;
+    if (el.cmpScopeAll) el.cmpScopeAll.classList.toggle('is-active', duelScope === 'all');
+    if (el.cmpScopePool) el.cmpScopePool.classList.toggle('is-active', duelScope === 'pool');
+
+    const items = getDuelItemsForScope();
+    if (!duelSession || duelSession.items.length !== items.length) {
+      duelSession = COMPARE.createDuelSession(items);
+    }
+    if (el.cmpDuelVotes) {
+      el.cmpDuelVotes.textContent = duelSession.votes + (duelSession.votes === 1 ? ' duelo' : ' duelos');
+    }
+    const hasPair = Boolean(items.length >= 2 && duelSession.currentPair && duelSession.currentPair.length === 2);
+    if (el.cmpDuelEmpty) el.cmpDuelEmpty.classList.toggle('hidden', hasPair);
+    if (el.cmpDuelArena) el.cmpDuelArena.classList.toggle('hidden', !hasPair);
+    if (!hasPair) return;
+
+    if (el.cmpCardA) el.cmpCardA.innerHTML = renderDuelCardInner(duelSession.currentPair[0], 'Opción A');
+    if (el.cmpCardB) el.cmpCardB.innerHTML = renderDuelCardInner(duelSession.currentPair[1], 'Opción B');
+
+    if (el.cmpDuelPreview) {
+      const ranked = COMPARE.getDuelRanking(duelSession);
+      el.cmpDuelPreview.innerHTML = ranked.slice(0, 12).map(function (it, idx) {
+        const rating = duelSession.ratings[it.id] || 1000;
+        return '<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200"><strong class="text-cyan-300">' + (idx + 1) + '.</strong> ' + escapeHtml(it.text || 'Imagen') + ' <span class="text-slate-500">(' + rating + ')</span></span>';
+      }).join('');
+    }
+  }
+
+  function applyDuelRankingToBoard() {
+    if (!COMPARE || !duelSession || !duelSession.items.length) return;
+    const ranked = COMPARE.getDuelRanking(duelSession);
+    const rankedIds = {};
+    ranked.forEach(function (it) { rankedIds[it.id] = true; });
+    const leftoverPool = (state.pool || []).filter(function (it) { return !rankedIds[it.id]; });
+    if (duelScope === 'pool') {
+      const existingByTier = state.tiers.map(function (t) { return (t.items || []).slice(); });
+      const dist = COMPARE.distributeRankingToTiers(ranked, state.tiers);
+      dist.forEach(function (t, i) { t.items = existingByTier[i].concat(t.items); });
+      state.tiers = dist;
+    } else {
+      state.tiers = COMPARE.distributeRankingToTiers(ranked, state.tiers);
+    }
+    state.pool = leftoverPool;
+    saveState();
+    renderAll();
+    closeCompareModal();
+    showToast('Ranking del duelo aplicado al tablero.');
+  }
+
+  function renderListsCompareTab() {
+    if (!COMPARE || !el.cmpPanelLists) return;
+    const lists = library.lists;
+    if (!cmpListAId || !lists.some(function (l) { return l.id === cmpListAId; })) cmpListAId = state.id;
+    if (!cmpListBId || !lists.some(function (l) { return l.id === cmpListBId; })) {
+      const alt = lists.find(function (l) { return l.id !== cmpListAId; });
+      cmpListBId = alt ? alt.id : cmpListAId;
+    }
+
+    if (el.cmpListARow) {
+      el.cmpListARow.innerHTML = lists.map(function (l) {
+        return '<button type="button" class="cat-filter-pill' + (l.id === cmpListAId ? ' is-active' : '') + '" data-cmp-a="' + escapeHtml(l.id) + '">' + escapeHtml(l.title) + '</button>';
+      }).join('');
+    }
+    if (el.cmpListBRow) {
+      el.cmpListBRow.innerHTML = lists.map(function (l) {
+        return '<button type="button" class="cat-filter-pill' + (l.id === cmpListBId ? ' is-active' : '') + '" data-cmp-b="' + escapeHtml(l.id) + '">' + escapeHtml(l.title) + '</button>';
+      }).join('');
+    }
+
+    const listA = lists.find(function (l) { return l.id === cmpListAId; }) || state;
+    const listB = lists.find(function (l) { return l.id === cmpListBId; }) || state;
+    const diff = COMPARE.compareTwoLists(listA, listB);
+
+    if (el.cmpAffinityVal) el.cmpAffinityVal.textContent = diff.affinityPct + '%';
+    if (el.cmpCommonCount) el.cmpCommonCount.textContent = String(diff.common.length);
+    if (el.cmpExactCount) el.cmpExactCount.textContent = String(diff.exactMatches);
+    if (el.cmpDiffCount) el.cmpDiffCount.textContent = String(diff.onlyA.length + diff.onlyB.length);
+
+    if (!el.cmpListsResults) return;
+    if (!diff.common.length && !diff.onlyA.length && !diff.onlyB.length) {
+      el.cmpListsResults.innerHTML = '<p class="py-8 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Clasifica tarjetas con nombre en ambas listas para comparar coincidencias y diferencias.</p>';
+      return;
+    }
+    const parts = [];
+    if (diff.common.length) {
+      parts.push('<p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">En común (' + diff.common.length + ')</p>');
+      diff.common.forEach(function (c) {
+        const badge = c.exact
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-black">Igual</span>'
+          : (c.diff > 0
+              ? '<span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-black">Sube +' + c.diff + ' en B</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-black">Baja ' + c.diff + ' en B</span>');
+        parts.push(
+          '<div class="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 flex flex-wrap items-center justify-between gap-2">' +
+            '<span class="text-xs font-bold text-white">' + escapeHtml(c.text) + '</span>' +
+            '<div class="flex items-center gap-1.5 text-[10px] font-black">' +
+              '<span class="px-2 py-0.5 rounded-md text-slate-950" style="background:' + escapeHtml(c.colorA) + ';">A: ' + escapeHtml(c.tierA) + '</span>' +
+              '<span class="text-slate-500">→</span>' +
+              '<span class="px-2 py-0.5 rounded-md text-slate-950" style="background:' + escapeHtml(c.colorB) + ';">B: ' + escapeHtml(c.tierB) + '</span>' +
+              badge +
+            '</div>' +
+          '</div>'
+        );
+      });
+    }
+    if (diff.onlyA.length) {
+      parts.push('<p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 pt-2">Solo en A (' + diff.onlyA.length + ')</p>');
+      parts.push('<div class="flex flex-wrap gap-1.5">' + diff.onlyA.map(function (it) {
+        return '<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-semibold text-slate-200">' + escapeHtml(it.text) + ' · ' + escapeHtml(it.tierLabel) + '</span>';
+      }).join('') + '</div>');
+    }
+    if (diff.onlyB.length) {
+      parts.push('<p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300 pt-2">Solo en B (' + diff.onlyB.length + ')</p>');
+      parts.push('<div class="flex flex-wrap gap-1.5">' + diff.onlyB.map(function (it) {
+        return '<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-semibold text-slate-200">' + escapeHtml(it.text) + ' · ' + escapeHtml(it.tierLabel) + '</span>';
+      }).join('') + '</div>');
+    }
+    el.cmpListsResults.innerHTML = parts.join('');
+  }
+
+  function setCompareTab(tab) {
+    compareTab = tab === 'lists' ? 'lists' : 'duel';
+    const isDuel = compareTab === 'duel';
+    if (el.cmpPanelDuel) el.cmpPanelDuel.classList.toggle('hidden', !isDuel);
+    if (el.cmpPanelLists) el.cmpPanelLists.classList.toggle('hidden', isDuel);
+    if (el.cmpTabDuel) {
+      el.cmpTabDuel.className = isDuel
+        ? 'py-2 rounded-xl text-xs font-black transition bg-cyan-500/20 border border-cyan-400/45 text-cyan-200'
+        : 'py-2 rounded-xl text-xs font-bold transition text-slate-400 border border-transparent hover:text-white';
+    }
+    if (el.cmpTabLists) {
+      el.cmpTabLists.className = !isDuel
+        ? 'py-2 rounded-xl text-xs font-black transition bg-indigo-500/20 border border-indigo-400/45 text-indigo-200'
+        : 'py-2 rounded-xl text-xs font-bold transition text-slate-400 border border-transparent hover:text-white';
+    }
+    if (isDuel) renderDuelTab();
+    else renderListsCompareTab();
+  }
+
+  function openCompareModal(tab) {
+    if (!el.compareModal) return;
+    closeListSwitcherMenu();
+    setCompareTab(tab || compareTab);
+    el.compareModal.classList.remove('hidden');
+    el.compareModal.classList.add('flex');
+  }
+
+  function closeCompareModal() {
+    if (!el.compareModal) return;
+    el.compareModal.classList.add('hidden');
+    el.compareModal.classList.remove('flex');
   }
 
   function openDataModal() {
@@ -1204,8 +1531,88 @@
       }
     });
 
+    // Búsqueda y filtro por etiquetas en el tablero (v1.3)
+    if (el.cardSearchInput) {
+      el.cardSearchInput.addEventListener('input', function () {
+        cardSearchQuery = el.cardSearchInput.value || '';
+        renderAll();
+      });
+    }
+    if (el.cardSearchClear) {
+      el.cardSearchClear.addEventListener('click', function () {
+        cardSearchQuery = '';
+        if (el.cardSearchInput) el.cardSearchInput.value = '';
+        renderAll();
+      });
+    }
+    if (el.cardFilterModeBtn) {
+      el.cardFilterModeBtn.addEventListener('click', function () {
+        filterHideNonMatches = !filterHideNonMatches;
+        renderAll();
+      });
+    }
+    if (el.cardTagsBar) {
+      el.cardTagsBar.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-filter-tag]');
+        if (!btn) return;
+        activeTagFilter = btn.getAttribute('data-filter-tag') || '';
+        renderAll();
+      });
+    }
+
+    // Modal Comparación A vs B (v1.3, sin cierre al clic afuera)
+    if (el.openCompareBtn) el.openCompareBtn.addEventListener('click', function () { openCompareModal('duel'); });
+    if (el.quickCompareBtn) el.quickCompareBtn.addEventListener('click', function () { openCompareModal('duel'); });
+    if (el.cmpCloseX) el.cmpCloseX.addEventListener('click', closeCompareModal);
+    if (el.cmpDoneBtn) el.cmpDoneBtn.addEventListener('click', closeCompareModal);
+    if (el.cmpTabDuel) el.cmpTabDuel.addEventListener('click', function () { setCompareTab('duel'); });
+    if (el.cmpTabLists) el.cmpTabLists.addEventListener('click', function () { setCompareTab('lists'); });
+    if (el.cmpScopeAll) el.cmpScopeAll.addEventListener('click', function () { duelScope = 'all'; initOrResetDuel(); });
+    if (el.cmpScopePool) el.cmpScopePool.addEventListener('click', function () { duelScope = 'pool'; initOrResetDuel(); });
+    if (el.cmpDuelReset) el.cmpDuelReset.addEventListener('click', initOrResetDuel);
+    const voteDuel = function (w) {
+      if (!COMPARE || !duelSession) return;
+      COMPARE.recordDuelVote(duelSession, w);
+      renderDuelTab();
+    };
+    if (el.cmpCardA) el.cmpCardA.addEventListener('click', function () { voteDuel('a'); });
+    if (el.cmpCardB) el.cmpCardB.addEventListener('click', function () { voteDuel('b'); });
+    if (el.cmpPickA) el.cmpPickA.addEventListener('click', function () { voteDuel('a'); });
+    if (el.cmpPickB) el.cmpPickB.addEventListener('click', function () { voteDuel('b'); });
+    if (el.cmpPickTie) el.cmpPickTie.addEventListener('click', function () { voteDuel('tie'); });
+    if (el.cmpPickSkip) el.cmpPickSkip.addEventListener('click', function () { voteDuel('skip'); });
+    if (el.cmpApplyRankingBtn) el.cmpApplyRankingBtn.addEventListener('click', applyDuelRankingToBoard);
+    if (el.cmpListARow) {
+      el.cmpListARow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-cmp-a]');
+        if (!btn) return;
+        cmpListAId = btn.getAttribute('data-cmp-a');
+        renderListsCompareTab();
+      });
+    }
+    if (el.cmpListBRow) {
+      el.cmpListBRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-cmp-b]');
+        if (!btn) return;
+        cmpListBId = btn.getAttribute('data-cmp-b');
+        renderListsCompareTab();
+      });
+    }
+
     // Quick-rank modal (sin cierre al clic afuera)
     el.qrCloseX.addEventListener('click', closeQuickRankModal);
+    if (el.qrExistingTags) {
+      el.qrExistingTags.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-qr-add-tag]');
+        if (!btn || !el.qrTagsInput) return;
+        const pick = btn.getAttribute('data-qr-add-tag');
+        const current = STORAGE.parseTagsInput(el.qrTagsInput.value);
+        const idx = current.findIndex(function (t) { return t.toLowerCase() === pick.toLowerCase(); });
+        if (idx !== -1) current.splice(idx, 1);
+        else if (current.length < 5) current.push(pick);
+        el.qrTagsInput.value = current.join(', ');
+      });
+    }
     el.qrTiersGrid.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-qr-move]');
       if (!btn || !activeQuickCard) return;
@@ -1218,6 +1625,8 @@
       const item = list && list.find(function (x) { return x.id === activeQuickCard.itemId; });
       if (item) {
         item.text = el.qrTextInput.value.trim().slice(0, 48);
+        if (el.qrTagsInput) item.tags = STORAGE.parseTagsInput(el.qrTagsInput.value);
+        if (el.qrNoteInput) item.note = el.qrNoteInput.value.trim().slice(0, 240);
         saveState();
         renderAll();
       }
@@ -1396,6 +1805,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (el.listSwitcherMenu && !el.listSwitcherMenu.classList.contains('hidden')) closeListSwitcherMenu();
+        else if (el.compareModal && !el.compareModal.classList.contains('hidden')) closeCompareModal();
         else if (el.exportModal && !el.exportModal.classList.contains('hidden')) closeExportModal();
         else if (el.templatesModal && !el.templatesModal.classList.contains('hidden')) closeTemplatesModal();
         else if (el.libraryModal && !el.libraryModal.classList.contains('hidden')) closeLibraryModal();
@@ -1406,6 +1816,10 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
       if (editing) return;
+      if (el.compareModal && !el.compareModal.classList.contains('hidden') && compareTab === 'duel' && duelSession && duelSession.currentPair) {
+        if (e.key === '1') { e.preventDefault(); COMPARE.recordDuelVote(duelSession, 'a'); renderDuelTab(); return; }
+        if (e.key === '2') { e.preventDefault(); COMPARE.recordDuelVote(duelSession, 'b'); renderDuelTab(); return; }
+      }
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'z' && !e.shiftKey) {

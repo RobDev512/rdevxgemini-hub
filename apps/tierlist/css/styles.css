@@ -490,3 +490,78 @@ textarea {
 .exp-ratio-box.is-1x1 { width: 20px; height: 20px; }
 .exp-ratio-box.is-16x9 { width: 26px; height: 15px; }
 .exp-ratio-box.is-9x16 { width: 14px; height: 24px; }
+
+/* =========================================================================
+   v1.3 · ETIQUETAS, FILTROS, NOTAS Y DUELO A VS B
+   ========================================================================= */
+.tier-card.is-filter-dim {
+  opacity: 0.18;
+  filter: grayscale(0.65);
+}
+
+.tier-card.is-filter-match {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.42);
+}
+
+.card-note-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #fbbf24;
+  border: 1px solid rgba(2, 6, 23, 0.85);
+  pointer-events: none;
+}
+
+.card-tag-mini {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 18px);
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-size: 8px;
+  font-weight: 900;
+  color: #cffafe;
+  background: rgba(2, 6, 23, 0.78);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.duel-card-btn {
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(6, 11, 22, 0.9);
+  border: 1.5px solid rgba(71, 85, 105, 0.65);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 158px;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.duel-card-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.75);
+  background: rgba(14, 116, 144, 0.16);
+  box-shadow: 0 12px 30px -14px rgba(34, 211, 238, 0.55);
+}
+
+.duel-card-btn img {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}

@@ -2581,7 +2581,7 @@
       const tlDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_tierlist')
         : null;
-      if (tlDef && (!tierlist.version || tierlist.version === 'v0.1' || tierlist.version === 'v1.0' || tierlist.version === 'v1.1')) {
+      if (tlDef && (!tierlist.version || tierlist.version === 'v0.1' || tierlist.version === 'v1.0' || tierlist.version === 'v1.1' || tierlist.version === 'v1.2')) {
         tierlist.version = tlDef.version;
         tierlist.description = tlDef.description;
         tierlist.tags = cloneDeep(tlDef.tags);
@@ -2589,7 +2589,7 @@
         changed = true;
       }
       if (Array.isArray(tierlist.versions)) {
-        ['v1.1', 'v1.2'].forEach((verTag) => {
+        ['v1.1', 'v1.2', 'v1.3'].forEach((verTag) => {
           const vNode = tierlist.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

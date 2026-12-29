@@ -1,7 +1,7 @@
 /**
  * =========================================================================
- * TIER LIST MAKER v1.2 · PERSISTENCIA, BIBLIOTECA, IMÁGENES Y EXPORTACIÓN PNG HD
- * - localStorage key: rdev_tierlist_v1 (migración automática v1.0/v1.1 -> v1.2)
+ * TIER LIST MAKER v1.3 · PERSISTENCIA, BIBLIOTECA, ETIQUETAS, NOTAS Y EXPORTACIÓN PNG HD
+ * - localStorage key: rdev_tierlist_v1 (migración automática v1.0–v1.2 -> v1.3)
  * - Biblioteca de hasta 24 Tier Lists guardadas con categorías
  * - Formatos de exportación PNG HD 2x: Auto, 1:1, 16:9, 9:16 + marcas de agua opcionales
  * - Compresión local de imágenes (<= 240px) sin subir nada a servidores externos
@@ -90,6 +90,23 @@ window.TIER_STORAGE = (function () {
     };
   }
 
+  function parseTagsInput(raw) {
+    const arr = Array.isArray(raw)
+      ? raw
+      : (typeof raw === 'string' ? raw.split(/[,;#\n]+/) : []);
+    const seen = {};
+    const out = [];
+    for (let i = 0; i < arr.length && out.length < 5; i++) {
+      const clean = String(arr[i] || '').replace(/^#+/, '').trim().slice(0, 20);
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push(clean);
+    }
+    return out;
+  }
+
   function sanitizeItem(raw, idx) {
     if (!raw || typeof raw !== 'object') return null;
     const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, 48) : '';
@@ -100,6 +117,8 @@ window.TIER_STORAGE = (function () {
       text: text,
       image: image,
       color: (typeof raw.color === 'string' && raw.color.trim()) ? raw.color.trim().slice(0, 24) : CARD_COLORS[(idx || 0) % CARD_COLORS.length],
+      tags: parseTagsInput(raw.tags),
+      note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 240) : '',
     };
   }
 
@@ -163,7 +182,7 @@ window.TIER_STORAGE = (function () {
   function getDefaultLibrary() {
     const main = getDefaultState();
     return {
-      version: 'v1.2',
+      version: 'v1.3',
       activeListId: main.id,
       exportSettings: getDefaultExportSettings(),
       lists: [main],
@@ -194,7 +213,7 @@ window.TIER_STORAGE = (function () {
         ? raw.activeListId
         : lists[0].id;
       return {
-        version: 'v1.2',
+        version: 'v1.3',
         activeListId: activeId,
         exportSettings: exportSettings,
         lists: lists,
@@ -204,7 +223,7 @@ window.TIER_STORAGE = (function () {
     if (Array.isArray(raw.tiers) && raw.tiers.length > 0) {
       const migrated = sanitizeList(raw, 'tl_main');
       return {
-        version: 'v1.2',
+        version: 'v1.3',
         activeListId: migrated.id,
         exportSettings: exportSettings,
         lists: [migrated],
@@ -229,7 +248,7 @@ window.TIER_STORAGE = (function () {
     try {
       const clean = normalizeLibrary(lib);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 'v1.2',
+        version: 'v1.3',
         activeListId: clean.activeListId,
         exportSettings: clean.exportSettings,
         lists: clean.lists,
@@ -286,6 +305,8 @@ window.TIER_STORAGE = (function () {
               text: it.text,
               image: it.image,
               color: it.color,
+              tags: Array.isArray(it.tags) ? it.tags.slice() : [],
+              note: typeof it.note === 'string' ? it.note : '',
             };
           }),
         };
@@ -296,6 +317,8 @@ window.TIER_STORAGE = (function () {
           text: it.text,
           image: it.image,
           color: it.color,
+          tags: Array.isArray(it.tags) ? it.tags.slice() : [],
+          note: typeof it.note === 'string' ? it.note : '',
         };
       }),
       updatedAt: Date.now(),
@@ -716,14 +739,14 @@ window.TIER_STORAGE = (function () {
     const payload = isLibrary
       ? {
           app: 'tierlist',
-          version: 'v1.2',
+          version: 'v1.3',
           kind: 'library',
           exportedAt: new Date().toISOString(),
           library: normalizeLibrary(stateOrLib),
         }
       : {
           app: 'tierlist',
-          version: 'v1.2',
+          version: 'v1.3',
           kind: 'single',
           exportedAt: new Date().toISOString(),
           state: sanitizeList(stateOrLib, stateOrLib && stateOrLib.id ? stateOrLib.id : makeId('tl', 0)),
@@ -798,6 +821,7 @@ window.TIER_STORAGE = (function () {
     TIER_PALETTE,
     CARD_COLORS,
     sanitizeCategory,
+    parseTagsInput,
     getDefaultExportSettings,
     sanitizeExportSettings,
     sanitizeList,
