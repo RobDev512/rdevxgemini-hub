@@ -1,8 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.2 · PERSISTENCIA, RETOS Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v1.3 · PERSISTENCIA, MAZOS Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
- * - Packs de retos en español (Fiesta, Verdad o Reto, RPG) + retos propios
+ * - Mazos temáticos compartibles por enlace (#deck=), sin repetición
  * - Apariencia persistida: diceSkin, tableMat, diceAccent
  * - Reglas y Macros RPG: critThreshold, critRule, targetDC, keepCount, macros
  * =========================================================================
@@ -150,7 +150,83 @@ window.DADO_STORAGE = (function () {
     return out;
   }
 
+  function cleanDecks(list) {
+    if (!Array.isArray(list)) {
+      return window.DADO_DECKS && typeof window.DADO_DECKS.getStarterDecks === 'function'
+        ? window.DADO_DECKS.getStarterDecks()
+        : [];
+    }
+    const maxDecks = window.DADO_DECKS && window.DADO_DECKS.MAX_DECKS ? window.DADO_DECKS.MAX_DECKS : 24;
+    const out = [];
+    for (let i = 0; i < list.length && out.length < maxDecks; i++) {
+      const d = window.DADO_DECKS && typeof window.DADO_DECKS.sanitizeDeck === 'function'
+        ? window.DADO_DECKS.sanitizeDeck(list[i], i)
+        : (list[i] && typeof list[i] === 'object' ? Object.assign({}, list[i]) : null);
+      if (d) out.push(d);
+    }
+    return out;
+  }
+
+  function cleanDrawnCardIds(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    Object.keys(raw).forEach(function (deckId) {
+      const arr = raw[deckId];
+      if (!Array.isArray(arr)) return;
+      const seen = {};
+      const clean = [];
+      for (let i = 0; i < arr.length && clean.length < 100; i++) {
+        const s = typeof arr[i] === 'string' ? arr[i].trim() : '';
+        if (!s || seen[s]) continue;
+        seen[s] = true;
+        clean.push(s);
+      }
+      if (clean.length) out[deckId] = clean;
+    });
+    return out;
+  }
+
+  function resolveActiveDeckId(rawId, decks) {
+    if (rawId === 'all') return 'all';
+    if (typeof rawId === 'string' && decks.some(function (d) { return d.id === rawId; })) return rawId;
+    return decks.length ? decks[0].id : 'all';
+  }
+
+  function migrateLegacyChallengesToDecks(legacyChallenges) {
+    const starter = window.DADO_DECKS && typeof window.DADO_DECKS.getStarterDecks === 'function'
+      ? window.DADO_DECKS.getStarterDecks()
+      : [];
+    if (!Array.isArray(legacyChallenges) || !legacyChallenges.length) return starter;
+    const customCards = legacyChallenges
+      .filter(function (c) { return c && c.pack === 'custom' && typeof c.text === 'string' && c.text.trim(); })
+      .map(function (c, i) { return { id: c.id || ('leg_' + i), text: c.text.trim() }; });
+    if (!customCards.length) return starter;
+    const legacyDeck = window.DADO_DECKS && typeof window.DADO_DECKS.sanitizeDeck === 'function'
+      ? window.DADO_DECKS.sanitizeDeck({
+          id: 'deck_legacy_custom',
+          name: 'Mis Retos Guardados',
+          theme: 'custom',
+          color: '#34d399',
+          desc: 'Migrados automáticamente desde tu lista anterior.',
+          cards: customCards,
+          updatedAt: Date.now(),
+        }, 0)
+      : {
+          id: 'deck_legacy_custom',
+          name: 'Mis Retos Guardados',
+          theme: 'custom',
+          color: '#34d399',
+          desc: 'Migrados automáticamente desde tu lista anterior.',
+          cards: customCards,
+          updatedAt: Date.now(),
+        };
+    return [legacyDeck].concat(starter);
+  }
+
   function getDefaultState() {
+    const starterDecks = window.DADO_DECKS && typeof window.DADO_DECKS.getStarterDecks === 'function'
+      ? window.DADO_DECKS.getStarterDecks()
+      : [];
     return {
       title: 'Dado 3D · Mesa de Retos',
       tray: [6, 6],
@@ -163,6 +239,10 @@ window.DADO_STORAGE = (function () {
       macros: window.DADO_MACROS && typeof window.DADO_MACROS.getStarterMacros === 'function'
         ? window.DADO_MACROS.getStarterMacros()
         : [],
+      decks: starterDecks,
+      activeDeckId: starterDecks.length ? starterDecks[0].id : 'all',
+      noRepeatDeck: true,
+      drawnCardIds: {},
       diceSkin: 'classic',
       tableMat: 'studio',
       diceAccent: 'by_type',
@@ -183,6 +263,11 @@ window.DADO_STORAGE = (function () {
       const parsed = JSON.parse(raw);
       const base = getDefaultState();
       if (!parsed || typeof parsed !== 'object') return base;
+      const legacyChallenges = Array.isArray(parsed.challenges) && !isLegacyStarterChallenges(parsed.challenges) ? parsed.challenges : [];
+      const decks = parsed.decks === undefined
+        ? migrateLegacyChallengesToDecks(legacyChallenges)
+        : cleanDecks(parsed.decks);
+      const activeDeckId = resolveActiveDeckId(parsed.activeDeckId, decks);
       return {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim().slice(0, 48) : base.title,
         tray: Array.isArray(parsed.tray) && parsed.tray.length
@@ -195,6 +280,10 @@ window.DADO_STORAGE = (function () {
         critRule: cleanCritRule(parsed.critRule),
         targetDC: cleanDC(parsed.targetDC),
         macros: parsed.macros === undefined ? base.macros : cleanMacros(parsed.macros),
+        decks: decks,
+        activeDeckId: activeDeckId,
+        noRepeatDeck: parsed.noRepeatDeck !== false,
+        drawnCardIds: cleanDrawnCardIds(parsed.drawnCardIds),
         diceSkin: cleanSkin(parsed.diceSkin),
         tableMat: cleanMat(parsed.tableMat),
         diceAccent: cleanAccent(parsed.diceAccent),
@@ -203,7 +292,7 @@ window.DADO_STORAGE = (function () {
         soundEnabled: parsed.soundEnabled !== false,
         players: Array.isArray(parsed.players) && !isLegacyStarterPlayers(parsed.players) ? parsed.players : [],
         turnIdx: Number.isInteger(parsed.turnIdx) ? Math.max(0, parsed.turnIdx) : 0,
-        challenges: Array.isArray(parsed.challenges) && !isLegacyStarterChallenges(parsed.challenges) ? parsed.challenges : [],
+        challenges: legacyChallenges,
         history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY) : [],
       };
     } catch (_) {
@@ -213,6 +302,7 @@ window.DADO_STORAGE = (function () {
 
   function saveState(state) {
     try {
+      const decks = cleanDecks(state.decks);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         title: state.title,
         tray: state.tray,
@@ -223,6 +313,10 @@ window.DADO_STORAGE = (function () {
         critRule: cleanCritRule(state.critRule),
         targetDC: cleanDC(state.targetDC),
         macros: cleanMacros(state.macros),
+        decks: decks,
+        activeDeckId: resolveActiveDeckId(state.activeDeckId, decks),
+        noRepeatDeck: state.noRepeatDeck !== false,
+        drawnCardIds: cleanDrawnCardIds(state.drawnCardIds),
         diceSkin: cleanSkin(state.diceSkin),
         tableMat: cleanMat(state.tableMat),
         diceAccent: cleanAccent(state.diceAccent),
@@ -244,7 +338,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.2',
+      version: 'v1.3',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });

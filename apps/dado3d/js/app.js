@@ -1,11 +1,12 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.2 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * DADO 3D & RETOS v1.3 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
  * - Dados 3D interactivos (D4..D20, hasta 12, modificador -99..+99)
+ * - Mazos de retos temáticos editables y compartibles por enlace (#deck=)
  * - Macros RPG: parser de fórmulas, ventaja/desventaja, kh/kl, críticos y CD
  * - 6 materiales/skins PBR (madera, cristal, metal, neón, mármol, clásico) y 6 tapetes 3D
- * - Gestión de turnos, puntajes, iniciativa automática y packs de retos
- * - Historial con estadísticas, WhatsApp, JSON y Auto-Sync Admin (App_dado3d)
+ * - Gestión de turnos, puntajes, iniciativa automática y estadísticas
+ * - Historial, WhatsApp, JSON y Auto-Sync Admin (App_dado3d)
  * =========================================================================
  */
 (function () {
@@ -14,6 +15,7 @@
   const AUDIO = window.DADO_AUDIO;
   const SKINS = window.DADO_SKINS;
   const MACROS = window.DADO_MACROS;
+  const DECKS = window.DADO_DECKS;
   const ENGINE = window.DADO_ENGINE;
   const STORAGE = window.DADO_STORAGE;
   const MAX_DICE = 12;
@@ -25,6 +27,8 @@
   let lastTurnRollContext = null;
   let isBusy = false;
   let macroCatFilter = 'all';
+  let sharedDeckPreview = null;
+  let deckDraftTheme = 'fiesta';
   let macroDraft = {
     cat: 'ataque',
     mode: 'normal',
@@ -137,15 +141,47 @@
     playersList: document.getElementById('players-list'),
     playersEmpty: document.getElementById('players-empty'),
 
-    challengePackSelect: document.getElementById('challenge-pack-select'),
-    genChallengesCount: document.getElementById('gen-challenges-count'),
-    genChallengesBtn: document.getElementById('gen-challenges-btn'),
-    clearChallengesBtn: document.getElementById('clear-challenges-btn'),
+    sharedDeckBanner: document.getElementById('shared-deck-banner'),
+    sharedDeckLabel: document.getElementById('shared-deck-label'),
+    saveSharedDeckBtn: document.getElementById('save-shared-deck-btn'),
+    dismissSharedDeckBtn: document.getElementById('dismiss-shared-deck-btn'),
+
+    deckSelectorWrap: document.getElementById('deck-selector-wrap'),
+    deckSelectorTrigger: document.getElementById('deck-selector-trigger'),
+    deckSelectorDot: document.getElementById('deck-selector-dot'),
+    deckSelectorLabel: document.getElementById('deck-selector-label'),
+    deckSelectorCount: document.getElementById('deck-selector-count'),
+    deckSelectorChevron: document.getElementById('deck-selector-chevron'),
+    deckSelectorMenu: document.getElementById('deck-selector-menu'),
+    deckSelectorOptions: document.getElementById('deck-selector-options'),
+    deckMenuNewBtn: document.getElementById('deck-menu-new-btn'),
+    deckMenuResetBtn: document.getElementById('deck-menu-reset-btn'),
+    editDeckBtn: document.getElementById('edit-deck-btn'),
+    shareDeckBtn: document.getElementById('share-deck-btn'),
+    shuffleDeckBtn: document.getElementById('shuffle-deck-btn'),
+    newDeckBtn: document.getElementById('new-deck-btn'),
     drawChallengeBtn: document.getElementById('draw-challenge-btn'),
+    deckRemainingPill: document.getElementById('deck-remaining-pill'),
     autoChallengeToggle: document.getElementById('auto-challenge-toggle'),
+    noRepeatDeckToggle: document.getElementById('no-repeat-deck-toggle'),
     addChallengeForm: document.getElementById('add-challenge-form'),
     challengeInput: document.getElementById('challenge-input'),
     challengesList: document.getElementById('challenges-list'),
+
+    deckEditorModal: document.getElementById('deck-editor-modal'),
+    deckEditorTitle: document.getElementById('deck-editor-title'),
+    deckEditorCloseX: document.getElementById('deck-editor-close-x'),
+    deckForm: document.getElementById('deck-form'),
+    deckIdInput: document.getElementById('deck-id-input'),
+    deckNameInput: document.getElementById('deck-name-input'),
+    deckDescInput: document.getElementById('deck-desc-input'),
+    deckThemeRow: document.getElementById('deck-theme-row'),
+    deckCardsCount: document.getElementById('deck-cards-count'),
+    deckFillBankBtn: document.getElementById('deck-fill-bank-btn'),
+    deckCardsTextarea: document.getElementById('deck-cards-textarea'),
+    deckEditorDeleteBtn: document.getElementById('deck-editor-delete-btn'),
+    deckEditorShareBtn: document.getElementById('deck-editor-share-btn'),
+    deckEditorCancelBtn: document.getElementById('deck-editor-cancel-btn'),
 
     statRolls: document.getElementById('stat-rolls'),
     statAvg: document.getElementById('stat-avg'),
@@ -357,36 +393,250 @@
     }).join('');
   }
 
-  function getFilteredChallenges() {
-    if (state.challengePack === 'all') return state.challenges;
-    return state.challenges.filter(function (c) { return c.pack === state.challengePack; });
+  function closeDeckSelectorMenu() {
+    if (el.deckSelectorMenu) el.deckSelectorMenu.classList.add('hidden');
+    if (el.deckSelectorTrigger) el.deckSelectorTrigger.setAttribute('aria-expanded', 'false');
+    if (el.deckSelectorChevron) el.deckSelectorChevron.style.transform = '';
+  }
+
+  function toggleDeckSelectorMenu() {
+    if (!el.deckSelectorMenu) return;
+    const willOpen = el.deckSelectorMenu.classList.contains('hidden');
+    el.deckSelectorMenu.classList.toggle('hidden', !willOpen);
+    if (el.deckSelectorTrigger) el.deckSelectorTrigger.setAttribute('aria-expanded', String(willOpen));
+    if (el.deckSelectorChevron) el.deckSelectorChevron.style.transform = willOpen ? 'rotate(180deg)' : '';
+  }
+
+  function getAllDecks() {
+    return Array.isArray(state.decks) ? state.decks : [];
+  }
+
+  function getActiveDeck() {
+    if (state.activeDeckId === 'all') return null;
+    const list = getAllDecks();
+    return list.find(function (d) { return d.id === state.activeDeckId; }) || (list[0] || null);
+  }
+
+  function getActiveDeckCards() {
+    const out = [];
+    if (state.activeDeckId === 'all') {
+      getAllDecks().forEach(function (deck) {
+        (deck.cards || []).forEach(function (c) {
+          out.push({ deckId: deck.id, deckName: deck.name, color: deck.color || '#22d3ee', id: c.id, text: c.text });
+        });
+      });
+      return out;
+    }
+    const active = getActiveDeck();
+    if (!active) return out;
+    (active.cards || []).forEach(function (c) {
+      out.push({ deckId: active.id, deckName: active.name, color: active.color || '#22d3ee', id: c.id, text: c.text });
+    });
+    return out;
+  }
+
+  function isCardDrawn(deckId, cardId) {
+    const map = state.drawnCardIds || {};
+    return Array.isArray(map[deckId]) && map[deckId].indexOf(cardId) !== -1;
+  }
+
+  function markCardDrawn(deckId, cardId) {
+    if (!state.drawnCardIds || typeof state.drawnCardIds !== 'object') state.drawnCardIds = {};
+    if (!Array.isArray(state.drawnCardIds[deckId])) state.drawnCardIds[deckId] = [];
+    if (state.drawnCardIds[deckId].indexOf(cardId) === -1) state.drawnCardIds[deckId].push(cardId);
+  }
+
+  function resetActiveDeckDrawn(silent) {
+    if (!state.drawnCardIds || typeof state.drawnCardIds !== 'object') state.drawnCardIds = {};
+    if (state.activeDeckId === 'all') {
+      state.drawnCardIds = {};
+    } else {
+      const active = getActiveDeck();
+      if (active) delete state.drawnCardIds[active.id];
+    }
+    saveState();
+    renderChallenges();
+    if (!silent) {
+      AUDIO.playAdd();
+      showToast('Mazo barajado: todas las cartas están disponibles.');
+    }
+  }
+
+  function renderDeckSelector() {
+    const list = getAllDecks();
+    const active = state.activeDeckId === 'all' ? null : getActiveDeck();
+    const totalAll = list.reduce(function (s, d) { return s + ((d.cards && d.cards.length) || 0); }, 0);
+
+    if (el.deckSelectorDot) {
+      el.deckSelectorDot.style.background = active ? (active.color || '#22d3ee') : '#38bdf8';
+    }
+    if (el.deckSelectorLabel) {
+      el.deckSelectorLabel.textContent = active ? active.name : 'Todos los mazos';
+    }
+    if (el.deckSelectorCount) {
+      const cnt = active ? ((active.cards && active.cards.length) || 0) : totalAll;
+      el.deckSelectorCount.textContent = cnt + (cnt === 1 ? ' reto' : ' retos');
+    }
+    if (el.editDeckBtn) el.editDeckBtn.disabled = !active;
+    if (el.shareDeckBtn) el.shareDeckBtn.disabled = !active || !(active.cards && active.cards.length);
+
+    if (!el.deckSelectorOptions) return;
+    const allActive = state.activeDeckId === 'all';
+    const itemsHtml = [
+      '<button type="button" class="deck-selector-option' + (allActive ? ' is-active' : '') + '" role="option" data-pick-deck="all" style="--deck-color:#38bdf8;">' +
+        '<div class="min-w-0 flex-1">' +
+          '<div class="flex items-center gap-1.5">' +
+            '<span class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>' +
+            '<span class="text-xs font-black text-white truncate">Todos los mazos</span>' +
+          '</div>' +
+          '<p class="text-[10px] text-slate-400 truncate pl-3.5">Mezcla las cartas de todos tus mazos</p>' +
+        '</div>' +
+        '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-sky-200 shrink-0">' + totalAll + '</span>' +
+      '</button>',
+    ];
+
+    list.forEach(function (deck) {
+      const isAct = active && active.id === deck.id;
+      const count = (deck.cards && deck.cards.length) || 0;
+      const theme = DECKS ? DECKS.getTheme(deck.theme) : { label: 'Mazo' };
+      itemsHtml.push(
+        '<button type="button" class="deck-selector-option' + (isAct ? ' is-active' : '') + '" role="option" data-pick-deck="' + escapeHtml(deck.id) + '" style="--deck-color:' + escapeHtml(deck.color || '#22d3ee') + ';">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex items-center gap-1.5">' +
+              '<span class="w-2 h-2 rounded-full shrink-0" style="background:' + escapeHtml(deck.color || '#22d3ee') + ';"></span>' +
+              '<span class="text-xs font-black text-white truncate">' + escapeHtml(deck.name) + '</span>' +
+            '</div>' +
+            '<p class="text-[10px] text-slate-400 truncate pl-3.5">' + escapeHtml(deck.desc || theme.label) + '</p>' +
+          '</div>' +
+          '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-200 shrink-0">' + count + '</span>' +
+        '</button>'
+      );
+    });
+    el.deckSelectorOptions.innerHTML = itemsHtml.join('');
   }
 
   function renderChallenges() {
-    el.challengePackSelect.value = state.challengePack;
-    el.autoChallengeToggle.checked = Boolean(state.autoChallenge);
-    if (el.clearChallengesBtn) el.clearChallengesBtn.disabled = state.challenges.length === 0;
-    const list = getFilteredChallenges();
+    renderDeckSelector();
+    if (el.autoChallengeToggle) el.autoChallengeToggle.checked = Boolean(state.autoChallenge);
+    if (el.noRepeatDeckToggle) el.noRepeatDeckToggle.checked = state.noRepeatDeck !== false;
 
-    if (!list.length) {
-      el.challengesList.innerHTML = '<p class="py-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Sin retos todavía. Usa <strong>Generar</strong> arriba o escribe uno personalizado.</p>';
+    const cards = getActiveDeckCards();
+    const availableCount = state.noRepeatDeck !== false
+      ? cards.filter(function (c) { return !isCardDrawn(c.deckId, c.id); }).length
+      : cards.length;
+    if (el.deckRemainingPill) {
+      el.deckRemainingPill.textContent = availableCount + ' / ' + cards.length;
+    }
+
+    if (!el.challengesList) return;
+    if (!cards.length) {
+      el.challengesList.innerHTML = '<p class="py-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Este mazo está vacío. Añade un reto abajo o pulsa <strong>Editar</strong>.</p>';
       return;
     }
 
-    el.challengesList.innerHTML = list.map(function (c) {
-      const label = STORAGE.PACK_LABELS[c.pack] || 'Reto';
+    el.challengesList.innerHTML = cards.map(function (c) {
+      const drawn = state.noRepeatDeck !== false && isCardDrawn(c.deckId, c.id);
       return (
-        '<div class="flex items-start justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-800">' +
+        '<div class="flex items-start justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-800 ' + (drawn ? 'card-drawn' : '') + '">' +
           '<div class="min-w-0 flex-1">' +
-            '<span class="inline-block text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-200 border border-indigo-400/25 mb-1">' + escapeHtml(label) + '</span>' +
+            '<div class="flex items-center gap-1.5 mb-1">' +
+              '<span class="inline-block w-1.5 h-1.5 rounded-full shrink-0" style="background:' + escapeHtml(c.color) + ';"></span>' +
+              '<span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 truncate">' + escapeHtml(c.deckName) + '</span>' +
+              (drawn ? '<span class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 uppercase">Usada</span>' : '') +
+            '</div>' +
             '<p class="text-xs text-slate-200 leading-snug break-words">' + escapeHtml(c.text) + '</p>' +
           '</div>' +
-          '<button type="button" data-rm-challenge="' + escapeHtml(c.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition shrink-0" aria-label="Eliminar reto">' +
+          '<button type="button" data-rm-card-deck="' + escapeHtml(c.deckId) + '" data-rm-card-id="' + escapeHtml(c.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition shrink-0" aria-label="Eliminar reto">' +
             '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
           '</button>' +
         '</div>'
       );
     }).join('');
+  }
+
+  function renderDeckThemePills() {
+    if (!el.deckThemeRow || !DECKS) return;
+    el.deckThemeRow.innerHTML = DECKS.DECK_THEMES.map(function (t) {
+      const active = deckDraftTheme === t.id;
+      return (
+        '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-draft-deck-theme="' + escapeHtml(t.id) + '">' +
+          '<span class="w-2 h-2 rounded-full" style="background:' + t.color + ';"></span>' +
+          '<span>' + escapeHtml(t.label) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  function updateDeckCardsCounter() {
+    if (!el.deckCardsTextarea || !el.deckCardsCount || !DECKS) return;
+    const count = DECKS.parseBulkCards(el.deckCardsTextarea.value).length;
+    el.deckCardsCount.textContent = count + ' / ' + DECKS.MAX_CARDS_PER_DECK;
+  }
+
+  function openDeckEditorModal(deckToEdit) {
+    closeDeckSelectorMenu();
+    if (!el.deckEditorModal || !DECKS) return;
+    const isEdit = Boolean(deckToEdit && deckToEdit.id);
+    if (el.deckEditorTitle) el.deckEditorTitle.textContent = isEdit ? 'Editar mazo de retos' : 'Nuevo mazo de retos';
+    if (el.deckIdInput) el.deckIdInput.value = isEdit ? deckToEdit.id : '';
+    if (el.deckNameInput) el.deckNameInput.value = isEdit ? deckToEdit.name : '';
+    if (el.deckDescInput) el.deckDescInput.value = isEdit ? (deckToEdit.desc || '') : '';
+    deckDraftTheme = isEdit ? DECKS.sanitizeTheme(deckToEdit.theme) : 'fiesta';
+    if (el.deckCardsTextarea) {
+      el.deckCardsTextarea.value = isEdit
+        ? (deckToEdit.cards || []).map(function (c) { return c.text; }).join('\n')
+        : '';
+    }
+    if (el.deckEditorDeleteBtn) el.deckEditorDeleteBtn.classList.toggle('hidden', !isEdit);
+    renderDeckThemePills();
+    updateDeckCardsCounter();
+    el.deckEditorModal.classList.remove('hidden');
+    el.deckEditorModal.classList.add('flex');
+    if (el.deckNameInput) setTimeout(function () { el.deckNameInput.focus(); }, 40);
+  }
+
+  function closeDeckEditorModal() {
+    if (!el.deckEditorModal) return;
+    el.deckEditorModal.classList.add('hidden');
+    el.deckEditorModal.classList.remove('flex');
+  }
+
+  function shareDeckByLink(deck) {
+    if (!DECKS || !deck) return;
+    const res = DECKS.buildShareUrl(deck, window.location.href);
+    if (!res.ok) {
+      showToast(res.error || 'El mazo no tiene retos para compartir.');
+      return;
+    }
+    STORAGE.copyTextReliable(res.url).then(function (ok) {
+      if (ok) {
+        AUDIO.playAdd();
+        showToast('Enlace del mazo copiado (' + res.cardCount + ' retos).');
+      } else {
+        showToast('No se pudo copiar el enlace.');
+      }
+    });
+  }
+
+  function checkIncomingSharedDeck() {
+    if (!DECKS) return;
+    const decoded = DECKS.extractDeckFromHash(window.location.hash);
+    if (!decoded) return;
+    sharedDeckPreview = decoded;
+    if (el.sharedDeckLabel) {
+      el.sharedDeckLabel.textContent = decoded.name + ' (' + decoded.cards.length + (decoded.cards.length === 1 ? ' reto)' : ' retos)');
+    }
+    if (el.sharedDeckBanner) el.sharedDeckBanner.classList.remove('hidden');
+    showToast('Mazo compartido listo para guardar: ' + decoded.name);
+  }
+
+  function clearSharedDeckHash() {
+    try {
+      if (window.history && typeof window.history.replaceState === 'function') {
+        const cleanUrl = window.location.href.split('#')[0];
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    } catch (_) {}
   }
 
   function renderHistory() {
@@ -765,12 +1015,26 @@
   }
 
   function drawRandomChallenge(silent) {
-    const pool = getFilteredChallenges();
-    if (!pool.length) {
-      if (!silent) showToast('No hay retos en este pack.');
+    const allCards = getActiveDeckCards();
+    if (!allCards.length) {
+      if (!silent) showToast('No hay retos en este mazo.');
       return null;
     }
+    let pool = allCards;
+    if (state.noRepeatDeck !== false) {
+      pool = allCards.filter(function (c) { return !isCardDrawn(c.deckId, c.id); });
+      if (!pool.length) {
+        resetActiveDeckDrawn(true);
+        pool = allCards;
+        showToast('Mazo completado: barajado automáticamente.');
+      }
+    }
     const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (state.noRepeatDeck !== false) {
+      markCardDrawn(pick.deckId, pick.id);
+      saveState();
+      renderChallenges();
+    }
     showChallengeBanner(pick.text);
     if (!silent) {
       AUDIO.playAdd();
@@ -1583,86 +1847,248 @@
       }
     });
 
-    // Retos
-    el.challengePackSelect.addEventListener('change', function (e) {
-      state.challengePack = e.target.value;
-      saveState();
-      renderChallenges();
-    });
-    if (el.genChallengesBtn) {
-      el.genChallengesBtn.addEventListener('click', function () {
-        const count = Math.max(1, Math.min(20, parseInt(el.genChallengesCount ? el.genChallengesCount.value : '5', 10) || 5));
-        const bank = Array.isArray(STORAGE.CHALLENGE_BANK) ? STORAGE.CHALLENGE_BANK : [];
-        const pack = state.challengePack;
-        const existing = {};
-        state.challenges.forEach(function (c) { existing[String(c.text || '').trim().toLowerCase()] = true; });
-        const pool = bank.filter(function (item) {
-          const packOk = pack === 'all' || pack === 'custom' || item.pack === pack;
-          return packOk && !existing[item.text.trim().toLowerCase()];
-        });
-        if (!pool.length) {
-          showToast('Ya agregaste todos los retos disponibles de este pack.');
-          return;
-        }
-        // Barajar Fisher-Yates
-        const shuffled = pool.slice();
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const tmp = shuffled[i];
-          shuffled[i] = shuffled[j];
-          shuffled[j] = tmp;
-        }
-        const picked = shuffled.slice(0, count).map(function (item, idx) {
-          return {
-            id: 'ch_gen_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
-            pack: item.pack,
-            text: item.text,
-          };
-        });
-        state.challenges = picked.concat(state.challenges);
+    // Banner de mazo compartido (#deck=)
+    if (el.saveSharedDeckBtn) {
+      el.saveSharedDeckBtn.addEventListener('click', function () {
+        if (!sharedDeckPreview || !DECKS) return;
+        const copy = DECKS.sanitizeDeck(Object.assign({}, sharedDeckPreview, {
+          id: 'deck_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+        }), 0);
+        if (!Array.isArray(state.decks)) state.decks = [];
+        state.decks.unshift(copy);
+        state.activeDeckId = copy.id;
+        sharedDeckPreview = null;
+        if (el.sharedDeckBanner) el.sharedDeckBanner.classList.add('hidden');
+        clearSharedDeckHash();
+        saveState();
+        renderChallenges();
+        setTab('challenges');
+        AUDIO.playAdd();
+        showToast('Mazo guardado en tu biblioteca: ' + copy.name);
+      });
+    }
+    if (el.dismissSharedDeckBtn) {
+      el.dismissSharedDeckBtn.addEventListener('click', function () {
+        sharedDeckPreview = null;
+        if (el.sharedDeckBanner) el.sharedDeckBanner.classList.add('hidden');
+        clearSharedDeckHash();
+        AUDIO.playClick();
+      });
+    }
+    window.addEventListener('hashchange', checkIncomingSharedDeck);
+
+    // Mazos y Retos
+    if (el.deckSelectorTrigger) {
+      el.deckSelectorTrigger.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleDeckSelectorMenu();
+        AUDIO.playClick();
+      });
+    }
+    if (el.deckSelectorOptions) {
+      el.deckSelectorOptions.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-pick-deck]');
+        if (!btn) return;
+        state.activeDeckId = btn.getAttribute('data-pick-deck') || 'all';
+        closeDeckSelectorMenu();
+        saveState();
+        renderChallenges();
+        AUDIO.playClick();
+      });
+    }
+    if (el.deckMenuNewBtn) el.deckMenuNewBtn.addEventListener('click', function () { openDeckEditorModal(null); });
+    if (el.deckMenuResetBtn) {
+      el.deckMenuResetBtn.addEventListener('click', function () {
+        if (!DECKS) return;
+        state.decks = DECKS.getStarterDecks();
+        state.activeDeckId = state.decks.length ? state.decks[0].id : 'all';
+        state.drawnCardIds = {};
+        closeDeckSelectorMenu();
         saveState();
         renderChallenges();
         AUDIO.playAdd();
-        showToast(picked.length + (picked.length === 1 ? ' reto real generado.' : ' retos reales generados.'));
+        showToast('Mazos iniciales restaurados.');
       });
     }
-    if (el.clearChallengesBtn) {
-      el.clearChallengesBtn.addEventListener('click', function () {
-        if (!state.challenges.length) return;
-        state.challenges = [];
-        activeChallenge = null;
-        if (el.arenaChallengeBanner) el.arenaChallengeBanner.classList.add('hidden');
+    document.addEventListener('click', function (e) {
+      if (!el.deckSelectorMenu || el.deckSelectorMenu.classList.contains('hidden')) return;
+      if (el.deckSelectorWrap && !el.deckSelectorWrap.contains(e.target)) {
+        closeDeckSelectorMenu();
+      }
+    });
+    if (el.editDeckBtn) {
+      el.editDeckBtn.addEventListener('click', function () {
+        const active = getActiveDeck();
+        if (active) openDeckEditorModal(active);
+      });
+    }
+    if (el.shareDeckBtn) {
+      el.shareDeckBtn.addEventListener('click', function () {
+        const active = getActiveDeck();
+        if (active) shareDeckByLink(active);
+      });
+    }
+    if (el.shuffleDeckBtn) {
+      el.shuffleDeckBtn.addEventListener('click', function () { resetActiveDeckDrawn(false); });
+    }
+    if (el.newDeckBtn) el.newDeckBtn.addEventListener('click', function () { openDeckEditorModal(null); });
+    if (el.autoChallengeToggle) {
+      el.autoChallengeToggle.addEventListener('change', function (e) {
+        state.autoChallenge = e.target.checked;
+        saveState();
+      });
+    }
+    if (el.noRepeatDeckToggle) {
+      el.noRepeatDeckToggle.addEventListener('change', function (e) {
+        state.noRepeatDeck = e.target.checked;
+        saveState();
+        renderChallenges();
+      });
+    }
+    if (el.drawChallengeBtn) el.drawChallengeBtn.addEventListener('click', function () { drawRandomChallenge(false); });
+    if (el.addChallengeForm) {
+      el.addChallengeForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const txt = el.challengeInput.value.trim().slice(0, 140);
+        if (!txt) return;
+        let target = getActiveDeck();
+        if (!target) {
+          if (!Array.isArray(state.decks)) state.decks = [];
+          target = state.decks[0];
+          if (!target && DECKS) {
+            target = DECKS.sanitizeDeck({ id: 'deck_custom_' + Date.now().toString(36), name: 'Mazo Propio', theme: 'custom', desc: '', cards: [] }, 0);
+            state.decks.push(target);
+            state.activeDeckId = target.id;
+          }
+        }
+        if (!target) return;
+        if (!Array.isArray(target.cards)) target.cards = [];
+        const maxCards = DECKS ? DECKS.MAX_CARDS_PER_DECK : 60;
+        if (target.cards.length >= maxCards) {
+          showToast('Este mazo ya alcanzó el máximo de ' + maxCards + ' retos.');
+          return;
+        }
+        target.cards.unshift({ id: 'card_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5), text: txt });
+        target.updatedAt = Date.now();
+        el.challengeInput.value = '';
+        saveState();
+        renderChallenges();
+        AUDIO.playAdd();
+        showToast('Reto añadido a ' + target.name + '.');
+      });
+    }
+    if (el.challengesList) {
+      el.challengesList.addEventListener('click', function (e) {
+        const rm = e.target.closest('[data-rm-card-id]');
+        if (!rm) return;
+        const deckId = rm.getAttribute('data-rm-card-deck');
+        const cardId = rm.getAttribute('data-rm-card-id');
+        const deck = getAllDecks().find(function (d) { return d.id === deckId; });
+        if (!deck) return;
+        deck.cards = (deck.cards || []).filter(function (c) { return c.id !== cardId; });
+        deck.updatedAt = Date.now();
+        if (state.drawnCardIds && Array.isArray(state.drawnCardIds[deckId])) {
+          state.drawnCardIds[deckId] = state.drawnCardIds[deckId].filter(function (id) { return id !== cardId; });
+        }
         saveState();
         renderChallenges();
         AUDIO.playRemove();
-        showToast('Lista de retos limpiada.');
       });
     }
-    el.autoChallengeToggle.addEventListener('change', function (e) {
-      state.autoChallenge = e.target.checked;
-      saveState();
-    });
-    el.drawChallengeBtn.addEventListener('click', function () { drawRandomChallenge(false); });
-    el.addChallengeForm.addEventListener('submit', function (e) {
-      e.preventDefault();
-      const txt = el.challengeInput.value.trim().slice(0, 140);
-      if (!txt) return;
-      state.challenges.unshift({ id: 'ch_' + Date.now(), pack: 'custom', text: txt });
-      el.challengeInput.value = '';
-      saveState();
-      renderChallenges();
-      AUDIO.playAdd();
-      showToast('Reto añadido a Propios.');
-    });
-    el.challengesList.addEventListener('click', function (e) {
-      const rm = e.target.closest('[data-rm-challenge]');
-      if (!rm) return;
-      const id = rm.getAttribute('data-rm-challenge');
-      state.challenges = state.challenges.filter(function (c) { return c.id !== id; });
-      saveState();
-      renderChallenges();
-      AUDIO.playRemove();
-    });
+
+    // Modal Editor de Mazos (SIN cierre al clic afuera)
+    if (el.deckEditorCloseX) el.deckEditorCloseX.addEventListener('click', closeDeckEditorModal);
+    if (el.deckEditorCancelBtn) el.deckEditorCancelBtn.addEventListener('click', closeDeckEditorModal);
+    if (el.deckThemeRow) {
+      el.deckThemeRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-draft-deck-theme]');
+        if (!btn) return;
+        deckDraftTheme = DECKS.sanitizeTheme(btn.getAttribute('data-draft-deck-theme'));
+        renderDeckThemePills();
+        AUDIO.playClick();
+      });
+    }
+    if (el.deckCardsTextarea) {
+      el.deckCardsTextarea.addEventListener('input', updateDeckCardsCounter);
+    }
+    if (el.deckFillBankBtn) {
+      el.deckFillBankBtn.addEventListener('click', function () {
+        if (!DECKS || !el.deckCardsTextarea) return;
+        const existing = DECKS.parseBulkCards(el.deckCardsTextarea.value).map(function (c) { return c.text; });
+        const picked = DECKS.pickRandomCardsFromTheme(deckDraftTheme, 5, existing);
+        if (!picked.length) {
+          showToast('Ya añadiste todos los retos disponibles de este tema.');
+          return;
+        }
+        const cur = el.deckCardsTextarea.value.trim();
+        el.deckCardsTextarea.value = cur ? (cur + '\n' + picked.join('\n')) : picked.join('\n');
+        updateDeckCardsCounter();
+        AUDIO.playAdd();
+        showToast('Se añadieron ' + picked.length + ' retos sugeridos.');
+      });
+    }
+    if (el.deckEditorShareBtn) {
+      el.deckEditorShareBtn.addEventListener('click', function () {
+        if (!DECKS) return;
+        const tempDeck = DECKS.sanitizeDeck({
+          id: (el.deckIdInput && el.deckIdInput.value) || ('deck_' + Date.now().toString(36)),
+          name: (el.deckNameInput ? el.deckNameInput.value.trim() : '') || 'Mazo Compartido',
+          theme: deckDraftTheme,
+          desc: el.deckDescInput ? el.deckDescInput.value.trim() : '',
+          cards: DECKS.parseBulkCards(el.deckCardsTextarea ? el.deckCardsTextarea.value : ''),
+        }, 0);
+        shareDeckByLink(tempDeck);
+      });
+    }
+    if (el.deckEditorDeleteBtn) {
+      el.deckEditorDeleteBtn.addEventListener('click', function () {
+        const editId = el.deckIdInput ? el.deckIdInput.value : '';
+        if (!editId) return;
+        state.decks = getAllDecks().filter(function (d) { return d.id !== editId; });
+        if (state.drawnCardIds) delete state.drawnCardIds[editId];
+        if (state.activeDeckId === editId) {
+          state.activeDeckId = state.decks.length ? state.decks[0].id : 'all';
+        }
+        saveState();
+        renderChallenges();
+        closeDeckEditorModal();
+        AUDIO.playRemove();
+        showToast('Mazo eliminado.');
+      });
+    }
+    if (el.deckForm) {
+      el.deckForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!DECKS) return;
+        const editId = el.deckIdInput ? el.deckIdInput.value : '';
+        const name = (el.deckNameInput ? el.deckNameInput.value.trim() : '').slice(0, 36);
+        const desc = (el.deckDescInput ? el.deckDescInput.value.trim() : '').slice(0, 96);
+        const cards = DECKS.parseBulkCards(el.deckCardsTextarea ? el.deckCardsTextarea.value : '');
+        const cleanDeck = DECKS.sanitizeDeck({
+          id: editId || ('deck_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5)),
+          name: name || 'Mazo sin título',
+          theme: deckDraftTheme,
+          desc: desc,
+          cards: cards,
+          updatedAt: Date.now(),
+        }, 0);
+        if (!Array.isArray(state.decks)) state.decks = [];
+        if (editId) {
+          const idx = state.decks.findIndex(function (d) { return d.id === editId; });
+          if (idx !== -1) state.decks[idx] = cleanDeck;
+          else state.decks.unshift(cleanDeck);
+          showToast('Mazo actualizado: ' + cleanDeck.name);
+        } else {
+          state.decks.unshift(cleanDeck);
+          state.activeDeckId = cleanDeck.id;
+          showToast('Mazo creado: ' + cleanDeck.name);
+        }
+        saveState();
+        renderChallenges();
+        closeDeckEditorModal();
+        AUDIO.playAdd();
+      });
+    }
 
     // Modal materiales / skins / tapetes (SIN cierre al clic afuera)
     if (el.openStyleBtn) el.openStyleBtn.addEventListener('click', openStyleModal);
@@ -1739,8 +2165,16 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
       if (e.key === 'Escape') {
+        if (el.deckSelectorMenu && !el.deckSelectorMenu.classList.contains('hidden')) {
+          closeDeckSelectorMenu();
+          return;
+        }
         if (el.quickMacroMenu && !el.quickMacroMenu.classList.contains('hidden')) {
           closeQuickMacroMenu();
+          return;
+        }
+        if (el.deckEditorModal && !el.deckEditorModal.classList.contains('hidden')) {
+          closeDeckEditorModal();
           return;
         }
         if (el.rpgGuideModal && !el.rpgGuideModal.classList.contains('hidden')) {
@@ -1763,7 +2197,8 @@
       const noModal = el.dataModal.classList.contains('hidden')
         && (!el.styleModal || el.styleModal.classList.contains('hidden'))
         && (!el.macroModal || el.macroModal.classList.contains('hidden'))
-        && (!el.rpgGuideModal || el.rpgGuideModal.classList.contains('hidden'));
+        && (!el.rpgGuideModal || el.rpgGuideModal.classList.contains('hidden'))
+        && (!el.deckEditorModal || el.deckEditorModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         executeRoll();
@@ -1783,6 +2218,7 @@
     setTab('turns');
     applyAllUI();
     bindEvents();
+    checkIncomingSharedDeck();
     updateAdminUI();
 
     if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {

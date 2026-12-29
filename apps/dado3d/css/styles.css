@@ -459,3 +459,78 @@ input.no-spin[type='number'] {
   background: rgba(30, 41, 59, 0.9);
   border-color: var(--macro-color, rgba(34, 211, 238, 0.45));
 }
+
+/* =========================================================================
+   v1.3 · SELECTOR DESPLEGABLE DE MAZOS Y CARTAS USADAS
+   ========================================================================= */
+.deck-selector-dropdown {
+  position: relative;
+}
+
+.deck-selector-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.92);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.deck-selector-trigger:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(15, 23, 42, 0.96);
+}
+
+.deck-selector-trigger[aria-expanded='true'] {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+}
+
+.deck-selector-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 36;
+  border-radius: 16px;
+  background: rgba(9, 14, 28, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.deck-selector-option {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.deck-selector-option:hover {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: var(--deck-color, rgba(34, 211, 238, 0.45));
+}
+
+.deck-selector-option.is-active {
+  background: rgba(6, 182, 212, 0.14);
+  border-color: rgba(34, 211, 238, 0.5);
+}
+
+.card-drawn {
+  opacity: 0.52;
+}
