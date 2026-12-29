@@ -205,7 +205,7 @@
                 Repetir tirada
               </button>
               <button id="confirm-next-turn-btn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-extrabold transition active:scale-95">
-                Continuar
+                Terminar turno →
               </button>
             </div>
           </div>
@@ -363,7 +363,7 @@
             </div>
             <div class="flex items-center gap-1.5">
               <button id="next-turn-btn" type="button" class="flex-1 px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-bold transition active:scale-95">
-                Siguiente →
+                Terminar turno →
               </button>
               <button id="roll-initiative-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-bold transition active:scale-95" title="Sortear orden de turnos lanzando 1D20 por cada jugador">
                 Iniciativa
@@ -374,22 +374,30 @@
             </div>
           </div>
 
-          <!-- Temporizador de turno -->
-          <div id="turn-timer-bar" class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
-            <div class="flex items-center justify-between gap-2">
+          <!-- Tipo de juego rápido -->
+          <div class="flex items-center justify-between gap-2 flex-wrap px-0.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Juego</span>
+            <div id="turns-preset-row" class="flex flex-wrap gap-1"></div>
+          </div>
+
+          <!-- Temporizador de turno (compacto si está en Off) -->
+          <div id="turn-timer-bar" class="p-2.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2">
                 <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Temporizador</span>
-                <span id="timer-display" class="text-sm font-black text-cyan-200 tabular-nums">00:30</span>
+                <span id="timer-display" class="text-xs font-black text-slate-500 tabular-nums">Off</span>
               </div>
-              <div class="flex items-center gap-1.5">
+              <div id="timer-presets-row" class="flex flex-wrap gap-1"></div>
+            </div>
+            <div id="timer-active-controls" class="hidden space-y-1.5">
+              <div class="timer-bar-track">
+                <div id="timer-progress-fill" class="timer-bar-fill" style="width:100%;"></div>
+              </div>
+              <div class="flex items-center justify-end gap-1.5">
                 <button id="timer-toggle-btn" type="button" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold transition active:scale-95">Iniciar</button>
                 <button id="timer-reset-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold transition active:scale-95">Reiniciar</button>
               </div>
             </div>
-            <div class="timer-bar-track">
-              <div id="timer-progress-fill" class="timer-bar-fill" style="width:100%;"></div>
-            </div>
-            <div id="timer-presets-row" class="flex flex-wrap gap-1"></div>
           </div>
 
           <form id="add-player-form" class="flex gap-2">
@@ -409,7 +417,7 @@
 
           <div class="flex items-center justify-between gap-2 px-1">
             <label class="flex items-center gap-2 cursor-pointer select-none">
-              <input id="hp-mode-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-400 rounded cursor-pointer" />
+              <input id="hp-mode-toggle" type="checkbox" class="w-3.5 h-3.5 accent-emerald-400 rounded cursor-pointer" />
               <span class="text-[11px] font-bold text-slate-300">Contadores de vida (HP)</span>
             </label>
             <button id="reset-match-btn" type="button" class="text-[10px] font-bold text-slate-400 hover:text-amber-300 transition">Reiniciar partida</button>
@@ -878,9 +886,10 @@
             <span id="table-leader-pill" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-bold truncate max-w-[200px]">Sin líder</span>
           </div>
           <h2 id="table-mode-title" class="text-lg sm:text-xl font-black text-white mt-1">Modo Mesa · <span id="table-active-turn-label" class="text-cyan-300">Sin jugadores</span></h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Tablero central para llevar dinero, puntos, vida o tiempo mientras juegan en físico.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button id="table-next-turn-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition active:scale-95">Siguiente turno →</button>
+          <button id="table-next-turn-btn" type="button" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition active:scale-95">Terminar turno →</button>
           <button id="table-roll-btn" type="button" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-400 hover:to-emerald-400 text-slate-950 text-xs font-black transition active:scale-95">Lanzar dados</button>
           <button id="table-reset-btn" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold transition active:scale-95">Reiniciar</button>
         </div>
@@ -892,31 +901,39 @@
           <div class="flex items-center justify-between gap-2">
             <div>
               <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Temporizador</p>
-              <p id="table-modal-timer" class="text-3xl font-black text-cyan-200 tabular-nums leading-none mt-0.5">00:30</p>
+              <p id="table-modal-timer" class="text-3xl font-black text-slate-500 tabular-nums leading-none mt-0.5">Off</p>
             </div>
             <div class="flex items-center gap-1.5">
               <button id="table-timer-toggle-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition">Iniciar</button>
               <button id="table-timer-reset-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold transition">Reiniciar</button>
             </div>
           </div>
-          <div class="flex flex-wrap gap-3 pt-1">
+          <div class="flex flex-wrap gap-x-3 gap-y-1.5 pt-1">
             <label class="flex items-center gap-1.5 cursor-pointer select-none">
-              <input id="table-autostart-toggle" type="checkbox" class="w-3.5 h-3.5 accent-cyan-400 rounded cursor-pointer" />
+              <input id="table-autostart-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 rounded cursor-pointer" />
               <span class="text-[10px] font-semibold text-slate-300">Auto al cambiar turno</span>
             </label>
             <label class="flex items-center gap-1.5 cursor-pointer select-none">
               <input id="table-autoadvance-toggle" type="checkbox" class="w-3.5 h-3.5 accent-emerald-400 rounded cursor-pointer" />
               <span class="text-[10px] font-semibold text-slate-300">Pasar turno al acabar</span>
             </label>
+            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="table-autonext-toggle" type="checkbox" class="w-3.5 h-3.5 accent-indigo-400 rounded cursor-pointer" />
+              <span class="text-[10px] font-semibold text-slate-300">Pasar turno automático al tirar</span>
+            </label>
           </div>
         </div>
 
         <div class="md:col-span-7 space-y-2 md:border-l md:border-slate-800 md:pl-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tipo de juego</span>
+            <div id="table-game-presets-row" class="flex flex-wrap gap-1"></div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Modo</span>
             <div id="table-hp-mode-row" class="flex gap-1"></div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="table-hp-presets-wrap" class="hidden flex flex-wrap items-center justify-between gap-2">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Vida inicial</span>
             <div id="table-hp-presets-row" class="flex flex-wrap gap-1"></div>
           </div>

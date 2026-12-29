@@ -30,7 +30,7 @@
   let macroCatFilter = 'all';
   let sharedDeckPreview = null;
   let deckDraftTheme = 'fiesta';
-  let timerRemaining = 30;
+  let timerRemaining = 0;
   let timerRunning = false;
   let timerIntervalId = null;
   let macroDraft = {
@@ -140,7 +140,9 @@
     currentPlayerName: document.getElementById('current-player-name'),
     roundPill: document.getElementById('round-pill'),
     panelOpenTableBtn: document.getElementById('panel-open-table-btn'),
+    turnsPresetRow: document.getElementById('turns-preset-row'),
     timerDisplay: document.getElementById('timer-display'),
+    timerActiveControls: document.getElementById('timer-active-controls'),
     timerToggleBtn: document.getElementById('timer-toggle-btn'),
     timerResetBtn: document.getElementById('timer-reset-btn'),
     timerProgressFill: document.getElementById('timer-progress-fill'),
@@ -169,7 +171,10 @@
     tableTimerResetBtn: document.getElementById('table-timer-reset-btn'),
     tableAutostartToggle: document.getElementById('table-autostart-toggle'),
     tableAutoadvanceToggle: document.getElementById('table-autoadvance-toggle'),
+    tableAutonextToggle: document.getElementById('table-autonext-toggle'),
+    tableGamePresetsRow: document.getElementById('table-game-presets-row'),
     tableHpModeRow: document.getElementById('table-hp-mode-row'),
+    tableHpPresetsWrap: document.getElementById('table-hp-presets-wrap'),
     tableHpPresetsRow: document.getElementById('table-hp-presets-row'),
     tableTimerPresetsRow: document.getElementById('table-timer-presets-row'),
     tableAddPlayerForm: document.getElementById('table-add-player-form'),
@@ -398,9 +403,45 @@
 
   function ensureTableConfig() {
     state.table = TABLE ? TABLE.sanitizeTableConfig(state.table) : {
-      hpMode: true, startingHp: 20, round: 1, timerSeconds: 30, autoStartTimer: false, autoAdvanceOnTimeout: false,
+      gamePreset: 'classic', hpMode: false, startingHp: 20, startingScore: 0, round: 1, timerSeconds: 0, autoStartTimer: true, autoAdvanceOnTimeout: false, autoNextTurn: false,
     };
     return state.table;
+  }
+
+  function getActiveGamePreset() {
+    const cfg = ensureTableConfig();
+    if (TABLE && typeof TABLE.getGamePreset === 'function') return TABLE.getGamePreset(cfg.gamePreset);
+    return { id: 'classic', label: 'Clásico', scoreLabel: 'Puntos', hpMode: false, scoreSteps: [-5, -1, 1, 5], quickStep: 1, bonusAction: null, addRollToScore: true };
+  }
+
+  function formatPlayerScore(val) {
+    const cfg = ensureTableConfig();
+    if (TABLE && typeof TABLE.formatScore === 'function') return TABLE.formatScore(val, cfg);
+    return String(val || 0);
+  }
+
+  function applyPreset(presetId) {
+    if (!TABLE || typeof TABLE.applyGamePreset !== 'function') return;
+    const res = TABLE.applyGamePreset(state.players, ensureTableConfig(), presetId);
+    state.players = res.players;
+    state.table = res.table;
+    resetTimer(false);
+    saveState();
+    renderPlayers();
+    renderTimerUI();
+    AUDIO.playClick();
+    showToast('Modo ' + res.preset.label + (res.scoresReset ? ' activado (saldos reiniciados).' : ' activado.'));
+  }
+
+  function renderPresetButtons() {
+    if (!TABLE || !Array.isArray(TABLE.GAME_PRESETS)) return;
+    const cfg = ensureTableConfig();
+    const html = TABLE.GAME_PRESETS.map(function (pr) {
+      const active = cfg.gamePreset === pr.id;
+      return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-gamepreset="' + escapeHtml(pr.id) + '">' + escapeHtml(pr.label) + '</button>';
+    }).join('');
+    if (el.turnsPresetRow) el.turnsPresetRow.innerHTML = html;
+    if (el.tableGamePresetsRow) el.tableGamePresetsRow.innerHTML = html;
   }
 
   function formatTimerText(secs) {
@@ -423,9 +464,12 @@
     const text = hasTimer ? formatTimerText(timerRemaining) : 'Off';
     if (el.timerDisplay) {
       el.timerDisplay.textContent = text;
-      el.timerDisplay.className = 'text-sm font-black tabular-nums ' + (
+      el.timerDisplay.className = 'text-xs font-black tabular-nums ' + (
         !hasTimer ? 'text-slate-500' : (timerRemaining <= 5 ? 'text-rose-300' : (timerRemaining <= 10 ? 'text-amber-300' : 'text-cyan-200'))
       );
+    }
+    if (el.timerActiveControls) {
+      el.timerActiveControls.classList.toggle('hidden', !hasTimer);
     }
     if (el.tableModalTimer) {
       el.tableModalTimer.textContent = text;
@@ -560,16 +604,22 @@
 
   function renderTableModal() {
     const cfg = ensureTableConfig();
+    const preset = getActiveGamePreset();
+    const quickStep = preset.quickStep || 1;
+    renderPresetButtons();
     const active = getActivePlayer();
     if (el.tableRoundBadge) el.tableRoundBadge.textContent = 'Ronda ' + (cfg.round || 1);
     if (el.tableActiveTurnLabel) el.tableActiveTurnLabel.textContent = active ? active.name : 'Sin jugadores';
     if (el.tableAutostartToggle) el.tableAutostartToggle.checked = Boolean(cfg.autoStartTimer);
     if (el.tableAutoadvanceToggle) el.tableAutoadvanceToggle.checked = Boolean(cfg.autoAdvanceOnTimeout);
+    if (el.tableAutonextToggle) el.tableAutonextToggle.checked = Boolean(cfg.autoNextTurn);
     if (el.tableNextTurnBtn) el.tableNextTurnBtn.disabled = state.players.length < 2;
+    if (el.tableHpPresetsWrap) el.tableHpPresetsWrap.classList.toggle('hidden', !cfg.hpMode);
+    renderPresetButtons();
 
     if (el.tableLeaderPill) {
       const lb = TABLE ? TABLE.getLeaderboard(state.players, cfg.hpMode) : [];
-      el.tableLeaderPill.textContent = lb.length ? ('Líder: ' + lb[0].name + ' (' + lb[0].score + ' pts)') : 'Sin líder';
+      el.tableLeaderPill.textContent = lb.length ? ('Líder: ' + lb[0].name + ' (' + formatPlayerScore(lb[0].score) + ')') : 'Sin líder';
     }
 
     if (el.tableHpModeRow) {
@@ -592,6 +642,11 @@
 
     if (!el.tablePlayersGrid || !el.tablePlayersEmpty) return;
     el.tablePlayersEmpty.classList.toggle('hidden', state.players.length > 0);
+    const steps = preset.scoreSteps || [-5, -1, 1, 5];
+    const fmtStep = function (d) {
+      if (preset.id === 'bank') return (d > 0 ? '+$' : '-$') + Math.abs(d);
+      return (d > 0 ? '+' : '') + d;
+    };
     el.tablePlayersGrid.innerHTML = state.players.map(function (rawP, idx) {
       const p = TABLE ? TABLE.sanitizePlayer(rawP, idx, cfg.startingHp) : rawP;
       const isTurn = idx === state.turnIdx;
@@ -613,17 +668,23 @@
               '</button>' +
             '</div>' +
           '</div>' +
-          '<div class="space-y-1">' +
+          '<div class="space-y-1.5">' +
             '<div class="flex items-center justify-between text-[10px] font-bold text-slate-400">' +
-              '<span>Puntos</span>' +
-              '<span class="text-sm font-black text-emerald-300 tabular-nums">' + (p.score || 0) + '</span>' +
+              '<span>' + escapeHtml(preset.scoreLabel || 'Puntos') + '</span>' +
+              '<span class="text-sm font-black text-emerald-300 tabular-nums">' + escapeHtml(formatPlayerScore(p.score)) + '</span>' +
             '</div>' +
             '<div class="grid grid-cols-4 gap-1">' +
-              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="-5" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-extrabold transition">-5</button>' +
-              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="-1" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-extrabold transition">-1</button>' +
-              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="1" class="py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 text-[11px] font-extrabold transition">+1</button>' +
-              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="5" class="py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 text-[11px] font-extrabold transition">+5</button>' +
+              steps.map(function (d) {
+                const isPos = d > 0;
+                const cls = isPos
+                  ? 'py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 text-[10px] font-extrabold transition'
+                  : 'py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-extrabold transition';
+                return '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="' + d + '" class="' + cls + '">' + fmtStep(d) + '</button>';
+              }).join('') +
             '</div>' +
+            (preset.bonusAction
+              ? '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="' + preset.bonusAction.delta + '" class="w-full py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold transition">' + escapeHtml(preset.bonusAction.label) + '</button>'
+              : '') +
           '</div>' +
           (cfg.hpMode
             ? '<div class="space-y-1.5 pt-1 border-t border-slate-800/80">' +
@@ -647,6 +708,9 @@
 
   function renderPlayers() {
     const cfg = ensureTableConfig();
+    const preset = getActiveGamePreset();
+    const quickStep = preset.quickStep || 1;
+    renderPresetButtons();
     const active = getActivePlayer();
     el.currentPlayerName.textContent = active ? active.name : 'Sin jugadores';
     el.activeTurnPill.textContent = active ? ('Turno de: ' + active.name) : 'Modo libre (sin turnos)';
@@ -675,9 +739,9 @@
                 : '') +
             '</button>' +
             '<div class="flex items-center gap-1 shrink-0">' +
-              '<button type="button" data-score-dec="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">-</button>' +
-              '<span class="w-7 text-center text-xs font-black text-emerald-300 tabular-nums">' + (p.score || 0) + '</span>' +
-              '<button type="button" data-score-inc="' + escapeHtml(p.id) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">+</button>' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="' + (-quickStep) + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">-</button>' +
+              '<span class="min-w-[32px] px-0.5 text-center text-xs font-black text-emerald-300 tabular-nums">' + escapeHtml(formatPlayerScore(p.score)) + '</span>' +
+              '<button type="button" data-score-id="' + escapeHtml(p.id) + '" data-score-delta="' + quickStep + '" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black">+</button>' +
               '<button type="button" data-rm-player="' + escapeHtml(p.id) + '" class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition ml-0.5" aria-label="Quitar jugador">' +
                 '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
               '</button>' +
@@ -1450,12 +1514,17 @@
 
     const playerIdx = state.turnIdx;
     const player = getActivePlayer();
+    const cfg = ensureTableConfig();
+    const preset = getActiveGamePreset();
     const challengeTxt = state.autoChallenge ? drawRandomChallenge(true) : null;
     const prevLastRoll = player ? player.lastRoll : null;
+    const addedScore = (player && preset.addRollToScore !== false) ? total : 0;
 
     if (player) {
       player.lastRoll = total;
-      player.score = (player.score || 0) + total;
+      if (addedScore !== 0) {
+        player.score = (player.score || 0) + addedScore;
+      }
     }
 
     const entry = {
@@ -1482,25 +1551,32 @@
     state.history.unshift(entry);
     if (state.history.length > STORAGE.MAX_HISTORY) state.history.length = STORAGE.MAX_HISTORY;
 
-    // Avance automático de turno con pregunta rápida para repetir la tirada
+    // Flujo de turno realista: permanece en el jugador actual hasta que termine su jugada (salvo autoNextTurn)
     if (player && state.players.length >= 2) {
-      const cfg = ensureTableConfig();
-      state.turnIdx = (playerIdx + 1) % state.players.length;
-      if (state.turnIdx === 0) cfg.round = (cfg.round || 1) + 1;
-      const nextPlayer = state.players[state.turnIdx];
+      const prevRound = cfg.round || 1;
+      let turnAlreadyAdvanced = false;
+      if (cfg.autoNextTurn) {
+        state.turnIdx = (playerIdx + 1) % state.players.length;
+        if (state.turnIdx === 0) cfg.round = prevRound + 1;
+        turnAlreadyAdvanced = true;
+        if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
+      }
+      const nextPlayer = state.players[turnAlreadyAdvanced ? state.turnIdx : ((playerIdx + 1) % state.players.length)];
       lastTurnRollContext = {
         playerIdx: playerIdx,
         playerId: player.id,
         rollId: entry.id,
-        addedScore: total,
+        addedScore: addedScore,
         prevLastRoll: prevLastRoll,
-        prevRound: Math.max(1, (cfg.round || 1) - (state.turnIdx === 0 ? 1 : 0)),
+        prevRound: prevRound,
+        turnAlreadyAdvanced: turnAlreadyAdvanced,
       };
       if (el.turnRepeatText && el.turnRepeatBanner) {
-        el.turnRepeatText.textContent = 'Tirada de ' + player.name + ' (' + total + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '. ¿Deseas repetir?';
+        el.turnRepeatText.textContent = turnAlreadyAdvanced
+          ? ('Tirada de ' + player.name + ' (' + total + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '.')
+          : ('Tirada de ' + player.name + ' (' + total + '). Termina tu jugada y pasa el turno.');
         el.turnRepeatBanner.classList.remove('hidden');
       }
-      if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
     } else {
       lastTurnRollContext = null;
       if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
@@ -1813,9 +1889,14 @@
     });
     if (el.confirmNextTurnBtn) {
       el.confirmNextTurnBtn.addEventListener('click', function () {
+        const ctx = lastTurnRollContext;
         lastTurnRollContext = null;
         if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
-        AUDIO.playClick();
+        if (ctx && !ctx.turnAlreadyAdvanced && state.players.length >= 2) {
+          advanceTurn();
+        } else {
+          AUDIO.playClick();
+        }
       });
     }
     if (el.repeatRollBtn) {
@@ -2135,6 +2216,19 @@
         saveState();
       });
     }
+    if (el.tableAutonextToggle) {
+      el.tableAutonextToggle.addEventListener('change', function (e) {
+        ensureTableConfig().autoNextTurn = e.target.checked;
+        saveState();
+      });
+    }
+    function handleGamePresetClick(e) {
+      const btn = e.target.closest('[data-set-gamepreset]');
+      if (!btn) return;
+      applyPreset(btn.getAttribute('data-set-gamepreset'));
+    }
+    if (el.turnsPresetRow) el.turnsPresetRow.addEventListener('click', handleGamePresetClick);
+    if (el.tableGamePresetsRow) el.tableGamePresetsRow.addEventListener('click', handleGamePresetClick);
     if (el.timerToggleBtn) el.timerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
     if (el.timerResetBtn) el.timerResetBtn.addEventListener('click', function () { resetTimer(false); AUDIO.playClick(); });
     if (el.tableTimerToggleBtn) el.tableTimerToggleBtn.addEventListener('click', function () { timerRunning ? pauseTimer() : startTimer(); });
@@ -2183,8 +2277,8 @@
       const cfg = ensureTableConfig();
       const idx = state.players.length;
       const newP = TABLE
-        ? TABLE.sanitizePlayer({ id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: name, score: 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp }, idx, cfg.startingHp)
-        : { id: 'pl_' + Date.now(), name: name, score: 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp, color: '#22d3ee' };
+        ? TABLE.sanitizePlayer({ id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: name, score: cfg.startingScore || 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp }, idx, cfg.startingHp)
+        : { id: 'pl_' + Date.now(), name: name, score: cfg.startingScore || 0, lastRoll: null, hp: cfg.startingHp, maxHp: cfg.startingHp, color: '#22d3ee' };
       state.players.push(newP);
       saveState();
       renderPlayers();

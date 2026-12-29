@@ -229,13 +229,17 @@ window.DADO_STORAGE = (function () {
       return window.DADO_TABLE.sanitizeTableConfig(raw);
     }
     const obj = raw && typeof raw === 'object' ? raw : {};
+    const validPresets = ['classic', 'bank', 'trivia', 'combat'];
     return {
-      hpMode: obj.hpMode !== false,
+      gamePreset: validPresets.indexOf(obj.gamePreset) !== -1 ? obj.gamePreset : 'classic',
+      hpMode: Boolean(obj.hpMode),
       startingHp: Number.isFinite(Number(obj.startingHp)) ? Math.max(1, Math.min(999, Math.round(Number(obj.startingHp)))) : 20,
+      startingScore: Number.isFinite(Number(obj.startingScore)) ? Math.max(-999999, Math.min(999999, Math.round(Number(obj.startingScore)))) : 0,
       round: Number.isFinite(Number(obj.round)) ? Math.max(1, Math.round(Number(obj.round))) : 1,
-      timerSeconds: Number.isFinite(Number(obj.timerSeconds)) ? Math.max(0, Math.min(600, Math.round(Number(obj.timerSeconds)))) : 30,
-      autoStartTimer: Boolean(obj.autoStartTimer),
+      timerSeconds: Number.isFinite(Number(obj.timerSeconds)) ? Math.max(0, Math.min(600, Math.round(Number(obj.timerSeconds)))) : 0,
+      autoStartTimer: obj.autoStartTimer !== false,
       autoAdvanceOnTimeout: Boolean(obj.autoAdvanceOnTimeout),
+      autoNextTurn: Boolean(obj.autoNextTurn),
     };
   }
 

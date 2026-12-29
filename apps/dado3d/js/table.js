@@ -23,34 +23,116 @@ window.DADO_TABLE = (function () {
   const HP_PRESETS = [10, 20, 40, 100];
   const TIMER_PRESETS = [0, 15, 30, 60, 90, 120];
 
+  const GAME_PRESETS = [
+    {
+      id: 'classic',
+      label: 'Clásico',
+      scoreLabel: 'Puntos',
+      hpMode: false,
+      startingHp: 20,
+      startingScore: 0,
+      timerSeconds: 0,
+      scoreSteps: [-5, -1, 1, 5],
+      quickStep: 1,
+      bonusAction: null,
+      addRollToScore: true,
+    },
+    {
+      id: 'bank',
+      label: 'Banco ($)',
+      scoreLabel: 'Dinero',
+      hpMode: false,
+      startingHp: 20,
+      startingScore: 1500,
+      timerSeconds: 0,
+      scoreSteps: [-100, -10, 10, 100],
+      quickStep: 10,
+      bonusAction: { label: '+$200 Salida', delta: 200 },
+      addRollToScore: false,
+    },
+    {
+      id: 'trivia',
+      label: 'Maratón',
+      scoreLabel: 'Puntos',
+      hpMode: false,
+      startingHp: 20,
+      startingScore: 0,
+      timerSeconds: 30,
+      scoreSteps: [-5, -1, 1, 5],
+      quickStep: 1,
+      bonusAction: null,
+      addRollToScore: true,
+    },
+    {
+      id: 'combat',
+      label: 'Combate',
+      scoreLabel: 'Puntos',
+      hpMode: true,
+      startingHp: 20,
+      startingScore: 0,
+      timerSeconds: 0,
+      scoreSteps: [-5, -1, 1, 5],
+      quickStep: 1,
+      bonusAction: null,
+      addRollToScore: true,
+    },
+  ];
+
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
 
+  function sanitizeGamePreset(id) {
+    return GAME_PRESETS.some(function (p) { return p.id === id; }) ? id : 'classic';
+  }
+
+  function getGamePreset(id) {
+    const clean = sanitizeGamePreset(id);
+    return GAME_PRESETS.find(function (p) { return p.id === clean; }) || GAME_PRESETS[0];
+  }
+
+  function formatScore(val, cfg) {
+    const n = Number.isFinite(Number(val)) ? Math.round(Number(val)) : 0;
+    const presetId = cfg && cfg.gamePreset ? sanitizeGamePreset(cfg.gamePreset) : 'classic';
+    if (presetId === 'bank') {
+      const sign = n < 0 ? '-' : '';
+      return sign + '$' + Math.abs(n).toLocaleString('en-US');
+    }
+    return String(n);
+  }
+
   function getDefaultTableConfig() {
     return {
-      hpMode: true,
+      gamePreset: 'classic',
+      hpMode: false,
       startingHp: 20,
+      startingScore: 0,
       round: 1,
-      timerSeconds: 30,
-      autoStartTimer: false,
+      timerSeconds: 0,
+      autoStartTimer: true,
       autoAdvanceOnTimeout: false,
+      autoNextTurn: false,
     };
   }
 
   function sanitizeTableConfig(raw) {
     const base = getDefaultTableConfig();
     if (!raw || typeof raw !== 'object') return base;
+    const gamePreset = sanitizeGamePreset(raw.gamePreset);
     const startingHp = parseInt(raw.startingHp, 10);
+    const startingScore = parseInt(raw.startingScore, 10);
     const round = parseInt(raw.round, 10);
     const timerSeconds = parseInt(raw.timerSeconds, 10);
     return {
-      hpMode: raw.hpMode !== false,
+      gamePreset: gamePreset,
+      hpMode: Boolean(raw.hpMode),
       startingHp: Number.isFinite(startingHp) ? clamp(startingHp, 1, 999) : base.startingHp,
+      startingScore: Number.isFinite(startingScore) ? clamp(startingScore, -999999, 999999) : base.startingScore,
       round: Number.isFinite(round) ? Math.max(1, round) : base.round,
       timerSeconds: Number.isFinite(timerSeconds) ? clamp(timerSeconds, 0, 600) : base.timerSeconds,
-      autoStartTimer: Boolean(raw.autoStartTimer),
+      autoStartTimer: raw.autoStartTimer !== false,
       autoAdvanceOnTimeout: Boolean(raw.autoAdvanceOnTimeout),
+      autoNextTurn: Boolean(raw.autoNextTurn),
     };
   }
 
@@ -61,7 +143,7 @@ window.DADO_TABLE = (function () {
       ? obj.id.trim().slice(0, 48)
       : ('pl_' + Date.now().toString(36) + '_' + (idx || 0) + '_' + Math.random().toString(36).slice(2, 5));
     const name = String(obj.name || '').trim().slice(0, 32) || ('Jugador ' + ((idx || 0) + 1));
-    const score = Number.isFinite(Number(obj.score)) ? clamp(Math.round(Number(obj.score)), -9999, 9999) : 0;
+    const score = Number.isFinite(Number(obj.score)) ? clamp(Math.round(Number(obj.score)), -999999, 999999) : 0;
     const lastRoll = (obj.lastRoll === null || obj.lastRoll === undefined || obj.lastRoll === '')
       ? null
       : (Number.isFinite(Number(obj.lastRoll)) ? Math.round(Number(obj.lastRoll)) : null);
@@ -101,7 +183,7 @@ window.DADO_TABLE = (function () {
     if (!player || typeof player !== 'object') return player;
     const d = Number.isFinite(Number(delta)) ? Math.round(Number(delta)) : 0;
     const cur = Number.isFinite(Number(player.score)) ? Number(player.score) : 0;
-    player.score = clamp(cur + d, -9999, 9999);
+    player.score = clamp(cur + d, -999999, 999999);
     return player;
   }
 
@@ -150,7 +232,7 @@ window.DADO_TABLE = (function () {
     const cfg = sanitizeTableConfig(tableConfig);
     const nextPlayers = (Array.isArray(players) ? players : []).map(function (p, idx) {
       const clean = sanitizePlayer(p, idx, cfg.startingHp);
-      clean.score = 0;
+      clean.score = cfg.startingScore;
       clean.lastRoll = null;
       clean.hp = cfg.startingHp;
       clean.maxHp = cfg.startingHp;
@@ -164,10 +246,45 @@ window.DADO_TABLE = (function () {
     };
   }
 
+  function applyGamePreset(players, tableConfig, presetId) {
+    const prevCfg = sanitizeTableConfig(tableConfig);
+    const preset = getGamePreset(presetId);
+    const crossingBank = (prevCfg.gamePreset === 'bank') !== (preset.id === 'bank');
+    const nextCfg = sanitizeTableConfig(Object.assign({}, prevCfg, {
+      gamePreset: preset.id,
+      hpMode: preset.hpMode,
+      startingHp: preset.startingHp,
+      startingScore: preset.startingScore,
+      timerSeconds: preset.timerSeconds,
+    }));
+    const nextPlayers = (Array.isArray(players) ? players : []).map(function (p, idx) {
+      const clean = sanitizePlayer(p, idx, nextCfg.startingHp);
+      if (crossingBank) {
+        clean.score = nextCfg.startingScore;
+        clean.lastRoll = null;
+      }
+      if (preset.hpMode && !prevCfg.hpMode) {
+        clean.hp = nextCfg.startingHp;
+        clean.maxHp = nextCfg.startingHp;
+      }
+      return clean;
+    });
+    return {
+      players: nextPlayers,
+      table: nextCfg,
+      preset: preset,
+      scoresReset: crossingBank,
+    };
+  }
+
   return {
     PLAYER_COLORS: PLAYER_COLORS,
     HP_PRESETS: HP_PRESETS,
     TIMER_PRESETS: TIMER_PRESETS,
+    GAME_PRESETS: GAME_PRESETS,
+    sanitizeGamePreset: sanitizeGamePreset,
+    getGamePreset: getGamePreset,
+    formatScore: formatScore,
     getDefaultTableConfig: getDefaultTableConfig,
     sanitizeTableConfig: sanitizeTableConfig,
     sanitizePlayer: sanitizePlayer,
@@ -177,5 +294,6 @@ window.DADO_TABLE = (function () {
     getLeaderboard: getLeaderboard,
     formatTime: formatTime,
     resetTableMatch: resetTableMatch,
+    applyGamePreset: applyGamePreset,
   };
 })();
