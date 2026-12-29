@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.4 · PERSISTENCIA, MAZOS, MESA Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v1.5 · PERSISTENCIA, MAZOS, MESA, CINE Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
+ * - Cámara lenta cinematográfica: cinematicEnabled, replaySpeed
  * - Modo mesa: table (HP, rondas, temporizador) y jugadores sanitizados
  * - Mazos temáticos compartibles por enlace (#deck=), sin repetición
  * - Apariencia persistida: diceSkin, tableMat, diceAccent
@@ -265,6 +266,12 @@ window.DADO_STORAGE = (function () {
     });
   }
 
+  function cleanReplaySpeed(val) {
+    const n = Number(val);
+    if (n === 0.25 || n === 0.5 || n === 1) return n;
+    return 0.5;
+  }
+
   function getDefaultState() {
     const starterDecks = window.DADO_DECKS && typeof window.DADO_DECKS.getStarterDecks === 'function'
       ? window.DADO_DECKS.getStarterDecks()
@@ -290,6 +297,8 @@ window.DADO_STORAGE = (function () {
       diceSkin: 'classic',
       tableMat: 'studio',
       diceAccent: 'by_type',
+      cinematicEnabled: true,
+      replaySpeed: 0.5,
       autoChallenge: false,
       challengePack: 'all',
       soundEnabled: true,
@@ -332,6 +341,8 @@ window.DADO_STORAGE = (function () {
         diceSkin: cleanSkin(parsed.diceSkin),
         tableMat: cleanMat(parsed.tableMat),
         diceAccent: cleanAccent(parsed.diceAccent),
+        cinematicEnabled: parsed.cinematicEnabled !== false,
+        replaySpeed: cleanReplaySpeed(parsed.replaySpeed),
         autoChallenge: Boolean(parsed.autoChallenge),
         challengePack: PACK_LABELS[parsed.challengePack] ? parsed.challengePack : 'all',
         soundEnabled: parsed.soundEnabled !== false,
@@ -367,6 +378,8 @@ window.DADO_STORAGE = (function () {
         diceSkin: cleanSkin(state.diceSkin),
         tableMat: cleanMat(state.tableMat),
         diceAccent: cleanAccent(state.diceAccent),
+        cinematicEnabled: state.cinematicEnabled !== false,
+        replaySpeed: cleanReplaySpeed(state.replaySpeed),
         autoChallenge: state.autoChallenge,
         challengePack: state.challengePack,
         soundEnabled: state.soundEnabled,
@@ -385,7 +398,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.4',
+      version: 'v1.5',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });

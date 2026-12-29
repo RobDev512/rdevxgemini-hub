@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Dado 3D &amp; Retos v1.4 · RDev × Gemini • Hub</title>
+  <title>Dado 3D &amp; Retos v1.5 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -52,12 +52,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[180px] sm:max-w-[280px]"
             >Dado 3D · Mesa de Retos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.4</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Mesa</span>
+              <span>v1.5</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Cine</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Dados poliédricos 3D (D4–D20) · Modo Mesa, HP, temporizador, mazos y Macros RPG
+            Dados poliédricos 3D (D4–D20 + Jenga) · Cámara lenta, Modo Mesa, Mazos y Macros RPG
           </p>
         </div>
       </div>
@@ -101,6 +101,17 @@
           aria-label="Respaldo JSON y Nube"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+
+        <button
+          id="cinematic-toggle-btn"
+          type="button"
+          aria-pressed="true"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 shrink-0"
+          title="Cámara lenta cinematográfica en críticos"
+          aria-label="Activar o desactivar cámara lenta cinematográfica"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>
         </button>
 
         <button
@@ -169,6 +180,16 @@
               <p class="text-xs text-slate-400 mt-1">Los resultados criptográficos siguen funcionando con normalidad.</p>
             </div>
 
+            <!-- Overlay cinematográfico de cámara lenta / repetición -->
+            <div id="cinema-overlay" class="cinema-overlay hidden">
+              <div class="cinema-bar cinema-bar-top"></div>
+              <div class="cinema-bar cinema-bar-bottom"></div>
+              <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10 pointer-events-none">
+                <span id="cinema-badge" class="cinema-badge is-replay">REPETICIÓN · 0.5×</span>
+                <button id="skip-replay-btn" type="button" class="pointer-events-auto px-2.5 py-1 rounded-full bg-slate-950/90 hover:bg-slate-800 border border-slate-600/80 text-slate-100 text-[10px] font-extrabold uppercase tracking-wider transition active:scale-95">Saltar</button>
+              </div>
+            </div>
+
             <!-- HUD flotante de resultado -->
             <div id="result-hud" class="hidden absolute bottom-3 left-3 right-3 pointer-events-none">
               <div id="result-hud-card" class="result-hud-card result-pop rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -179,8 +200,17 @@
                   </div>
                   <div id="hud-dice-breakdown" class="flex flex-wrap gap-1.5"></div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
                   <span id="hud-special-badge" class="hidden px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider"></span>
+                  <div id="replay-controls" class="hidden pointer-events-auto inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-950/90 border border-slate-700/80">
+                    <button id="replay-roll-btn" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 text-[10px] font-extrabold transition active:scale-95" title="Repetir la última tirada en video 3D">
+                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                      <span>Repetir</span>
+                    </button>
+                    <button type="button" data-replay-speed="0.25" class="replay-speed-pill">0.25×</button>
+                    <button type="button" data-replay-speed="0.5" class="replay-speed-pill is-active">0.5×</button>
+                    <button type="button" data-replay-speed="1" class="replay-speed-pill">1×</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -976,7 +1006,7 @@
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 Edición Mesa</span> · RDev × Gemini • Hub · Modo Mesa, Mazos Compartibles, Macros RPG &amp; Materiales PBR
+    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Cine</span> · RDev × Gemini • Hub · Cámara Lenta, Modo Mesa, Mazos Compartibles &amp; Materiales PBR
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

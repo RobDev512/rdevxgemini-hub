@@ -21,6 +21,9 @@ window.DADO_ENGINE = (function () {
 
   const GROUP_ENV = 1;
   const GROUP_DICE = 2;
+  const MAX_RECORD_FRAMES = 420;
+  const DEFAULT_CAM_POS = { x: 0, y: 8.6, z: 6.2 };
+  const DEFAULT_CAM_LOOK = { x: 0, y: 0.15, z: 0.15 };
 
   const SKINS = window.DADO_SKINS;
   let appearance = { diceSkin: 'classic', tableMat: 'studio', diceAccent: 'by_type' };
@@ -49,6 +52,11 @@ window.DADO_ENGINE = (function () {
   let rollResolver = null;
   let rollElapsed = 0;
   let rollSafetyTimer = null;
+  let currentRecording = null;
+  let lastRollRecording = null;
+  let replayState = null;
+  let cameraReturning = false;
+  let camLookCurrent = { x: DEFAULT_CAM_LOOK.x, y: DEFAULT_CAM_LOOK.y, z: DEFAULT_CAM_LOOK.z };
   let boundsX = 4.6;
   let boundsZ = 2.65;
   let resizeObserver = null;
@@ -738,10 +746,14 @@ window.DADO_ENGINE = (function () {
           collisionFilterMask: GROUP_ENV,
         });
         body.addEventListener('collide', function (e) {
-          if (!rolling || !onBounceCb || !e || !e.contact) return;
+          if (!rolling || !e || !e.contact) return;
           const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
           if (Number.isFinite(impact) && impact > 1.2) {
-            onBounceCb(Math.min(1, impact / 12));
+            const norm = Math.min(1, impact / 12);
+            if (currentRecording && currentRecording.bounces.length < 80) {
+              currentRecording.bounces.push({ t: rollElapsed, intensity: norm });
+            }
+            if (onBounceCb) onBounceCb(norm);
           }
         });
       }
@@ -963,12 +975,254 @@ window.DADO_ENGINE = (function () {
             if (typeof a.body.wakeUp === 'function') a.body.wakeUp();
             if (typeof b.body.wakeUp === 'function') b.body.wakeUp();
           }
-          if (onBounceCb && Math.abs(vn) > 1.2) {
-            onBounceCb(Math.min(1, Math.abs(vn) / 12));
+          if (Math.abs(vn) > 1.2) {
+            const norm = Math.min(1, Math.abs(vn) / 12);
+            if (rolling && currentRecording && currentRecording.bounces.length < 80) {
+              currentRecording.bounces.push({ t: rollElapsed, intensity: norm });
+            }
+            if (onBounceCb) onBounceCb(norm);
           }
         }
       }
     }
+  }
+
+  function captureRecordingFrame(t) {
+    if (!currentRecording || currentRecording.frames.length >= MAX_RECORD_FRAMES) return;
+    const poses = activeDice.map(function (d) {
+      const p = d.mesh.position;
+      const q = d.mesh.quaternion;
+      return [
+        Number.isFinite(p.x) ? p.x : 0,
+        Number.isFinite(p.y) ? p.y : 0.72,
+        Number.isFinite(p.z) ? p.z : 0,
+        Number.isFinite(q.x) ? q.x : 0,
+        Number.isFinite(q.y) ? q.y : 0,
+        Number.isFinite(q.z) ? q.z : 0,
+        Number.isFinite(q.w) ? q.w : 1,
+      ];
+    });
+    currentRecording.frames.push({ t: t, poses: poses });
+  }
+
+  function applyPoseArray(poses) {
+    if (!Array.isArray(poses)) return;
+    for (let i = 0; i < activeDice.length && i < poses.length; i++) {
+      const p = poses[i];
+      if (!p || p.length < 7) continue;
+      activeDice[i].mesh.position.set(p[0], p[1], p[2]);
+      activeDice[i].mesh.quaternion.set(p[3], p[4], p[5], p[6]);
+      if (activeDice[i].body) {
+        activeDice[i].body.position.set(p[0], p[1], p[2]);
+        activeDice[i].body.quaternion.set(p[3], p[4], p[5], p[6]);
+        if (typeof activeDice[i].body.sleep === 'function') activeDice[i].body.sleep();
+      }
+    }
+  }
+
+  function specsEqual(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function stepReplay(dt) {
+    if (!replayState || !lastRollRecording || !lastRollRecording.frames.length) return;
+    const frames = lastRollRecording.frames;
+    const endTime = frames[frames.length - 1].t;
+    replayState.time += dt * replayState.speed;
+
+    const clampedT = Math.min(endTime, replayState.time);
+    let idxA = 0;
+    while (idxA < frames.length - 2 && frames[idxA + 1].t < clampedT) {
+      idxA++;
+    }
+    const fA = frames[idxA];
+    const fB = frames[Math.min(frames.length - 1, idxA + 1)];
+    const span = fB.t - fA.t;
+    const alpha = span > 1e-5 ? Math.max(0, Math.min(1, (clampedT - fA.t) / span)) : 0;
+
+    if (THREE) {
+      const qA = new THREE.Quaternion();
+      const qB = new THREE.Quaternion();
+      for (let i = 0; i < activeDice.length && i < fA.poses.length && i < fB.poses.length; i++) {
+        const a = fA.poses[i];
+        const b = fB.poses[i];
+        const px = a[0] + (b[0] - a[0]) * alpha;
+        const py = a[1] + (b[1] - a[1]) * alpha;
+        const pz = a[2] + (b[2] - a[2]) * alpha;
+        if (Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)) {
+          activeDice[i].mesh.position.set(px, py, pz);
+        }
+        qA.set(a[3], a[4], a[5], a[6]);
+        qB.set(b[3], b[4], b[5], b[6]);
+        if (typeof qA.slerp === 'function') qA.slerp(qB, alpha);
+        if (Number.isFinite(qA.x) && Number.isFinite(qA.y) && Number.isFinite(qA.z) && Number.isFinite(qA.w)) {
+          activeDice[i].mesh.quaternion.copy(qA);
+        }
+      }
+    }
+
+    // Reproducir sonidos de rebote sincronizados durante la cámara lenta
+    if (onBounceCb && Array.isArray(lastRollRecording.bounces)) {
+      while (replayState.bounceIdx < lastRollRecording.bounces.length &&
+             lastRollRecording.bounces[replayState.bounceIdx].t <= clampedT) {
+        onBounceCb(lastRollRecording.bounces[replayState.bounceIdx].intensity);
+        replayState.bounceIdx++;
+      }
+    }
+
+    // Cámara cinematográfica: acercamiento suave con ligero paneo orbital
+    if (camera) {
+      const progress = endTime > 0.01 ? Math.min(1, replayState.time / Math.max(0.1, endTime)) : 1;
+      const ease = 1 - Math.pow(1 - progress, 2);
+      const focusIdx = replayState.focusIndex >= 0 && replayState.focusIndex < activeDice.length
+        ? replayState.focusIndex
+        : 0;
+      const targetDie = activeDice[focusIdx];
+      let tx = DEFAULT_CAM_LOOK.x;
+      let ty = DEFAULT_CAM_LOOK.y;
+      let tz = DEFAULT_CAM_LOOK.z;
+      let cx = DEFAULT_CAM_POS.x;
+      let cy = DEFAULT_CAM_POS.y;
+      let cz = DEFAULT_CAM_POS.z;
+
+      if (targetDie && replayState.focusIndex >= 0) {
+        tx = targetDie.mesh.position.x * 0.82;
+        ty = Math.max(0.25, targetDie.mesh.position.y * 0.55);
+        tz = targetDie.mesh.position.z * 0.82;
+        const orbit = (replayState.kind === 'crit' ? 0.55 : -0.45) * (ease - 0.5);
+        const dist = 4.65;
+        cx = tx + Math.sin(orbit) * dist * 0.68;
+        cy = 4.15;
+        cz = tz + Math.cos(orbit) * dist * 0.72;
+      } else {
+        const orbit = Math.sin(progress * Math.PI) * 0.9;
+        cx = DEFAULT_CAM_POS.x + orbit;
+        cy = 6.9;
+        cz = 5.1;
+      }
+
+      const lerpFactor = Math.min(1, dt * 4.5);
+      camera.position.x += (cx - camera.position.x) * lerpFactor;
+      camera.position.y += (cy - camera.position.y) * lerpFactor;
+      camera.position.z += (cz - camera.position.z) * lerpFactor;
+      camLookCurrent.x += (tx - camLookCurrent.x) * lerpFactor;
+      camLookCurrent.y += (ty - camLookCurrent.y) * lerpFactor;
+      camLookCurrent.z += (tz - camLookCurrent.z) * lerpFactor;
+      camera.lookAt(camLookCurrent.x, camLookCurrent.y, camLookCurrent.z);
+    }
+
+    // Breve pausa dramática sobre el resultado final antes de volver a la vista general
+    if (replayState.time >= endTime + 0.55) {
+      const doneCb = replayState.resolve;
+      const onDone = replayState.onDone;
+      replayState = null;
+      applyPoseArray(frames[frames.length - 1].poses);
+      cameraReturning = true;
+      if (typeof onDone === 'function') onDone(true);
+      if (typeof doneCb === 'function') doneCb(true);
+    }
+  }
+
+  function stepCameraReturn(dt) {
+    if (!cameraReturning || !camera) return;
+    const f = Math.min(1, dt * 5.2);
+    camera.position.x += (DEFAULT_CAM_POS.x - camera.position.x) * f;
+    camera.position.y += (DEFAULT_CAM_POS.y - camera.position.y) * f;
+    camera.position.z += (DEFAULT_CAM_POS.z - camera.position.z) * f;
+    camLookCurrent.x += (DEFAULT_CAM_LOOK.x - camLookCurrent.x) * f;
+    camLookCurrent.y += (DEFAULT_CAM_LOOK.y - camLookCurrent.y) * f;
+    camLookCurrent.z += (DEFAULT_CAM_LOOK.z - camLookCurrent.z) * f;
+    camera.lookAt(camLookCurrent.x, camLookCurrent.y, camLookCurrent.z);
+    const dist = Math.hypot(
+      camera.position.x - DEFAULT_CAM_POS.x,
+      camera.position.y - DEFAULT_CAM_POS.y,
+      camera.position.z - DEFAULT_CAM_POS.z
+    );
+    if (dist < 0.03) {
+      camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
+      camLookCurrent = { x: DEFAULT_CAM_LOOK.x, y: DEFAULT_CAM_LOOK.y, z: DEFAULT_CAM_LOOK.z };
+      camera.lookAt(camLookCurrent.x, camLookCurrent.y, camLookCurrent.z);
+      cameraReturning = false;
+    }
+  }
+
+  function stopReplay() {
+    if (!replayState) {
+      if (camera) cameraReturning = true;
+      return;
+    }
+    const doneCb = replayState.resolve;
+    const onDone = replayState.onDone;
+    replayState = null;
+    if (lastRollRecording && lastRollRecording.frames.length) {
+      applyPoseArray(lastRollRecording.frames[lastRollRecording.frames.length - 1].poses);
+    }
+    cameraReturning = true;
+    if (typeof onDone === 'function') onDone(false);
+    if (typeof doneCb === 'function') doneCb(false);
+  }
+
+  function replayLastRoll(opts) {
+    if (!scene || rolling || !lastRollRecording || lastRollRecording.frames.length < 2) {
+      return Promise.resolve(false);
+    }
+    stopReplay();
+    const options = opts && typeof opts === 'object' ? opts : {};
+    const speed = Math.max(0.15, Math.min(2.0, Number(options.speed) || 0.5));
+    const tailSeconds = Math.max(0, Number(options.tailSeconds) || 0);
+    const focusIndex = Number.isInteger(options.focusIndex) ? options.focusIndex : -1;
+    const kind = options.kind || 'normal';
+
+    const curSpecs = activeDice.map(function (d) { return d.sides; });
+    if (!specsEqual(curSpecs, lastRollRecording.specs)) {
+      spawnDice(lastRollRecording.specs, false);
+    }
+
+    const frames = lastRollRecording.frames;
+    const endTime = frames[frames.length - 1].t;
+    const startTime = tailSeconds > 0 ? Math.max(0, endTime - tailSeconds) : 0;
+    let bounceIdx = 0;
+    if (Array.isArray(lastRollRecording.bounces)) {
+      while (bounceIdx < lastRollRecording.bounces.length && lastRollRecording.bounces[bounceIdx].t < startTime) {
+        bounceIdx++;
+      }
+    }
+
+    cameraReturning = false;
+    return new Promise(function (resolve) {
+      replayState = {
+        time: startTime,
+        speed: speed,
+        focusIndex: focusIndex,
+        kind: kind,
+        bounceIdx: bounceIdx,
+        onDone: typeof options.onDone === 'function' ? options.onDone : null,
+        resolve: resolve,
+      };
+    });
+  }
+
+  function hasReplay() {
+    return Boolean(lastRollRecording && Array.isArray(lastRollRecording.frames) && lastRollRecording.frames.length >= 2);
+  }
+
+  function isReplaying() {
+    return Boolean(replayState);
+  }
+
+  function getLastRecordingMeta() {
+    if (!hasReplay()) return null;
+    const frames = lastRollRecording.frames;
+    return {
+      frames: frames.length,
+      duration: frames[frames.length - 1].t,
+      specs: lastRollRecording.specs.slice(),
+      bounces: Array.isArray(lastRollRecording.bounces) ? lastRollRecording.bounces.length : 0,
+    };
   }
 
   function finishRoll(fallbackRandom) {
@@ -978,6 +1232,14 @@ window.DADO_ENGINE = (function () {
     }
     clearRollSafetyTimer();
     rolling = false;
+    if (currentRecording && !fallbackRandom) {
+      captureRecordingFrame(rollElapsed);
+      currentRecording.duration = rollElapsed;
+      if (currentRecording.frames.length >= 2) {
+        lastRollRecording = currentRecording;
+      }
+    }
+    currentRecording = null;
     const results = activeDice.map(function (d) {
       if (fallbackRandom) {
         const maxFace = d.sides === 'jenga' ? 6 : (Number(d.sides) || 6);
@@ -1056,6 +1318,8 @@ window.DADO_ENGINE = (function () {
       }
     }
 
+    if (currentRecording) captureRecordingFrame(rollElapsed);
+
     // Wait for true physical stop (zero slerp, zero auto-leveling)
     if (allStopped || rollElapsed > 6.0) {
       finishRoll(false);
@@ -1066,7 +1330,12 @@ window.DADO_ENGINE = (function () {
     rafId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
-    stepPhysics(dt);
+    if (replayState) {
+      stepReplay(dt);
+    } else {
+      stepPhysics(dt);
+      if (cameraReturning && !rolling) stepCameraReturn(dt);
+    }
     renderer.render(scene, camera);
   }
 
@@ -1109,8 +1378,9 @@ window.DADO_ENGINE = (function () {
     }
 
     camera = new THREE.PerspectiveCamera(36, 1.6, 0.1, 100);
-    camera.position.set(0, 8.6, 6.2);
-    camera.lookAt(0, 0.15, 0.15);
+    camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
+    camLookCurrent = { x: DEFAULT_CAM_LOOK.x, y: DEFAULT_CAM_LOOK.y, z: DEFAULT_CAM_LOOK.z };
+    camera.lookAt(camLookCurrent.x, camLookCurrent.y, camLookCurrent.z);
 
     hemiLight = new THREE.HemisphereLight('#dbeafe', '#0f172a', 1.15);
     scene.add(hemiLight);
@@ -1199,6 +1469,7 @@ window.DADO_ENGINE = (function () {
 
   function setPreviewDice(traySpecs) {
     if (!scene || rolling) return;
+    stopReplay();
     spawnDice(traySpecs, false);
   }
 
@@ -1215,10 +1486,19 @@ window.DADO_ENGINE = (function () {
       });
     }
     if (rolling) return Promise.resolve(null);
+    stopReplay();
+    cameraReturning = true;
     clearRollSafetyTimer();
     rolling = true;
     rollElapsed = 0;
     spawnDice(traySpecs, true);
+    currentRecording = {
+      specs: activeDice.map(function (d) { return d.sides; }),
+      frames: [],
+      bounces: [],
+      duration: 0,
+    };
+    captureRecordingFrame(0);
     return new Promise(function (resolve) {
       rollResolver = resolve;
       rollSafetyTimer = setTimeout(function () {
@@ -1282,6 +1562,11 @@ window.DADO_ENGINE = (function () {
     getAppearance,
     roll,
     isRolling,
+    hasReplay,
+    isReplaying,
+    replayLastRoll,
+    stopReplay,
+    getLastRecordingMeta,
     resize,
     getDieColor,
   };

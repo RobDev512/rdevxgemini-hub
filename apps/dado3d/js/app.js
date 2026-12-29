@@ -46,6 +46,7 @@
     openTableBtn: document.getElementById('open-table-btn'),
     openStyleBtn: document.getElementById('open-style-btn'),
     openDataBtn: document.getElementById('open-data-btn'),
+    cinematicToggleBtn: document.getElementById('cinematic-toggle-btn'),
     soundToggleBtn: document.getElementById('sound-toggle-btn'),
     soundIconOn: document.getElementById('sound-icon-on'),
     soundIconOff: document.getElementById('sound-icon-off'),
@@ -61,6 +62,11 @@
     hudTotal: document.getElementById('hud-total'),
     hudDiceBreakdown: document.getElementById('hud-dice-breakdown'),
     hudSpecialBadge: document.getElementById('hud-special-badge'),
+    cinemaOverlay: document.getElementById('cinema-overlay'),
+    cinemaBadge: document.getElementById('cinema-badge'),
+    skipReplayBtn: document.getElementById('skip-replay-btn'),
+    replayControls: document.getElementById('replay-controls'),
+    replayRollBtn: document.getElementById('replay-roll-btn'),
     arenaChallengeBanner: document.getElementById('arena-challenge-banner'),
     arenaChallengeText: document.getElementById('arena-challenge-text'),
     dismissChallengeBtn: document.getElementById('dismiss-challenge-btn'),
@@ -370,6 +376,60 @@
     el.soundToggleBtn.className = state.soundEnabled
       ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 transition active:scale-95 shrink-0'
       : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
+  }
+
+  function updateCinematicUI() {
+    if (!el.cinematicToggleBtn) return;
+    const on = state.cinematicEnabled !== false;
+    el.cinematicToggleBtn.setAttribute('aria-pressed', String(on));
+    el.cinematicToggleBtn.className = on
+      ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 shrink-0'
+      : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-slate-500 transition active:scale-95 shrink-0';
+  }
+
+  function renderReplayControls() {
+    const canReplay = Boolean(ENGINE && typeof ENGINE.hasReplay === 'function' && ENGINE.hasReplay());
+    if (el.replayControls) {
+      el.replayControls.classList.toggle('hidden', !canReplay);
+      el.replayControls.querySelectorAll('[data-replay-speed]').forEach(function (btn) {
+        const s = Number(btn.getAttribute('data-replay-speed'));
+        btn.classList.toggle('is-active', s === (Number(state.replaySpeed) || 0.5));
+      });
+    }
+  }
+
+  function stopCinemaReplay() {
+    if (ENGINE && typeof ENGINE.stopReplay === 'function') ENGINE.stopReplay();
+    if (el.cinemaOverlay) el.cinemaOverlay.classList.add('hidden');
+  }
+
+  function startCinemaReplay(opts) {
+    if (!ENGINE || typeof ENGINE.replayLastRoll !== 'function' || !ENGINE.hasReplay()) return;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const speed = Number(o.speed) || Number(state.replaySpeed) || 0.5;
+    const kind = o.kind || 'normal';
+    if (el.cinemaBadge) {
+      if (kind === 'crit') {
+        el.cinemaBadge.className = 'cinema-badge is-crit';
+        el.cinemaBadge.textContent = 'CRÍTICO · CÁMARA LENTA ' + speed + '×';
+      } else if (kind === 'fumble') {
+        el.cinemaBadge.className = 'cinema-badge is-fumble';
+        el.cinemaBadge.textContent = 'PIFIA · CÁMARA LENTA ' + speed + '×';
+      } else {
+        el.cinemaBadge.className = 'cinema-badge is-replay';
+        el.cinemaBadge.textContent = 'REPETICIÓN · ' + speed + '×';
+      }
+    }
+    if (el.cinemaOverlay) el.cinemaOverlay.classList.remove('hidden');
+    ENGINE.replayLastRoll({
+      speed: speed,
+      tailSeconds: Number(o.tailSeconds) || 0,
+      focusIndex: Number.isInteger(o.focusIndex) ? o.focusIndex : -1,
+      kind: kind,
+      onDone: function () {
+        if (el.cinemaOverlay) el.cinemaOverlay.classList.add('hidden');
+      },
+    });
   }
 
   function setTab(tab) {
@@ -1690,9 +1750,28 @@
     else AUDIO.playResult();
 
     showRollHud(entry);
+    renderReplayControls();
     saveState();
     renderPlayers();
     renderHistory();
+
+    if ((crit || fumble) && !isJengaOnly && state.cinematicEnabled !== false && ENGINE.hasReplay()) {
+      let focusIdx = 0;
+      const th = spec.critThreshold || 20;
+      const hitIdx = (evaluated.dice || []).findIndex(function (d) {
+        if (d.dropped) return false;
+        if (crit) return (d.sides === 20 && d.value >= th) || d.value === d.sides;
+        return d.sides === 20 && d.value === 1;
+      });
+      if (hitIdx !== -1) focusIdx = hitIdx;
+      if (AUDIO && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
+      startCinemaReplay({
+        speed: 0.35,
+        tailSeconds: 1.5,
+        focusIndex: focusIdx,
+        kind: crit ? 'crit' : 'fumble',
+      });
+    }
   }
 
   function rollInitiativeForAll() {
@@ -1858,6 +1937,8 @@
     stopTimerInterval();
     el.editableTitle.textContent = state.title;
     updateSoundUI();
+    updateCinematicUI();
+    renderReplayControls();
     applyAppearanceUI();
     renderTray();
     renderMacros();
@@ -1879,6 +1960,48 @@
     el.editableTitle.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); el.editableTitle.blur(); }
     });
+
+    if (el.cinematicToggleBtn) {
+      el.cinematicToggleBtn.addEventListener('click', function () {
+        state.cinematicEnabled = state.cinematicEnabled === false;
+        updateCinematicUI();
+        saveState();
+        AUDIO.playClick();
+        showToast(state.cinematicEnabled ? 'Cámara lenta en críticos activada.' : 'Cámara lenta en críticos desactivada.');
+      });
+    }
+    if (el.skipReplayBtn) {
+      el.skipReplayBtn.addEventListener('click', function () {
+        stopCinemaReplay();
+        AUDIO.playClick();
+      });
+    }
+    if (el.replayRollBtn) {
+      el.replayRollBtn.addEventListener('click', function () {
+        if (!ENGINE.hasReplay() || isBusy) return;
+        AUDIO.unlock();
+        if (AUDIO && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
+        startCinemaReplay({
+          speed: Number(state.replaySpeed) || 0.5,
+          tailSeconds: 0,
+          focusIndex: -1,
+          kind: 'normal',
+        });
+      });
+    }
+    if (el.replayControls) {
+      el.replayControls.addEventListener('click', function (e) {
+        const spBtn = e.target.closest('[data-replay-speed]');
+        if (!spBtn) return;
+        const speed = Number(spBtn.getAttribute('data-replay-speed'));
+        if (speed === 0.25 || speed === 0.5 || speed === 1) {
+          state.replaySpeed = speed;
+          saveState();
+          renderReplayControls();
+          AUDIO.playClick();
+        }
+      });
+    }
 
     el.soundToggleBtn.addEventListener('click', function () {
       state.soundEnabled = !state.soundEnabled;
@@ -2845,6 +2968,10 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
       if (e.key === 'Escape') {
+        if (ENGINE && typeof ENGINE.isReplaying === 'function' && ENGINE.isReplaying()) {
+          stopCinemaReplay();
+          return;
+        }
         if (el.deckSelectorMenu && !el.deckSelectorMenu.classList.contains('hidden')) {
           closeDeckSelectorMenu();
           return;
@@ -2886,6 +3013,9 @@
         && (!el.tableModeModal || el.tableModeModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
+        if (ENGINE && typeof ENGINE.isReplaying === 'function' && ENGINE.isReplaying()) {
+          stopCinemaReplay();
+        }
         executeRoll();
       }
     });
