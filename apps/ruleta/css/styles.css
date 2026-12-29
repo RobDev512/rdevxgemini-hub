@@ -2,10 +2,25 @@
    RULETA UNIVERSAL v4.0 · EDICIÓN ESTUDIO — ESTILOS PERSONALIZADOS
    ========================================================================= */
 
-/* Tema oscuro moderno */
+/* Tema oscuro moderno + tokens globales de tema */
 body {
+  --ru-bg: #080d1a;
+  --ru-surface: rgba(15, 23, 42, 0.78);
+  --ru-surface-solid: rgba(10, 16, 31, 0.92);
+  --ru-surface-inner: rgba(15, 23, 42, 0.82);
+  --ru-surface-deep: rgba(2, 6, 23, 0.78);
+  --ru-border: rgba(148, 163, 184, 0.16);
+  --ru-border-strong: rgba(56, 189, 248, 0.42);
+  --ru-accent: #22d3ee;
+  --ru-accent-2: #6366f1;
+  --ru-accent-soft: rgba(99, 102, 241, 0.14);
+  --ru-accent-grad: linear-gradient(90deg, #6366f1, #06b6d4, #10b981);
+  --ru-accent-text: #080d1a;
+  --ru-accent-label: #a5f3fc;
+  --ru-scroll-thumb: rgba(148, 163, 184, 0.30);
+  --ru-scroll-hover: rgba(148, 163, 184, 0.55);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: #080d1a;
+  background-color: var(--ru-bg);
   color: #f8fafc;
   overflow-x: hidden;
   padding-left: env(safe-area-inset-left);
@@ -28,10 +43,10 @@ button, canvas, input, select {
 
 /* Tarjetas translúcidas */
 .glass-card {
-  background: rgba(15, 23, 42, 0.78);
+  background: var(--ru-surface);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--ru-border);
 }
 
 /* Scrollbar limpio */
@@ -40,15 +55,15 @@ button, canvas, input, select {
   height: 6px;
 }
 .custom-scroll::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--ru-surface-deep);
   border-radius: 999px;
 }
 .custom-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
+  background: var(--ru-scroll-thumb);
   border-radius: 999px;
 }
 .custom-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
+  background: var(--ru-scroll-hover);
 }
 
 /* Rebote físico de los punteros superiores (controlado por física en tiempo real sin transición CSS) */
@@ -116,7 +131,7 @@ input[type='range'].volume-slider::-webkit-slider-thumb {
   width: 15px;
   height: 15px;
   border-radius: 999px;
-  background: #22d3ee;
+  background: var(--ru-accent);
   border: 2px solid #f8fafc;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
@@ -129,7 +144,7 @@ input[type='range'].volume-slider::-moz-range-thumb {
   width: 15px;
   height: 15px;
   border-radius: 999px;
-  background: #22d3ee;
+  background: var(--ru-accent);
   border: 2px solid #f8fafc;
   cursor: pointer;
 }
@@ -214,9 +229,9 @@ body.presentation-mode .rdev-hub-back:hover {
   gap: 6px;
   padding: 7px 12px;
   border-radius: 999px;
-  background: rgba(7, 11, 20, 0.86);
-  color: #a5f3fc;
-  border: 1px solid rgba(34, 211, 238, 0.38);
+  background: var(--ru-surface-solid);
+  color: var(--ru-accent-label);
+  border: 1px solid var(--ru-border-strong);
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -228,7 +243,7 @@ body.presentation-mode .rdev-hub-back:hover {
 }
 .rdev-hub-back:hover {
   transform: translateY(-2px);
-  border-color: rgba(34, 211, 238, 0.85);
+  border-color: var(--ru-accent);
 }
 
 /* =========================================================================
@@ -237,7 +252,22 @@ body.presentation-mode .rdev-hub-back:hover {
 
 /* Neón (Cyberpunk eléctrico con brillo real) */
 body[data-theme="neon"] {
-  background-color: #04020d;
+  --ru-bg: #04020d;
+  --ru-surface: rgba(11, 5, 28, 0.86);
+  --ru-surface-solid: rgba(10, 4, 24, 0.94);
+  --ru-surface-inner: rgba(18, 8, 42, 0.84);
+  --ru-surface-deep: rgba(6, 2, 16, 0.86);
+  --ru-border: rgba(0, 245, 212, 0.28);
+  --ru-border-strong: rgba(0, 245, 212, 0.56);
+  --ru-accent: #00f5d4;
+  --ru-accent-2: #ff2a85;
+  --ru-accent-soft: rgba(255, 42, 133, 0.16);
+  --ru-accent-grad: linear-gradient(90deg, #ff2a85, #9b5de5, #00f5d4);
+  --ru-accent-text: #04020d;
+  --ru-accent-label: #7df9e8;
+  --ru-scroll-thumb: rgba(0, 245, 212, 0.42);
+  --ru-scroll-hover: rgba(255, 42, 133, 0.72);
+  background-color: var(--ru-bg);
 }
 body[data-theme="neon"].ambient-bg {
   background-image:
@@ -290,7 +320,22 @@ body[data-theme="neon"] #main-spin-btn:not(:disabled) {
 
 /* Casino (Terciopelo esmeralda, carmesí y oro) */
 body[data-theme="casino"] {
-  background-color: #041510;
+  --ru-bg: #041510;
+  --ru-surface: rgba(6, 30, 22, 0.86);
+  --ru-surface-solid: rgba(5, 26, 19, 0.94);
+  --ru-surface-inner: rgba(9, 41, 30, 0.86);
+  --ru-surface-deep: rgba(3, 18, 13, 0.88);
+  --ru-border: rgba(251, 191, 36, 0.26);
+  --ru-border-strong: rgba(251, 191, 36, 0.56);
+  --ru-accent: #f59e0b;
+  --ru-accent-2: #b91c1c;
+  --ru-accent-soft: rgba(245, 158, 11, 0.16);
+  --ru-accent-grad: linear-gradient(90deg, #fde047, #f59e0b, #d97706);
+  --ru-accent-text: #1c1917;
+  --ru-accent-label: #fde68a;
+  --ru-scroll-thumb: rgba(251, 191, 36, 0.38);
+  --ru-scroll-hover: rgba(253, 224, 71, 0.70);
+  background-color: var(--ru-bg);
 }
 body[data-theme="casino"].ambient-bg {
   background-image:
@@ -324,7 +369,22 @@ body[data-theme="casino"] #main-spin-btn:not(:disabled) {
 
 /* Minimal (Grafito limpio de alto contraste) */
 body[data-theme="minimal"] {
-  background-color: #09090b;
+  --ru-bg: #09090b;
+  --ru-surface: rgba(20, 20, 24, 0.88);
+  --ru-surface-solid: rgba(18, 18, 22, 0.95);
+  --ru-surface-inner: rgba(32, 32, 38, 0.84);
+  --ru-surface-deep: rgba(12, 12, 15, 0.90);
+  --ru-border: rgba(255, 255, 255, 0.14);
+  --ru-border-strong: rgba(228, 228, 231, 0.38);
+  --ru-accent: #e4e4e7;
+  --ru-accent-2: #71717a;
+  --ru-accent-soft: rgba(255, 255, 255, 0.08);
+  --ru-accent-grad: linear-gradient(90deg, #f4f4f5, #cbd5e1);
+  --ru-accent-text: #09090b;
+  --ru-accent-label: #e4e4e7;
+  --ru-scroll-thumb: rgba(228, 228, 231, 0.28);
+  --ru-scroll-hover: rgba(244, 244, 245, 0.56);
+  background-color: var(--ru-bg);
 }
 body[data-theme="minimal"].ambient-bg {
   background-image:
@@ -356,7 +416,22 @@ body[data-theme="minimal"] #main-spin-btn:not(:disabled) {
 
 /* Pastel (Crepúsculo suave con ruleta luminosa pastel y texto oscuro) */
 body[data-theme="pastel"] {
-  background-color: #151427;
+  --ru-bg: #151427;
+  --ru-surface: rgba(30, 28, 56, 0.84);
+  --ru-surface-solid: rgba(26, 24, 48, 0.94);
+  --ru-surface-inner: rgba(41, 38, 72, 0.82);
+  --ru-surface-deep: rgba(18, 16, 36, 0.86);
+  --ru-border: rgba(249, 168, 212, 0.26);
+  --ru-border-strong: rgba(196, 181, 253, 0.52);
+  --ru-accent: #f9a8d4;
+  --ru-accent-2: #a5f3fc;
+  --ru-accent-soft: rgba(196, 181, 253, 0.16);
+  --ru-accent-grad: linear-gradient(90deg, #f9a8d4, #c4b5fd, #a5f3fc);
+  --ru-accent-text: #0f172a;
+  --ru-accent-label: #fbcfe8;
+  --ru-scroll-thumb: rgba(249, 168, 212, 0.38);
+  --ru-scroll-hover: rgba(165, 243, 252, 0.68);
+  background-color: var(--ru-bg);
 }
 body[data-theme="pastel"].ambient-bg {
   background-image:
@@ -505,9 +580,126 @@ body[data-theme="pastel"] #main-spin-btn:not(:disabled) {
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
-/* Armonización de escenario y centro por material (compatible con los 5 temas) */
-body[data-material="wood"] .wheel-card {
-  border-color: rgba(217, 119, 6, 0.42);
+/* Armonización de toda la interfaz por tema (preserva 'studio' idéntico) */
+body[data-theme]:not([data-theme="studio"]) footer {
+  border-top-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) footer span {
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #app-version-badge {
+  background: var(--ru-accent-soft) !important;
+  border-color: var(--ru-border-strong) !important;
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-count-selector,
+body[data-theme]:not([data-theme="studio"]) #audio-controls-bar,
+body[data-theme]:not([data-theme="studio"]) #panel-wheels > #wheel-selector-tabs,
+body[data-theme]:not([data-theme="studio"]) #stats-wheel-tabs,
+body[data-theme]:not([data-theme="studio"]) #stats-scope-bar,
+body[data-theme]:not([data-theme="studio"]) #group-by-tabs {
+  background: var(--ru-surface-deep) !important;
+  border-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-count-selector [data-wheel-count].bg-gradient-to-r {
+  background-image: var(--ru-accent-grad) !important;
+  color: var(--ru-accent-text) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #audio-controls-bar > div {
+  background: var(--ru-surface-inner) !important;
+  border-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #speed-select,
+body[data-theme]:not([data-theme="studio"]) #sound-theme-select {
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #config-column .panel-card > div:first-child {
+  background: var(--ru-surface-deep) !important;
+  border-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #tab-btn-wheels.bg-indigo-500,
+body[data-theme]:not([data-theme="studio"]) #tab-btn-results.bg-emerald-500,
+body[data-theme]:not([data-theme="studio"]) #tab-btn-stats.bg-cyan-500 {
+  background-image: var(--ru-accent-grad) !important;
+  background-color: transparent !important;
+  color: var(--ru-accent-text) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-name-box,
+body[data-theme]:not([data-theme="studio"]) #wheel-weights-section,
+body[data-theme]:not([data-theme="studio"]) #wheel-items-list > div,
+body[data-theme]:not([data-theme="studio"]) #results-list > div,
+body[data-theme]:not([data-theme="studio"]) #live-tickers-grid > div,
+body[data-theme]:not([data-theme="studio"]) #live-latest-card,
+body[data-theme]:not([data-theme="studio"]) #live-results-list > div,
+body[data-theme]:not([data-theme="studio"]) .ruleta-theme-card,
+body[data-theme]:not([data-theme="studio"]) .ruleta-material-card,
+body[data-theme]:not([data-theme="studio"]) .ruleta-audio-slot,
+body[data-theme]:not([data-theme="studio"]) .ruleta-bank-item,
+body[data-theme]:not([data-theme="studio"]) #live-event-banner {
+  background: var(--ru-surface-inner) !important;
+  border-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-name-box:focus-within,
+body[data-theme]:not([data-theme="studio"]) #wheel-item-input:focus,
+body[data-theme]:not([data-theme="studio"]) #wheel-bulk-textarea:focus,
+body[data-theme]:not([data-theme="studio"]) #wheel-gen-prefix:focus,
+body[data-theme]:not([data-theme="studio"]) #wheel-gen-count:focus,
+body[data-theme]:not([data-theme="studio"]) #live-join-input:focus,
+body[data-theme]:not([data-theme="studio"]) #live-room-code-input:focus {
+  border-color: var(--ru-accent) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-item-input,
+body[data-theme]:not([data-theme="studio"]) #wheel-bulk-textarea,
+body[data-theme]:not([data-theme="studio"]) #wheel-gen-prefix,
+body[data-theme]:not([data-theme="studio"]) #wheel-gen-count,
+body[data-theme]:not([data-theme="studio"]) #live-join-input,
+body[data-theme]:not([data-theme="studio"]) #live-room-code-input {
+  background: var(--ru-surface-deep) !important;
+  border-color: var(--ru-border) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #wheel-add-submit,
+body[data-theme]:not([data-theme="studio"]) #wheel-gen-replace,
+body[data-theme]:not([data-theme="studio"]) #wheel-bulk-append,
+body[data-theme]:not([data-theme="studio"]) #modal-primary-btn {
+  background-image: var(--ru-accent-grad) !important;
+  color: var(--ru-accent-text) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #stats-run-sim-btn {
+  background: var(--ru-accent-soft) !important;
+  border-color: var(--ru-border-strong) !important;
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) .ruleta-slot-chip.is-on {
+  background: var(--ru-accent-soft) !important;
+  border-color: var(--ru-accent) !important;
+  color: var(--ru-accent-label) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #live-notice-modal .glass-card {
+  background: var(--ru-surface-solid) !important;
+  border-color: var(--ru-border-strong) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #live-notice-topbar {
+  background-image: var(--ru-accent-grad) !important;
+}
+body[data-theme]:not([data-theme="studio"]) #result-modal .glass-card,
+body[data-theme]:not([data-theme="studio"]) #complete-modal .glass-card {
+  background: var(--ru-surface-solid) !important;
+  border-color: var(--ru-border-strong) !important;
+}
+
+/* Armonización de toda la interfaz por material (compatible con los 5 temas) */
+body[data-material="wood"] .glass-card,
+body[data-material="wood"] .header-bar,
+body[data-material="wood"] #audio-controls-bar,
+body[data-material="wood"] .ruleta-bank-item,
+body[data-material="wood"] #wheel-items-list > div,
+body[data-material="wood"] #results-list > div {
+  border-color: rgba(217, 119, 6, 0.36) !important;
+  box-shadow: inset 0 1px 0 rgba(254, 215, 170, 0.20), 0 14px 34px rgba(0, 0, 0, 0.42);
+}
+body[data-material="wood"] .glass-card,
+body[data-material="wood"] .header-bar {
+  background-image: linear-gradient(155deg, rgba(180, 105, 43, 0.10), transparent 45%, rgba(59, 29, 10, 0.18));
 }
 body[data-material="wood"] #center-spin-btn,
 body[data-material="wood"] .mini-center-spin-btn {
@@ -517,9 +709,18 @@ body[data-material="wood"] .mini-center-spin-btn {
     inset 0 2px 6px rgba(254, 240, 138, 0.32);
 }
 
-body[data-material="glass"] .wheel-card {
-  background: rgba(15, 23, 42, 0.52);
-  border-color: rgba(224, 242, 254, 0.32);
+body[data-material="glass"] .glass-card,
+body[data-material="glass"] .header-bar,
+body[data-material="glass"] #audio-controls-bar,
+body[data-material="glass"] .ruleta-bank-item,
+body[data-material="glass"] #wheel-items-list > div,
+body[data-material="glass"] #results-list > div {
+  border-color: rgba(224, 242, 254, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 16px 38px rgba(0, 0, 0, 0.36);
+}
+body[data-material="glass"] .glass-card,
+body[data-material="glass"] .header-bar {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(186, 230, 253, 0.03) 42%, transparent 65%, rgba(255, 255, 255, 0.06));
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
 }
@@ -531,8 +732,18 @@ body[data-material="glass"] .mini-center-spin-btn {
     inset 0 2px 10px rgba(255, 255, 255, 0.65);
 }
 
-body[data-material="metal"] .wheel-card {
-  border-color: rgba(203, 213, 225, 0.34);
+body[data-material="metal"] .glass-card,
+body[data-material="metal"] .header-bar,
+body[data-material="metal"] #audio-controls-bar,
+body[data-material="metal"] .ruleta-bank-item,
+body[data-material="metal"] #wheel-items-list > div,
+body[data-material="metal"] #results-list > div {
+  border-color: rgba(203, 213, 225, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.55), 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+body[data-material="metal"] .glass-card,
+body[data-material="metal"] .header-bar {
+  background-image: linear-gradient(145deg, rgba(241, 245, 249, 0.10), transparent 36%, rgba(15, 23, 42, 0.22) 72%, rgba(226, 232, 240, 0.07));
 }
 body[data-material="metal"] #center-spin-btn,
 body[data-material="metal"] .mini-center-spin-btn {
@@ -542,10 +753,20 @@ body[data-material="metal"] .mini-center-spin-btn {
     inset 0 2px 8px rgba(255, 255, 255, 0.5);
 }
 
-body[data-material="matte"] .wheel-card {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border-color: rgba(148, 163, 184, 0.14);
+body[data-material="matte"] .glass-card,
+body[data-material="matte"] .header-bar,
+body[data-material="matte"] #audio-controls-bar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+body[data-material="matte"] #main-spin-btn {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+}
+body[data-material="matte"] .glass-card,
+body[data-material="matte"] .header-bar {
+  border-color: rgba(148, 163, 184, 0.16) !important;
 }
 body[data-material="matte"] #center-spin-btn,
 body[data-material="matte"] .mini-center-spin-btn {
@@ -656,11 +877,15 @@ body[data-material="matte"] .mini-center-spin-btn {
   box-shadow: 0 0 8px rgba(251, 113, 133, 0.85);
 }
 
-/* Optimización GPU para espectadores en Sala en Vivo */
+/* Optimización GPU para espectadores en Sala en Vivo (siempre al final para evitar blur incluso en Cristal) */
+body[data-live-view="true"] .glass-card,
+body[data-live-view="true"][data-material="glass"] .glass-card,
+body[data-live-view="true"][data-material="glass"] .header-bar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 body[data-live-view="true"] .glass-card {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  background: rgba(10, 16, 31, 0.92);
+  background: var(--ru-surface-solid);
 }
 body[data-live-view="true"] .wheel-stage {
   contain: layout paint;
