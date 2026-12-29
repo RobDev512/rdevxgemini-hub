@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.2 · CONTROLADOR PRINCIPAL DE APLICACIÓN
+ * RULETA UNIVERSAL v3.3 · CONTROLADOR PRINCIPAL DE APLICACIÓN
  * - De 1 a 6 ruletas simultáneas:
  *   • 1 Ruleta: Escenario individual grande
  *   • 2 Ruletas: Escenario concéntrico clásico (Exterior ↻ + Interior ↺)
@@ -30,11 +30,14 @@
     suspense: { baseMin: 7400, baseJitter: 900, stagger: 680, minSpins: 10, maxSpins: 14 },
   };
 
-  // Estado global v3.2
+  // Estado global v3.3
   const state = {
     appTitle: 'Ruleta Universal',
     wheelCount: 1, // 1..6
     spinSpeed: 'normal', // 'fast' | 'normal' | 'suspense'
+    visualTheme: 'studio', // 'studio' | 'neon' | 'casino' | 'minimal' | 'pastel'
+    customPalette: STORAGE.normalizeCustomPalette(null),
+    savedPalettes: [],
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
     editingWheelIdx: 0, // 0..5
@@ -89,6 +92,7 @@
     appTitle: document.getElementById('editable-app-title'),
     wheelCountSelector: document.getElementById('wheel-count-selector'),
     speedSelect: document.getElementById('speed-select'),
+    openThemeBtn: document.getElementById('open-theme-btn'),
     shareLinkBtn: document.getElementById('share-link-btn'),
     shareLinkLabel: document.getElementById('share-link-label'),
     presentationBtn: document.getElementById('presentation-btn'),
@@ -246,6 +250,22 @@
     preSpinList: document.getElementById('pre-spin-list'),
     preSpinConfirmBtn: document.getElementById('pre-spin-confirm-btn'),
     preSpinCancelBtn: document.getElementById('pre-spin-cancel-btn'),
+
+    themeModal: document.getElementById('theme-modal'),
+    themeCloseX: document.getElementById('theme-close-x'),
+    themeDoneBtn: document.getElementById('theme-done-btn'),
+    themeCardsGrid: document.getElementById('theme-cards-grid'),
+    customPaletteToggle: document.getElementById('custom-palette-toggle'),
+    customPaletteSwatches: document.getElementById('custom-palette-swatches'),
+    customPaletteAddBtn: document.getElementById('custom-palette-add-btn'),
+    customPaletteShuffleBtn: document.getElementById('custom-palette-shuffle-btn'),
+    customPaletteResetBtn: document.getElementById('custom-palette-reset-btn'),
+    curatedPalettesRow: document.getElementById('curated-palettes-row'),
+    savePaletteForm: document.getElementById('save-palette-form'),
+    paletteNameInput: document.getElementById('palette-name-input'),
+    savedPalettesList: document.getElementById('saved-palettes-list'),
+    savedPalettesEmpty: document.getElementById('saved-palettes-empty'),
+    themeActiveSummary: document.getElementById('theme-active-summary'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -580,6 +600,12 @@
     if (norm.soundTheme && AUDIO.VALID_SOUND_THEMES.includes(norm.soundTheme)) {
       state.soundTheme = norm.soundTheme;
     }
+    if (norm.visualTheme && STORAGE.VALID_VISUAL_THEMES.includes(norm.visualTheme)) {
+      state.visualTheme = norm.visualTheme;
+    }
+    if (norm.customPalette) {
+      state.customPalette = STORAGE.normalizeCustomPalette(norm.customPalette);
+    }
     state.wheels = norm.wheels;
 
     state.editingWheelIdx = Math.min(state.editingWheelIdx, state.wheelCount - 1);
@@ -595,7 +621,7 @@
 
     saveState();
     updateSoundUI();
-    renderEditor();
+    applyVisualThemeUI();
     renderResults();
     switchTab('wheels');
     updateUI();
@@ -2414,7 +2440,281 @@
   }
 
   // =========================================================================
-  // 9B. NUBE RDEV (GOOGLE SHEETS · HOJA 'Ruleta')
+  // 9B. TEMAS VISUALES Y PALETA PERSONALIZADA (v3.3)
+  // =========================================================================
+
+  function applyVisualThemeUI() {
+    const themeId = STORAGE.VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio';
+    state.visualTheme = themeId;
+    if (document.body) {
+      document.body.dataset.theme = themeId;
+    }
+    const themeObj = WHEEL.getActiveTheme ? WHEEL.getActiveTheme() : null;
+    if (el.wheelGlow && themeObj && themeObj.glowColor) {
+      el.wheelGlow.style.background = `radial-gradient(circle, ${themeObj.glowColor} 0%, transparent 72%)`;
+    }
+    if (el.themeActiveSummary && themeObj) {
+      const palNote = state.customPalette && state.customPalette.enabled
+        ? ` · Paleta personalizada (${state.customPalette.colors.length} colores)`
+        : '';
+      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${palNote}`;
+    }
+    if (el.themeModal && !el.themeModal.classList.contains('hidden')) {
+      renderThemeModal();
+    }
+    WHEEL.drawWheel();
+    renderEditor();
+  }
+
+  function setVisualTheme(themeId) {
+    if (!STORAGE.VALID_VISUAL_THEMES.includes(themeId)) return false;
+    state.visualTheme = themeId;
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playAdd();
+    const tName = (WHEEL.VISUAL_THEMES && WHEEL.VISUAL_THEMES[themeId] && WHEEL.VISUAL_THEMES[themeId].name) || themeId;
+    showToast(`Tema aplicado: ${tName}`);
+    return true;
+  }
+
+  function setCustomPaletteEnabled(enabled) {
+    state.customPalette = STORAGE.normalizeCustomPalette({
+      enabled: Boolean(enabled),
+      colors: state.customPalette ? state.customPalette.colors : STORAGE.DEFAULT_CUSTOM_PALETTE_COLORS,
+    });
+    saveState();
+    applyVisualThemeUI();
+    return true;
+  }
+
+  function updateCustomColor(idx, hex) {
+    if (!state.customPalette || idx < 0 || idx >= state.customPalette.colors.length) return false;
+    state.customPalette.colors[idx] = STORAGE.sanitizeHexColor(hex, state.customPalette.colors[idx]);
+    saveState();
+    applyVisualThemeUI();
+    return true;
+  }
+
+  function addCustomColor() {
+    if (!state.customPalette || state.customPalette.colors.length >= STORAGE.MAX_CUSTOM_COLORS) return false;
+    const pool = ['#22d3ee', '#f472b6', '#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#38bdf8', '#facc15'];
+    const nextColor = pool[state.customPalette.colors.length % pool.length];
+    state.customPalette.colors.push(nextColor);
+    state.customPalette.enabled = true;
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playAdd();
+    return true;
+  }
+
+  function removeCustomColor(idx) {
+    if (!state.customPalette || state.customPalette.colors.length <= STORAGE.MIN_CUSTOM_COLORS) return false;
+    if (idx < 0 || idx >= state.customPalette.colors.length) return false;
+    state.customPalette.colors.splice(idx, 1);
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playRemove();
+    return true;
+  }
+
+  function shuffleCustomPalette() {
+    if (!state.customPalette || state.customPalette.colors.length < 2) return false;
+    const arr = state.customPalette.colors;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(WHEEL.secureRandom() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    state.customPalette.enabled = true;
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playShuffle();
+    return true;
+  }
+
+  function resetCustomPalette() {
+    state.customPalette = {
+      enabled: false,
+      colors: STORAGE.DEFAULT_CUSTOM_PALETTE_COLORS.slice(),
+    };
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playRemove();
+    showToast('Paleta restablecida al tema activo.');
+    return true;
+  }
+
+  function applyCuratedPalette(colors, label) {
+    state.customPalette = STORAGE.normalizeCustomPalette({
+      enabled: true,
+      colors,
+    });
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playAdd();
+    if (label) showToast(`Paleta aplicada: ${label}`);
+    return true;
+  }
+
+  function saveCurrentCustomPalette(rawName) {
+    const name = String(rawName || '').trim().slice(0, 28);
+    if (!name) {
+      showToast('Escribe un nombre para tu paleta.');
+      return false;
+    }
+    if (!Array.isArray(state.savedPalettes)) state.savedPalettes = [];
+    const existingIdx = state.savedPalettes.findIndex((p) => p.name.toLowerCase() === name.toLowerCase());
+    const entry = {
+      id: existingIdx !== -1 ? state.savedPalettes[existingIdx].id : ('pal_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+      name,
+      colors: state.customPalette.colors.slice(0, STORAGE.MAX_CUSTOM_COLORS),
+    };
+    if (existingIdx !== -1) state.savedPalettes.splice(existingIdx, 1);
+    state.savedPalettes.unshift(entry);
+    if (state.savedPalettes.length > STORAGE.MAX_SAVED_PALETTES) {
+      state.savedPalettes.length = STORAGE.MAX_SAVED_PALETTES;
+    }
+    state.customPalette.enabled = true;
+    if (el.paletteNameInput) el.paletteNameInput.value = '';
+    saveState();
+    applyVisualThemeUI();
+    AUDIO.playAdd();
+    showToast(existingIdx !== -1 ? `Paleta "${name}" actualizada.` : `Paleta "${name}" guardada.`);
+    return true;
+  }
+
+  function applySavedPalette(id) {
+    const found = (state.savedPalettes || []).find((p) => p.id === id);
+    if (!found) return false;
+    return applyCuratedPalette(found.colors, found.name);
+  }
+
+  function deleteSavedPalette(id) {
+    if (!Array.isArray(state.savedPalettes)) return false;
+    const idx = state.savedPalettes.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    const [removed] = state.savedPalettes.splice(idx, 1);
+    saveState();
+    renderThemeModal();
+    AUDIO.playRemove();
+    showToast(`Paleta "${removed.name}" eliminada.`);
+    return true;
+  }
+
+  function renderThemeModal() {
+    if (el.themeCardsGrid && WHEEL.VISUAL_THEMES) {
+      const checkSvg = '<svg class="w-4 h-4 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+      el.themeCardsGrid.innerHTML = STORAGE.VALID_VISUAL_THEMES.map((id) => {
+        const t = WHEEL.VISUAL_THEMES[id];
+        if (!t) return '';
+        const active = state.visualTheme === id;
+        const swatches = (t.preview || []).map((hex) =>
+          `<span class="h-3.5 flex-1 first:rounded-l-md last:rounded-r-md" style="background:${escapeHtml(hex)}"></span>`
+        ).join('');
+        return `<button type="button" data-theme-pick="${escapeHtml(id)}" class="ruleta-theme-card${active ? ' is-active' : ''}" aria-pressed="${active}">
+          <div class="w-full flex overflow-hidden rounded-md border border-white/10">${swatches}</div>
+          <div class="w-full flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-white truncate">${escapeHtml(t.name)}</span>
+            ${active ? checkSvg : ''}
+          </div>
+          <span class="text-[10px] text-slate-400 leading-snug">${escapeHtml(t.desc)}</span>
+        </button>`;
+      }).join('');
+    }
+
+    if (el.customPaletteToggle) {
+      el.customPaletteToggle.checked = Boolean(state.customPalette && state.customPalette.enabled);
+    }
+
+    if (el.customPaletteSwatches && state.customPalette) {
+      const canRemove = state.customPalette.colors.length > STORAGE.MIN_CUSTOM_COLORS;
+      const xSvg = '<svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+      el.customPaletteSwatches.innerHTML = state.customPalette.colors.map((hex, i) => `
+        <div class="ruleta-swatch-chip">
+          <input type="color" data-swatch-idx="${i}" value="${escapeHtml(hex)}" aria-label="Color ${i + 1}" />
+          <span class="text-[11px] font-bold text-slate-200 font-mono uppercase flex-1">${escapeHtml(hex)}</span>
+          ${canRemove ? `<button type="button" data-swatch-rm="${i}" class="p-1 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 transition" aria-label="Quitar color ${i + 1}">${xSvg}</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    if (el.customPaletteAddBtn && state.customPalette) {
+      el.customPaletteAddBtn.disabled = state.customPalette.colors.length >= STORAGE.MAX_CUSTOM_COLORS;
+    }
+
+    if (el.curatedPalettesRow && Array.isArray(WHEEL.CURATED_CUSTOM_PALETTES)) {
+      el.curatedPalettesRow.innerHTML = WHEEL.CURATED_CUSTOM_PALETTES.map((p) => {
+        const dots = p.colors.slice(0, 4).map((hex) =>
+          `<span class="w-2.5 h-2.5 rounded-full border border-black/30" style="background:${escapeHtml(hex)}"></span>`
+        ).join('');
+        return `<button type="button" data-curated-pal="${escapeHtml(p.id)}" class="ruleta-pal-pill">
+          <span class="inline-flex items-center -space-x-1">${dots}</span>
+          <span>${escapeHtml(p.name)}</span>
+        </button>`;
+      }).join('');
+    }
+
+    if (el.savedPalettesList && el.savedPalettesEmpty) {
+      const list = Array.isArray(state.savedPalettes) ? state.savedPalettes : [];
+      el.savedPalettesEmpty.classList.toggle('hidden', list.length > 0);
+      el.savedPalettesList.innerHTML = list.map((p) => {
+        const dots = p.colors.slice(0, 6).map((hex) =>
+          `<span class="w-3 h-3 rounded-full border border-black/30" style="background:${escapeHtml(hex)}"></span>`
+        ).join('');
+        return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-flex items-center -space-x-1 shrink-0">${dots}</span>
+            <span class="text-xs font-bold text-slate-200 truncate">${escapeHtml(p.name)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-pal-apply="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold transition">Aplicar</button>
+            <button type="button" data-pal-del="${escapeHtml(p.id)}" class="p-1 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 transition" aria-label="Eliminar paleta ${escapeHtml(p.name)}">${TRASH_SVG}</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    if (el.themeActiveSummary && WHEEL.getActiveTheme) {
+      const themeObj = WHEEL.getActiveTheme();
+      const palNote = state.customPalette && state.customPalette.enabled
+        ? ` · Paleta personalizada (${state.customPalette.colors.length} colores)`
+        : '';
+      el.themeActiveSummary.textContent = `Tema: ${themeObj.name}${palNote}`;
+    }
+  }
+
+  function openThemeModal() {
+    if (!el.themeModal) return;
+    renderThemeModal();
+    el.themeModal.classList.remove('hidden');
+    el.themeModal.classList.add('flex');
+  }
+
+  function closeThemeModal() {
+    if (!el.themeModal) return;
+    el.themeModal.classList.add('hidden');
+    el.themeModal.classList.remove('flex');
+  }
+
+  function mergeCloudPalettes(cloudPalettes) {
+    if (!Array.isArray(cloudPalettes) || !cloudPalettes.length) return 0;
+    const valid = STORAGE.normalizeSavedPalettes(cloudPalettes);
+    if (!valid.length) return 0;
+    const seen = new Set();
+    const merged = [];
+    valid.forEach((p) => { seen.add(p.id); merged.push(p); });
+    (state.savedPalettes || []).forEach((p) => {
+      if (!seen.has(p.id) && merged.length < STORAGE.MAX_SAVED_PALETTES) {
+        seen.add(p.id);
+        merged.push(p);
+      }
+    });
+    state.savedPalettes = merged;
+    STORAGE.saveState(state);
+    return valid.length;
+  }
+
+  // =========================================================================
+  // 9C. NUBE RDEV (GOOGLE SHEETS · HOJA 'Ruleta')
   // =========================================================================
 
   function updateAdminUI() {
@@ -2429,6 +2729,7 @@
       'ruleta',
       () => ({
         presets: state.presets,
+        savedPalettes: state.savedPalettes,
         activeConfig: STORAGE.buildConfigSnapshot(state, state.appTitle),
       }),
       {
@@ -2506,6 +2807,7 @@
         }
 
         const mergedCount = mergeCloudPresets(resp.data.presets);
+        mergeCloudPalettes(resp.data.savedPalettes);
         renderPresetsList();
 
         const localTotalItems = getActiveWheels().reduce((acc, w) => acc + w.items.length + w.removed.length, 0);
@@ -2552,6 +2854,7 @@
     try {
       const payload = {
         presets: state.presets,
+        savedPalettes: state.savedPalettes,
         activeConfig: STORAGE.buildConfigSnapshot(state, state.appTitle),
       };
       const resp = await cloud.saveApp('ruleta', payload);
@@ -2617,7 +2920,79 @@
       }
     });
 
-    // Link compartible y Modo Presentación
+    // Link compartible, Temas y Modo Presentación
+    if (el.openThemeBtn) el.openThemeBtn.addEventListener('click', openThemeModal);
+    if (el.themeCloseX) el.themeCloseX.addEventListener('click', closeThemeModal);
+    if (el.themeDoneBtn) el.themeDoneBtn.addEventListener('click', closeThemeModal);
+    if (el.themeCardsGrid) {
+      el.themeCardsGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-theme-pick]');
+        if (!card) return;
+        setVisualTheme(card.getAttribute('data-theme-pick'));
+      });
+    }
+    if (el.customPaletteToggle) {
+      el.customPaletteToggle.addEventListener('change', (e) => {
+        setCustomPaletteEnabled(e.target.checked);
+      });
+    }
+    if (el.customPaletteSwatches) {
+      el.customPaletteSwatches.addEventListener('input', (e) => {
+        const inp = e.target.closest('[data-swatch-idx]');
+        if (!inp) return;
+        const idx = parseInt(inp.getAttribute('data-swatch-idx'), 10);
+        if (state.customPalette && state.customPalette.colors[idx]) {
+          state.customPalette.colors[idx] = STORAGE.sanitizeHexColor(inp.value, state.customPalette.colors[idx]);
+          state.customPalette.enabled = true;
+          const label = inp.parentElement && inp.parentElement.querySelector('span');
+          if (label) label.textContent = state.customPalette.colors[idx];
+          if (el.customPaletteToggle) el.customPaletteToggle.checked = true;
+          WHEEL.drawWheel();
+          renderEditor();
+        }
+      });
+      el.customPaletteSwatches.addEventListener('change', (e) => {
+        const inp = e.target.closest('[data-swatch-idx]');
+        if (!inp) return;
+        const idx = parseInt(inp.getAttribute('data-swatch-idx'), 10);
+        updateCustomColor(idx, inp.value);
+      });
+      el.customPaletteSwatches.addEventListener('click', (e) => {
+        const rm = e.target.closest('[data-swatch-rm]');
+        if (!rm) return;
+        removeCustomColor(parseInt(rm.getAttribute('data-swatch-rm'), 10));
+      });
+    }
+    if (el.customPaletteAddBtn) el.customPaletteAddBtn.addEventListener('click', addCustomColor);
+    if (el.customPaletteShuffleBtn) el.customPaletteShuffleBtn.addEventListener('click', shuffleCustomPalette);
+    if (el.customPaletteResetBtn) el.customPaletteResetBtn.addEventListener('click', resetCustomPalette);
+    if (el.curatedPalettesRow) {
+      el.curatedPalettesRow.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-curated-pal]');
+        if (!btn || !Array.isArray(WHEEL.CURATED_CUSTOM_PALETTES)) return;
+        const found = WHEEL.CURATED_CUSTOM_PALETTES.find((p) => p.id === btn.getAttribute('data-curated-pal'));
+        if (found) applyCuratedPalette(found.colors, found.name);
+      });
+    }
+    if (el.savePaletteForm) {
+      el.savePaletteForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveCurrentCustomPalette(el.paletteNameInput ? el.paletteNameInput.value : '');
+      });
+    }
+    if (el.savedPalettesList) {
+      el.savedPalettesList.addEventListener('click', (e) => {
+        const ap = e.target.closest('[data-pal-apply]');
+        if (ap) {
+          applySavedPalette(ap.getAttribute('data-pal-apply'));
+          return;
+        }
+        const dl = e.target.closest('[data-pal-del]');
+        if (dl) {
+          deleteSavedPalette(dl.getAttribute('data-pal-del'));
+        }
+      });
+    }
     el.shareLinkBtn.addEventListener('click', copyDirectShareLink);
     el.presetShareLinkBtn.addEventListener('click', copyDirectShareLink);
     el.presentationBtn.addEventListener('click', () => togglePresentationMode());
@@ -2952,7 +3327,8 @@
         if (
           el.resultModal.classList.contains('hidden') &&
           el.completeModal.classList.contains('hidden') &&
-          el.presetsModal.classList.contains('hidden')
+          el.presetsModal.classList.contains('hidden') &&
+          (!el.themeModal || el.themeModal.classList.contains('hidden'))
         ) {
           e.preventDefault();
           startSpin('all');
@@ -2960,6 +3336,8 @@
       } else if (e.key === 'Escape') {
         if (!el.preSpinModal.classList.contains('hidden')) {
           closePreSpinModal();
+        } else if (el.themeModal && !el.themeModal.classList.contains('hidden')) {
+          closeThemeModal();
         } else if (!el.presetsModal.classList.contains('hidden')) {
           closePresetsModal();
         } else if (!el.resultModal.classList.contains('hidden')) {
@@ -2969,12 +3347,24 @@
         } else if (state.presentationMode) {
           togglePresentationMode(false);
         }
+      } else if ((e.key === 't' || e.key === 'T') && !isEditing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const otherModalOpen =
+          !el.preSpinModal.classList.contains('hidden') ||
+          !el.presetsModal.classList.contains('hidden') ||
+          !el.resultModal.classList.contains('hidden') ||
+          !el.completeModal.classList.contains('hidden');
+        if (!otherModalOpen) {
+          e.preventDefault();
+          if (el.themeModal && !el.themeModal.classList.contains('hidden')) closeThemeModal();
+          else openThemeModal();
+        }
       } else if ((e.key === 'p' || e.key === 'P') && !isEditing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const anyModalOpen =
           !el.preSpinModal.classList.contains('hidden') ||
           !el.presetsModal.classList.contains('hidden') ||
           !el.resultModal.classList.contains('hidden') ||
-          !el.completeModal.classList.contains('hidden');
+          !el.completeModal.classList.contains('hidden') ||
+          (el.themeModal && !el.themeModal.classList.contains('hidden'));
         if (!anyModalOpen) {
           e.preventDefault();
           togglePresentationMode();
@@ -2998,6 +3388,12 @@
       if (sharedCfg.spinSpeed) state.spinSpeed = sharedCfg.spinSpeed;
       if (sharedCfg.soundTheme && AUDIO.VALID_SOUND_THEMES.includes(sharedCfg.soundTheme)) {
         state.soundTheme = sharedCfg.soundTheme;
+      }
+      if (sharedCfg.visualTheme && STORAGE.VALID_VISUAL_THEMES.includes(sharedCfg.visualTheme)) {
+        state.visualTheme = sharedCfg.visualTheme;
+      }
+      if (sharedCfg.customPalette) {
+        state.customPalette = STORAGE.normalizeCustomPalette(sharedCfg.customPalette);
       }
       state.wheels = sharedCfg.wheels;
       state.results = [];
@@ -3027,7 +3423,7 @@
 
     updateSoundUI();
     updatePresetsBadge();
-    renderEditor();
+    applyVisualThemeUI();
     renderResults();
     switchTab('wheels');
     bindEvents();
@@ -3049,6 +3445,20 @@
       }, { variant: 'header' });
     }
   }
+
+  window.RULETA_API = {
+    getState: () => state,
+    setVisualTheme,
+    setCustomPaletteEnabled,
+    addCustomColor,
+    removeCustomColor,
+    updateCustomColor,
+    applyCuratedPalette,
+    saveCurrentCustomPalette,
+    applySavedPalette,
+    deleteSavedPalette,
+    applyConfigSnapshot,
+  };
 
   init();
 })();

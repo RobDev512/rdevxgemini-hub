@@ -1,5 +1,5 @@
 /* =========================================================================
-   RULETA UNIVERSAL v3.2 · EDICIÓN ESTUDIO — ESTILOS PERSONALIZADOS
+   RULETA UNIVERSAL v3.3 · EDICIÓN ESTUDIO — ESTILOS PERSONALIZADOS
    ========================================================================= */
 
 /* Tema oscuro moderno */
@@ -229,4 +229,206 @@ body.presentation-mode .rdev-hub-back:hover {
 .rdev-hub-back:hover {
   transform: translateY(-2px);
   border-color: rgba(34, 211, 238, 0.85);
+}
+
+/* =========================================================================
+   TEMAS VISUALES v3.3 (NEÓN, CASINO, MINIMAL, PASTEL) + MODAL APARIENCIA
+   ========================================================================= */
+
+/* Neón (Cyberpunk eléctrico) */
+body[data-theme="neon"] {
+  background-color: #04020d;
+}
+body[data-theme="neon"].ambient-bg {
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(255, 42, 133, 0.24), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(0, 245, 212, 0.20), transparent 42%),
+    radial-gradient(circle at 50% 88%, rgba(155, 93, 229, 0.22), transparent 48%),
+    radial-gradient(circle at 80% 78%, rgba(0, 187, 249, 0.14), transparent 36%);
+}
+body[data-theme="neon"] .header-bar {
+  background: rgba(6, 3, 18, 0.90) !important;
+  border-bottom-color: rgba(0, 245, 212, 0.34) !important;
+  box-shadow: 0 4px 24px rgba(155, 93, 229, 0.22);
+}
+body[data-theme="neon"] .glass-card {
+  background: rgba(10, 5, 26, 0.82);
+  border-color: rgba(0, 245, 212, 0.28);
+  box-shadow: 0 0 0 1px rgba(255, 42, 133, 0.10), 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+body[data-theme="neon"] #center-spin-btn,
+body[data-theme="neon"] .mini-center-spin-btn {
+  background-image: linear-gradient(135deg, #ff2a85, #9b5de5, #00f5d4) !important;
+  box-shadow:
+    0 0 0 4px rgba(4, 2, 13, 0.96),
+    0 0 0 6px rgba(0, 245, 212, 0.58),
+    0 0 32px rgba(255, 42, 133, 0.65);
+}
+body[data-theme="neon"] #main-spin-btn:not(:disabled) {
+  background-image: linear-gradient(90deg, #ff2a85, #9b5de5, #00f5d4) !important;
+  color: #04020d !important;
+  box-shadow: 0 12px 30px rgba(255, 42, 133, 0.28), 0 0 22px rgba(0, 245, 212, 0.24);
+}
+
+/* Casino (Terciopelo esmeralda, carmesí y oro) */
+body[data-theme="casino"] {
+  background-color: #041510;
+}
+body[data-theme="casino"].ambient-bg {
+  background-image:
+    radial-gradient(circle at 18% 18%, rgba(16, 185, 129, 0.20), transparent 44%),
+    radial-gradient(circle at 82% 20%, rgba(245, 158, 11, 0.18), transparent 42%),
+    radial-gradient(circle at 50% 90%, rgba(185, 28, 28, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 45%, rgba(6, 78, 59, 0.35), transparent 55%);
+}
+body[data-theme="casino"] .header-bar {
+  background: rgba(4, 21, 16, 0.92) !important;
+  border-bottom-color: rgba(251, 191, 36, 0.34) !important;
+}
+body[data-theme="casino"] .glass-card {
+  background: rgba(6, 28, 22, 0.84);
+  border-color: rgba(251, 191, 36, 0.30);
+}
+body[data-theme="casino"] #center-spin-btn,
+body[data-theme="casino"] .mini-center-spin-btn {
+  background-image: linear-gradient(135deg, #fde047, #f59e0b, #b45309) !important;
+  color: #1c1917 !important;
+  box-shadow:
+    0 0 0 4px rgba(4, 21, 16, 0.96),
+    0 0 0 6px rgba(251, 191, 36, 0.62),
+    0 0 30px rgba(245, 158, 11, 0.45);
+}
+body[data-theme="casino"] #main-spin-btn:not(:disabled) {
+  background-image: linear-gradient(90deg, #fde047, #f59e0b, #d97706) !important;
+  color: #1c1917 !important;
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.28);
+}
+
+/* Minimal (Grafito limpio de alto contraste) */
+body[data-theme="minimal"] {
+  background-color: #09090b;
+}
+body[data-theme="minimal"].ambient-bg {
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.05), transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(148, 163, 184, 0.06), transparent 45%);
+}
+body[data-theme="minimal"] .header-bar {
+  background: rgba(9, 9, 11, 0.92) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+}
+body[data-theme="minimal"] .glass-card {
+  background: rgba(20, 20, 24, 0.86);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+body[data-theme="minimal"] #center-spin-btn,
+body[data-theme="minimal"] .mini-center-spin-btn {
+  background-image: linear-gradient(135deg, #f4f4f5, #cbd5e1, #94a3b8) !important;
+  color: #09090b !important;
+  box-shadow:
+    0 0 0 4px rgba(9, 9, 11, 0.96),
+    0 0 0 6px rgba(228, 228, 231, 0.35),
+    0 0 18px rgba(148, 163, 184, 0.22);
+}
+body[data-theme="minimal"] #main-spin-btn:not(:disabled) {
+  background-image: linear-gradient(90deg, #f4f4f5, #cbd5e1) !important;
+  color: #09090b !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Pastel (Crepúsculo suave con ruleta luminosa pastel y texto oscuro) */
+body[data-theme="pastel"] {
+  background-color: #151427;
+}
+body[data-theme="pastel"].ambient-bg {
+  background-image:
+    radial-gradient(circle at 14% 16%, rgba(249, 168, 212, 0.18), transparent 44%),
+    radial-gradient(circle at 86% 20%, rgba(165, 243, 252, 0.16), transparent 44%),
+    radial-gradient(circle at 50% 88%, rgba(196, 181, 253, 0.18), transparent 48%),
+    radial-gradient(circle at 78% 76%, rgba(253, 230, 138, 0.11), transparent 36%);
+}
+body[data-theme="pastel"] .header-bar {
+  background: rgba(21, 20, 39, 0.90) !important;
+  border-bottom-color: rgba(249, 168, 212, 0.28) !important;
+}
+body[data-theme="pastel"] .glass-card {
+  background: rgba(28, 27, 50, 0.80);
+  border-color: rgba(249, 168, 212, 0.28);
+}
+body[data-theme="pastel"] #center-spin-btn,
+body[data-theme="pastel"] .mini-center-spin-btn {
+  background-image: linear-gradient(135deg, #f9a8d4, #c4b5fd, #a5f3fc) !important;
+  color: #0f172a !important;
+  box-shadow:
+    0 0 0 4px rgba(21, 20, 39, 0.96),
+    0 0 0 6px rgba(249, 168, 212, 0.50),
+    0 0 28px rgba(196, 181, 253, 0.45);
+}
+body[data-theme="pastel"] #main-spin-btn:not(:disabled) {
+  background-image: linear-gradient(90deg, #f9a8d4, #c4b5fd, #a5f3fc) !important;
+  color: #0f172a !important;
+  box-shadow: 0 12px 26px rgba(196, 181, 253, 0.25);
+}
+
+/* Tarjetas de selección de tema y paletas */
+.ruleta-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 1rem;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.ruleta-theme-card:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  transform: translateY(-1px);
+}
+.ruleta-theme-card.is-active {
+  border-color: rgba(34, 211, 238, 0.85);
+  background: rgba(6, 182, 212, 0.12);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+}
+
+.ruleta-swatch-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.75rem;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.ruleta-swatch-chip input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 0.45rem;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ruleta-pal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.ruleta-pal-pill:hover {
+  border-color: rgba(232, 121, 249, 0.65);
+  background: rgba(192, 38, 211, 0.14);
 }

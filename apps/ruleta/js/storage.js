@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.2 · PERSISTENCIA, PRESETS JSON, LINK #RDEV Y EXPORTACIÓN
+ * RULETA UNIVERSAL v3.3 · PERSISTENCIA, PRESETS JSON, LINK #RDEV Y EXPORTACIÓN
  * (window.RULETA_STORAGE)
  * - Conserva intactas y retrocompatibles las claves:
  *   • ruleta_universal_v3
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v3.2';
+  const APP_VERSION = 'v3.3';
   const APP_CODENAME = 'Edición Estudio';
   const STORAGE_KEY = 'ruleta_universal_v3';
   const LEGACY_STORAGE_KEY = 'ruleta_universal_v2';
@@ -21,7 +21,56 @@
   const MAX_WHEELS = 6;
   const MAX_WEIGHT = 20;
   const VALID_SPEEDS = ['fast', 'normal', 'suspense'];
+  const VALID_VISUAL_THEMES = ['studio', 'neon', 'casino', 'minimal', 'pastel'];
+  const DEFAULT_CUSTOM_PALETTE_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
+  const MAX_CUSTOM_COLORS = 12;
+  const MIN_CUSTOM_COLORS = 2;
+  const MAX_SAVED_PALETTES = 12;
   const SHARE_HASH_PREFIX = '#rdev=';
+
+  function sanitizeHexColor(raw, fallback = '#6366f1') {
+    const s = String(raw == null ? '' : raw).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+    if (/^[0-9a-fA-F]{6}$/.test(s)) return '#' + s.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+      return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+    }
+    return fallback;
+  }
+
+  function normalizeCustomPalette(raw) {
+    const enabled = Boolean(raw && raw.enabled);
+    const list = raw && Array.isArray(raw.colors) ? raw.colors : [];
+    const cleaned = list
+      .map((c) => sanitizeHexColor(c, ''))
+      .filter((c) => /^#[0-9a-f]{6}$/.test(c))
+      .slice(0, MAX_CUSTOM_COLORS);
+    return {
+      enabled,
+      colors: cleaned.length >= MIN_CUSTOM_COLORS ? cleaned : DEFAULT_CUSTOM_PALETTE_COLORS.slice(),
+    };
+  }
+
+  function normalizeSavedPalettes(arr) {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < arr.length && out.length < MAX_SAVED_PALETTES; i++) {
+      const p = arr[i];
+      if (!p || typeof p !== 'object') continue;
+      const name = String(p.name || '').trim().slice(0, 28);
+      if (!name) continue;
+      const colors = Array.isArray(p.colors)
+        ? p.colors.map((c) => sanitizeHexColor(c, '')).filter((c) => /^#[0-9a-f]{6}$/.test(c)).slice(0, MAX_CUSTOM_COLORS)
+        : [];
+      if (colors.length < MIN_CUSTOM_COLORS) continue;
+      const id = (typeof p.id === 'string' && p.id.trim()) ? p.id.trim() : ('pal_' + Date.now() + '_' + i);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, name, colors });
+    }
+    return out;
+  }
 
   function clampWeight(w) {
     const n = Math.round(Number(w));
@@ -186,6 +235,11 @@
         if (Array.isArray(validSoundThemes) && validSoundThemes.includes(saved.soundTheme)) {
           state.soundTheme = saved.soundTheme;
         }
+        if (VALID_VISUAL_THEMES.includes(saved.visualTheme)) {
+          state.visualTheme = saved.visualTheme;
+        }
+        state.customPalette = normalizeCustomPalette(saved.customPalette);
+        state.savedPalettes = normalizeSavedPalettes(saved.savedPalettes);
       }
 
       const rawPresets = localStorage.getItem(PRESETS_STORAGE_KEY);
@@ -228,6 +282,9 @@
           soundEnabled: state.soundEnabled,
           volume: state.volume,
           soundTheme: state.soundTheme,
+          visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
+          customPalette: normalizeCustomPalette(state.customPalette),
+          savedPalettes: normalizeSavedPalettes(state.savedPalettes),
         })
       );
     } catch (_) { /* Silenciar si cuota excedida */ }
@@ -259,6 +316,8 @@
       r1: toLegacyWheelMirror({ ...activeWheels[0], removed: [] }, 0),
       r2: activeWheels[1] ? toLegacyWheelMirror({ ...activeWheels[1], removed: [] }, 1) : createDefaultWheel(1),
       soundTheme: state.soundTheme,
+      visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
+      customPalette: normalizeCustomPalette(state.customPalette),
     };
   }
 
@@ -288,6 +347,8 @@
       wheelCount,
       spinSpeed: VALID_SPEEDS.includes(cfg.spinSpeed) ? cfg.spinSpeed : null,
       soundTheme: cfg.soundTheme || null,
+      visualTheme: VALID_VISUAL_THEMES.includes(cfg.visualTheme) ? cfg.visualTheme : null,
+      customPalette: cfg.customPalette && typeof cfg.customPalette === 'object' ? normalizeCustomPalette(cfg.customPalette) : null,
       wheels,
     };
   }
@@ -328,6 +389,12 @@
         i: [...w.items, ...w.removed].map((it) => (it.weight > 1 ? [it.text, it.weight] : it.text)),
       })),
     };
+    if (VALID_VISUAL_THEMES.includes(state.visualTheme) && state.visualTheme !== 'studio') {
+      compact.vt = state.visualTheme;
+    }
+    if (state.customPalette && state.customPalette.enabled && Array.isArray(state.customPalette.colors) && state.customPalette.colors.length >= MIN_CUSTOM_COLORS) {
+      compact.cp = state.customPalette.colors.slice(0, MAX_CUSTOM_COLORS).map((c) => sanitizeHexColor(c).replace('#', ''));
+    }
     const encoded = encodeBase64UrlUtf8(JSON.stringify(compact));
     const base = window.location.href.split('#')[0];
     return `${base}${SHARE_HASH_PREFIX}${encoded}`;
@@ -363,6 +430,10 @@
         wheelCount: count,
         spinSpeed: VALID_SPEEDS.includes(decoded.s) ? decoded.s : null,
         soundTheme: decoded.th || null,
+        visualTheme: VALID_VISUAL_THEMES.includes(decoded.vt) ? decoded.vt : null,
+        customPalette: Array.isArray(decoded.cp) && decoded.cp.length >= MIN_CUSTOM_COLORS
+          ? normalizeCustomPalette({ enabled: true, colors: decoded.cp })
+          : null,
         wheels,
       };
     } catch (err) {
@@ -589,6 +660,14 @@
     MAX_WHEELS,
     MAX_WEIGHT,
     VALID_SPEEDS,
+    VALID_VISUAL_THEMES,
+    DEFAULT_CUSTOM_PALETTE_COLORS,
+    MAX_CUSTOM_COLORS,
+    MIN_CUSTOM_COLORS,
+    MAX_SAVED_PALETTES,
+    sanitizeHexColor,
+    normalizeCustomPalette,
+    normalizeSavedPalettes,
     clampWeight,
     normalizeItem,
     normalizeItemList,

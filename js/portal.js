@@ -127,7 +127,7 @@
       if (p.id === 'proj_iatlas' && (!p.version || p.version === 'v1.1' || p.version === 'v1.2' || p.version === 'v1.3' || p.version === 'v1.4' || p.version === 'v1.5')) {
         return { ...p, version: def.version, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
-      if (p.id === 'proj_ruleta' && (!p.version || p.version === 'v3.1')) {
+      if (p.id === 'proj_ruleta' && (!p.version || p.version === 'v3.1' || p.version === 'v3.2')) {
         return { ...p, version: def.version, url: def.url, description: def.description, tags: def.tags, tasks: def.tasks };
       }
       if (p.id === 'proj_brackets' && (!p.version || p.version === 'v0.1' || p.version === 'v1.0' || p.version === 'v1.1' || p.version === 'v1.2' || p.status === 'pending')) {

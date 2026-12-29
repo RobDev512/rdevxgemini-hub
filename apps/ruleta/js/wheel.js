@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.2 · MOTOR GRÁFICO CANVAS HD, ANILLOS CONCÉNTRICOS Y FÍSICA
+ * RULETA UNIVERSAL v3.3 · MOTOR GRÁFICO CANVAS HD, ANILLOS CONCÉNTRICOS Y FÍSICA
  * (window.RULETA_WHEEL)
  * - Agrupación inteligente de 1 a 6 ruletas en máximo 2 ruedas concéntricas:
  *   • 1 -> [[0]]               (1 rueda, 1 anillo)
@@ -111,8 +111,176 @@
     return WHEEL_ACCENTS[wheelIdx % WHEEL_ACCENTS.length];
   }
 
+  const VISUAL_THEMES = {
+    studio: {
+      id: 'studio',
+      name: 'Estudio',
+      desc: 'Neón oscuro clásico equilibrado',
+      preview: ['#6366f1', '#ec4899', '#f59e0b', '#06b6d4', '#10b981'],
+      rim: ['#334155', '#1e293b', '#0f172a'],
+      rimStroke: null,
+      sep: ['#0f172a', '#1e293b', '#080d1a'],
+      hubFill: '#080d1a',
+      sliceStroke: 'rgba(8, 13, 26, 0.65)',
+      pinFill: '#f8fafc',
+      pinStroke: 'rgba(8, 13, 26, 0.82)',
+      emptyBg: '#0f172a',
+      glowColor: 'rgba(6, 182, 212, 0.18)',
+      highlightStroke: '#fef08a',
+      finishedGrad: ['#0f172a', '#0d262b', '#0f1e36'],
+      beamColors: ['rgba(251, 191, 36, 0.75)', 'rgba(34, 211, 238, 0.6)', 'rgba(251, 191, 36, 0.25)'],
+      palettes: PALETTES,
+    },
+    neon: {
+      id: 'neon',
+      name: 'Neón',
+      desc: 'Cyberpunk eléctrico de alto brillo',
+      preview: ['#ff2a85', '#00f5d4', '#9b5de5', '#00bbf9', '#fee440'],
+      rim: ['#3b0764', '#0f172a', '#083344'],
+      rimStroke: 'rgba(0, 245, 212, 0.72)',
+      sep: ['#09031a', '#1e1b4b', '#04020d'],
+      hubFill: '#060312',
+      sliceStroke: 'rgba(4, 2, 13, 0.82)',
+      pinFill: '#00f5d4',
+      pinStroke: 'rgba(4, 2, 13, 0.9)',
+      emptyBg: '#09031a',
+      glowColor: 'rgba(255, 42, 133, 0.28)',
+      highlightStroke: '#ffffff',
+      finishedGrad: ['#09031a', '#0d1b3d', '#042f2e'],
+      beamColors: ['rgba(0, 245, 212, 0.9)', 'rgba(255, 42, 133, 0.75)', 'rgba(155, 93, 229, 0.35)'],
+      palettes: [
+        ['#ff2a85', '#00f5d4', '#9b5de5', '#00bbf9', '#fee440', '#f15bb5', '#39ff14', '#ff6b00', '#00e5ff', '#d946ef'],
+        ['#00f5d4', '#00bbf9', '#7209b7', '#39ff14', '#00e5ff', '#4361ee', '#4cc9f0', '#b5179e'],
+        ['#fee440', '#ff6b00', '#ff2a85', '#ffbe0b', '#fb5607', '#ff006e', '#f72585', '#ffd60a'],
+        ['#39ff14', '#00f5d4', '#00bbf9', '#aaff00', '#06d6a0', '#00f0b5', '#00d4ff', '#80ffdb'],
+        ['#f15bb5', '#9b5de5', '#ff2a85', '#c77dff', '#ff4d94', '#7b2cbf', '#e0aaff', '#ff006e'],
+        ['#00bbf9', '#4cc9f0', '#4361ee', '#00f5d4', '#7209b7', '#4895ef', '#56cfe1', '#80ffdb'],
+      ],
+    },
+    casino: {
+      id: 'casino',
+      name: 'Casino',
+      desc: 'Terciopelo esmeralda, carmesí y oro',
+      preview: ['#b91c1c', '#111827', '#047857', '#b45309', '#ca8a04'],
+      rim: ['#fcd34d', '#b45309', '#78350f'],
+      rimStroke: 'rgba(251, 191, 36, 0.85)',
+      sep: ['#1c1917', '#451a03', '#041510'],
+      hubFill: '#071c15',
+      sliceStroke: 'rgba(251, 191, 36, 0.55)',
+      pinFill: '#fde68a',
+      pinStroke: 'rgba(69, 26, 3, 0.92)',
+      emptyBg: '#062018',
+      glowColor: 'rgba(245, 158, 11, 0.24)',
+      highlightStroke: '#fef08a',
+      finishedGrad: ['#041510', '#064e3b', '#1c1917'],
+      beamColors: ['rgba(253, 224, 71, 0.88)', 'rgba(217, 119, 6, 0.65)', 'rgba(251, 191, 36, 0.25)'],
+      palettes: [
+        ['#b91c1c', '#111827', '#047857', '#b45309', '#991b1b', '#1e293b', '#065f46', '#ca8a04'],
+        ['#065f46', '#0f172a', '#b45309', '#047857', '#991b1b', '#1f2937', '#a16207', '#0d9488'],
+        ['#ca8a04', '#7f1d1d', '#1c1917', '#d97706', '#991b1b', '#064e3b', '#b45309', '#292524'],
+        ['#047857', '#1e293b', '#a16207', '#7f1d1d', '#065f46', '#111827', '#ca8a04', '#14532d'],
+        ['#9f1239', '#111827', '#b45309', '#881337', '#065f46', '#1c1917', '#d97706', '#7f1d1d'],
+        ['#1e3a8a', '#111827', '#b45309', '#047857', '#172554', '#991b1b', '#ca8a04', '#1e293b'],
+      ],
+    },
+    minimal: {
+      id: 'minimal',
+      name: 'Minimal',
+      desc: 'Grafito limpio de alto contraste',
+      preview: ['#27272a', '#52525b', '#0f766e', '#0369a1', '#64748b'],
+      rim: ['#52525b', '#27272a', '#18181b'],
+      rimStroke: 'rgba(226, 232, 240, 0.36)',
+      sep: ['#18181b', '#27272a', '#09090b'],
+      hubFill: '#09090b',
+      sliceStroke: 'rgba(255, 255, 255, 0.16)',
+      pinFill: '#e4e4e7',
+      pinStroke: 'rgba(9, 9, 11, 0.9)',
+      emptyBg: '#121215',
+      glowColor: 'rgba(148, 163, 184, 0.14)',
+      highlightStroke: '#f8fafc',
+      finishedGrad: ['#09090b', '#18181b', '#27272a'],
+      beamColors: ['rgba(248, 250, 252, 0.72)', 'rgba(148, 163, 184, 0.48)', 'rgba(248, 250, 252, 0.18)'],
+      palettes: [
+        ['#27272a', '#52525b', '#334155', '#0f766e', '#3f3f46', '#0369a1', '#64748b', '#1e293b'],
+        ['#0f766e', '#1e293b', '#0284c7', '#334155', '#115e59', '#475569', '#0369a1', '#27272a'],
+        ['#3f3f46', '#71717a', '#1e293b', '#52525b', '#334155', '#a1a1aa', '#27272a', '#475569'],
+        ['#1e293b', '#475569', '#0f766e', '#27272a', '#334155', '#0d9488', '#52525b', '#0369a1'],
+        ['#27272a', '#3b82f6', '#475569', '#1e293b', '#6366f1', '#334155', '#64748b', '#3f3f46'],
+        ['#18181b', '#334155', '#52525b', '#0f766e', '#3f3f46', '#0369a1', '#71717a', '#27272a'],
+      ],
+    },
+    pastel: {
+      id: 'pastel',
+      name: 'Pastel',
+      desc: 'Tonos suaves luminosos con texto oscuro',
+      preview: ['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd', '#86efac'],
+      rim: ['#fbcfe8', '#c4b5fd', '#a5f3fc'],
+      rimStroke: 'rgba(249, 168, 212, 0.72)',
+      sep: ['#1e1b33', '#2d284b', '#151427'],
+      hubFill: '#1a1830',
+      sliceStroke: 'rgba(21, 20, 39, 0.45)',
+      pinFill: '#fdf2f8',
+      pinStroke: 'rgba(30, 27, 51, 0.78)',
+      emptyBg: '#1c1b32',
+      glowColor: 'rgba(249, 168, 212, 0.25)',
+      highlightStroke: '#ffffff',
+      finishedGrad: ['#1c1b32', '#262344', '#1d3240'],
+      beamColors: ['rgba(249, 168, 212, 0.85)', 'rgba(165, 243, 252, 0.75)', 'rgba(253, 230, 138, 0.35)'],
+      palettes: [
+        ['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd', '#86efac', '#fdba74', '#fbcfe8', '#93c5fd'],
+        ['#a5f3fc', '#86efac', '#93c5fd', '#99f6e4', '#bae6fd', '#bbf7d0', '#c4b5fd', '#a7f3d0'],
+        ['#fde68a', '#fdba74', '#fecaca', '#f9a8d4', '#fef08a', '#fed7aa', '#fbcfe8', '#e9d5ff'],
+        ['#86efac', '#99f6e4', '#bef264', '#a7f3d0', '#bae6fd', '#fde68a', '#bbf7d0', '#a5f3fc'],
+        ['#c4b5fd', '#f9a8d4', '#e9d5ff', '#fbcfe8', '#ddd6fe', '#fecdd3', '#bae6fd', '#f5d0fe'],
+        ['#93c5fd', '#a5f3fc', '#c4b5fd', '#bae6fd', '#99f6e4', '#ddd6fe', '#fbcfe8', '#a7f3d0'],
+      ],
+    },
+  };
+
+  const CURATED_CUSTOM_PALETTES = [
+    { id: 'sunset', name: 'Atardecer', colors: ['#ff595e', '#ff924c', '#ffca3a', '#d81159', '#8f2d56', '#ffbe0b'] },
+    { id: 'ocean', name: 'Océano', colors: ['#023e8a', '#0077b6', '#0096c7', '#00b4d8', '#48cae4', '#2ec4b6'] },
+    { id: 'forest', name: 'Bosque', colors: ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d', '#b7e4c7'] },
+    { id: 'cyber', name: 'Cyber', colors: ['#ff006e', '#8338ec', '#3a86ff', '#00f5d4', '#ffbe0b', '#fb5607'] },
+    { id: 'retro', name: 'Retro', colors: ['#e76f51', '#f4a261', '#e9c46a', '#2a9d8f', '#264653', '#d62828'] },
+    { id: 'mono', name: 'Monocromo', colors: ['#0f172a', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1'] },
+  ];
+
+  function getActiveTheme() {
+    const id = deps && deps.state ? deps.state.visualTheme : 'studio';
+    return VISUAL_THEMES[id] || VISUAL_THEMES.studio;
+  }
+
+  function getSliceTextColor(hex) {
+    const raw = String(hex || '#6366f1').replace('#', '');
+    const full = raw.length === 3
+      ? raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2]
+      : raw.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (!Number.isFinite(num)) return { fill: '#ffffff', shadow: 'rgba(0, 0, 0, 0.55)' };
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (lum > 0.60) {
+      return { fill: '#0f172a', shadow: 'rgba(255, 255, 255, 0.55)' };
+    }
+    return { fill: '#ffffff', shadow: 'rgba(0, 0, 0, 0.55)' };
+  }
+
   function getWheelColor(wheelIdx, itemIdx, total) {
-    const pal = PALETTES[wheelIdx % PALETTES.length];
+    const cp = deps && deps.state && deps.state.customPalette;
+    if (cp && cp.enabled && Array.isArray(cp.colors) && cp.colors.length >= 2) {
+      const pal = cp.colors;
+      const offset = (wheelIdx % 6) * (pal.length > 2 ? 2 : 1);
+      const idx = (itemIdx + offset) % pal.length;
+      if (total > 1 && itemIdx === total - 1 && idx === offset % pal.length) {
+        return pal[(idx + 1) % pal.length];
+      }
+      return pal[idx];
+    }
+    const theme = getActiveTheme();
+    const pal = (theme.palettes && theme.palettes[wheelIdx % theme.palettes.length]) || PALETTES[wheelIdx % PALETTES.length];
     if (total > 1 && itemIdx === total - 1 && itemIdx % pal.length === 0) {
       return pal[2 % pal.length];
     }
@@ -397,10 +565,11 @@
   // =========================================================================
 
   function drawEmptySingleWheel(c, cx, cy, rOuter, size, accentBorder, shortHint) {
+    const theme = getActiveTheme();
     c.save();
     c.beginPath();
     c.arc(cx, cy, rOuter, 0, Math.PI * 2);
-    c.fillStyle = '#0f172a';
+    c.fillStyle = theme.emptyBg || '#0f172a';
     c.fill();
 
     c.beginPath();
@@ -424,11 +593,12 @@
   }
 
   function drawEmptyRingBand(c, cx, cy, rInner, rOuter, label, strokeHex, compact) {
+    const theme = getActiveTheme();
     c.save();
     c.beginPath();
     c.arc(cx, cy, rOuter, 0, Math.PI * 2);
     c.arc(cx, cy, rInner, 0, Math.PI * 2, true);
-    c.fillStyle = '#0f172a';
+    c.fillStyle = theme.emptyBg || '#0f172a';
     c.fill();
 
     const midR = (rInner + rOuter) / 2;
@@ -453,12 +623,13 @@
   }
 
   function drawFinishedCanvasState(c, layout, size, compact, ringCount) {
+    const theme = getActiveTheme();
     const { cx, cy, outerR, hubR, rings } = layout;
     c.save();
     const grad = c.createRadialGradient(cx, cy, hubR, cx, cy, outerR);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.55, '#0d262b');
-    grad.addColorStop(1, '#0f1e36');
+    grad.addColorStop(0, theme.finishedGrad[0]);
+    grad.addColorStop(0.55, theme.finishedGrad[1]);
+    grad.addColorStop(1, theme.finishedGrad[2]);
     c.beginPath();
     c.arc(cx, cy, outerR, 0, Math.PI * 2);
     c.fillStyle = grad;
@@ -492,7 +663,7 @@
     c.restore();
   }
 
-  function drawRingPins(c, cx, cy, orbitR, slices, angle, pinR, fillColor) {
+  function drawRingPins(c, cx, cy, orbitR, slices, angle, pinR, fillColor, strokeColor) {
     if (!slices || slices.length <= 1) return;
     for (let i = 0; i < slices.length; i++) {
       const a = angle + slices[i].startOffset;
@@ -503,7 +674,7 @@
       c.fillStyle = fillColor;
       c.fill();
       c.lineWidth = 0.9;
-      c.strokeStyle = 'rgba(8, 13, 26, 0.82)';
+      c.strokeStyle = strokeColor || 'rgba(8, 13, 26, 0.82)';
       c.stroke();
     }
   }
@@ -531,6 +702,8 @@
     isCompact,
   }) {
     const state = deps.state;
+    const theme = getActiveTheme();
+    const shadeAmt = theme.id === 'minimal' ? -8 : -16;
     const n = items.length;
     const bandThickness = rOuter - rInner;
     const accent = getWheelAccent(wheelIdx);
@@ -545,6 +718,7 @@
 
     if (n === 1) {
       const baseColor = getWheelColor(wheelIdx, 0, 1);
+      const txtStyle = getSliceTextColor(baseColor);
       const isHighlighted = !state.isSpinning && highlightIdx === 0;
       c.save();
       c.beginPath();
@@ -552,7 +726,7 @@
       c.arc(cx, cy, rInner, 0, Math.PI * 2, true);
       const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
       grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 14 * blinkWave)) : baseColor);
-      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 8 * blinkWave)) : shadeColor(baseColor, -14));
+      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 8 * blinkWave)) : shadeColor(baseColor, shadeAmt));
       c.fillStyle = grad;
       c.fill();
 
@@ -560,19 +734,19 @@
         c.lineWidth = state.isCelebrating ? 2.8 + 2.2 * blinkWave : 2.8;
         c.strokeStyle = state.isCelebrating
           ? `rgba(254, 240, 138, ${0.45 + 0.55 * blinkWave})`
-          : '#fef08a';
+          : (theme.highlightStroke || '#fef08a');
         c.shadowColor = accent.glow;
         c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 12;
         c.stroke();
         c.shadowBlur = 0;
       }
 
-      c.fillStyle = '#ffffff';
+      c.fillStyle = txtStyle.fill;
       const fontSize = Math.max(8.5, Math.min(isSingleRing ? (isCompact ? 15 : 20) : isDeepInner ? 11.5 : 15, bandThickness * 0.22));
       c.font = `800 ${fontSize}px Inter, sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.shadowColor = 'rgba(0,0,0,0.55)';
+      c.shadowColor = txtStyle.shadow;
       c.shadowBlur = 4;
       c.fillText(truncateText(c, formatSliceLabel(items[0]), rOuter * 1.1), cx, cy - (rInner + rOuter) / 2);
 
@@ -620,7 +794,7 @@
 
       const grad = c.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
       grad.addColorStop(0, isHighlighted ? shadeColor(baseColor, Math.round(14 + 16 * blinkWave)) : baseColor);
-      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 10 * blinkWave)) : shadeColor(baseColor, -16));
+      grad.addColorStop(1, isHighlighted ? shadeColor(baseColor, Math.round(2 + 10 * blinkWave)) : shadeColor(baseColor, shadeAmt));
       c.fillStyle = grad;
       c.fill();
 
@@ -637,11 +811,14 @@
       c.strokeStyle = isHighlighted
         ? state.isCelebrating
           ? `rgba(254, 249, 195, ${0.42 + 0.58 * blinkWave})`
-          : '#fef08a'
-        : 'rgba(8, 13, 26, 0.65)';
+          : (theme.highlightStroke || '#fef08a')
+        : (theme.sliceStroke || 'rgba(8, 13, 26, 0.65)');
       if (isHighlighted) {
         c.shadowColor = accent.glow;
         c.shadowBlur = state.isCelebrating ? 10 + 14 * blinkWave : 11;
+      } else if (theme.id === 'neon') {
+        c.shadowColor = baseColor;
+        c.shadowBlur = 6;
       }
       c.stroke();
       c.restore();
@@ -679,10 +856,11 @@
 
       const displayText = truncateText(c, label, maxTextW);
 
+      const txtStyle = getSliceTextColor(baseColor);
       c.textAlign = 'right';
       c.textBaseline = 'middle';
-      c.fillStyle = '#ffffff';
-      c.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      c.fillStyle = txtStyle.fill;
+      c.shadowColor = txtStyle.shadow;
       c.shadowBlur = 4;
       c.shadowOffsetY = 1;
 
@@ -726,6 +904,7 @@
 
   function drawConcentricWheelCanvas(c, size, wheelIndices, compact) {
     const state = deps.state;
+    const theme = getActiveTheme();
     const ringCount = wheelIndices.length;
     const layout = getConcentricLayout(size, ringCount);
     const { cx, cy, outerRimOuter, outerR, hubR, rings } = layout;
@@ -737,14 +916,14 @@
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
     c.shadowColor = 'rgba(0, 0, 0, 0.56)';
     c.shadowBlur = compact ? 18 : 24;
-    c.fillStyle = '#0f172a';
+    c.fillStyle = theme.emptyBg || '#0f172a';
     c.fill();
     c.restore();
 
     const rimGrad = c.createLinearGradient(0, 0, size, size);
-    rimGrad.addColorStop(0, '#334155');
-    rimGrad.addColorStop(0.5, '#1e293b');
-    rimGrad.addColorStop(1, '#0f172a');
+    rimGrad.addColorStop(0, theme.rim[0]);
+    rimGrad.addColorStop(0.5, theme.rim[1]);
+    rimGrad.addColorStop(1, theme.rim[2]);
     c.beginPath();
     c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
     c.fillStyle = rimGrad;
@@ -752,7 +931,7 @@
     c.lineWidth = 2;
     c.strokeStyle = state.gameFinished
       ? 'rgba(52, 211, 153, 0.65)'
-      : getWheelAccent(wheelIndices[0]).border;
+      : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
     c.stroke();
 
     if (state.gameFinished) {
@@ -760,7 +939,7 @@
       c.save();
       c.beginPath();
       c.arc(cx, cy, hubR, 0, Math.PI * 2);
-      c.fillStyle = '#080d1a';
+      c.fillStyle = theme.hubFill || '#080d1a';
       c.fill();
       c.lineWidth = 2;
       c.strokeStyle = 'rgba(52, 211, 153, 0.5)';
@@ -782,9 +961,9 @@
         c.arc(cx, cy, spec.sepOuter, 0, Math.PI * 2);
         c.arc(cx, cy, spec.rOuter, 0, Math.PI * 2, true);
         const sepGrad = c.createRadialGradient(cx, cy, spec.rOuter, cx, cy, spec.sepOuter);
-        sepGrad.addColorStop(0, '#0f172a');
-        sepGrad.addColorStop(0.5, '#1e293b');
-        sepGrad.addColorStop(1, '#080d1a');
+        sepGrad.addColorStop(0, theme.sep[0]);
+        sepGrad.addColorStop(0.5, theme.sep[1]);
+        sepGrad.addColorStop(1, theme.sep[2]);
         c.fillStyle = sepGrad;
         c.fill();
 
@@ -835,7 +1014,8 @@
           slices,
           state.angles[wheelIdx],
           spec.pinR,
-          r === 0 ? '#f8fafc' : accent.text
+          r === 0 ? (theme.pinFill || '#f8fafc') : accent.text,
+          theme.pinStroke
         );
       }
     }
@@ -844,7 +1024,7 @@
     c.save();
     c.beginPath();
     c.arc(cx, cy, hubR, 0, Math.PI * 2);
-    c.fillStyle = '#080d1a';
+    c.fillStyle = theme.hubFill || '#080d1a';
     c.fill();
     c.lineWidth = 2;
     c.strokeStyle = getWheelAccent(wheelIndices[ringCount - 1]).border;
@@ -855,9 +1035,9 @@
     if (ringCount >= 2) {
       c.save();
       const beamGrad = c.createLinearGradient(cx, cy - outerR, cx, cy - hubR);
-      beamGrad.addColorStop(0, 'rgba(251, 191, 36, 0.75)');
-      beamGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.6)');
-      beamGrad.addColorStop(1, 'rgba(251, 191, 36, 0.25)');
+      beamGrad.addColorStop(0, theme.beamColors[0]);
+      beamGrad.addColorStop(0.5, theme.beamColors[1]);
+      beamGrad.addColorStop(1, theme.beamColors[2]);
       c.beginPath();
       c.moveTo(cx, cy - outerR - 2);
       c.lineTo(cx, cy - hubR - 2);
@@ -1231,7 +1411,11 @@
 
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const colors = [...PALETTES[0], ...PALETTES[1], '#facc15', '#34d399'];
+    const cp = deps && deps.state && deps.state.customPalette;
+    const theme = getActiveTheme();
+    const colors = (cp && cp.enabled && Array.isArray(cp.colors) && cp.colors.length >= 2)
+      ? [...cp.colors, '#facc15', '#ffffff']
+      : [...(theme.palettes[0] || PALETTES[0]), ...(theme.palettes[1] || PALETTES[1]), '#facc15', '#34d399'];
     confettiParticles = [];
 
     const baseCount = extraFestive ? 180 : 115;
@@ -1339,7 +1523,11 @@
 
   window.RULETA_WHEEL = {
     PALETTES,
+    VISUAL_THEMES,
+    CURATED_CUSTOM_PALETTES,
     WHEEL_ACCENTS,
+    getActiveTheme,
+    getSliceTextColor,
     getWheelGroups,
     init,
     registerMultiSlots,

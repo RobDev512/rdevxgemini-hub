@@ -2507,6 +2507,27 @@
       }
     }
 
+    const ruleta = projects.find((p) => p && p.id === 'proj_ruleta');
+    if (ruleta) {
+      const ruletaDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_ruleta')
+        : null;
+      if (ruletaDef && (!ruleta.version || ruleta.version === 'v3.1' || ruleta.version === 'v3.2')) {
+        ruleta.version = ruletaDef.version;
+        ruleta.description = ruletaDef.description;
+        ruleta.tags = cloneDeep(ruletaDef.tags);
+        ruleta.tasks = cloneDeep(ruletaDef.tasks);
+        changed = true;
+      }
+      if (Array.isArray(ruleta.versions)) {
+        const v33 = ruleta.versions.find((v) => v && v.ver === 'v3.3');
+        if (v33 && v33.status !== 'done') {
+          v33.status = 'done';
+          changed = true;
+        }
+      }
+    }
+
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];
