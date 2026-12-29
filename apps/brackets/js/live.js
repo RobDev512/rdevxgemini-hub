@@ -1,10 +1,10 @@
 /**
  * =========================================================================
- * TORNEO EN VIVO v1.5 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
+ * TORNEO EN VIVO v2.0 · PÁGINA HERMANA (ESPECTADORES + MULTI-SALA + ÁRBITRO)
  * - Con ?room=CODIGO: consulta la sala Room_<CODIGO> cada 12s y permite arbitrar
  *   al Organizador dueño de la sala (o al Admin Maestro del Hub).
  * - Sin ?room=: conserva la compatibilidad con el torneo por defecto (App_brackets).
- * - Soporta Fase de Grupos, Eliminación Directa, Doble Eliminación y Modo Marcador TV.
+ * - Soporta Grupos, Eliminación Directa, Doble Eliminación, Liga/MVP y Marcador TV.
  * =========================================================================
  */
 (function () {
@@ -14,6 +14,7 @@
   const STORAGE = window.BRACKETS_STORAGE;
   const GROUPS = window.BRACKETS_GROUPS;
   const DOUBLE_ELIM = window.BRACKETS_DOUBLE_ELIM;
+  const LEAGUE = window.BRACKETS_LEAGUE;
   const TV = window.BRACKETS_TV;
   const ROOMS = window.BRACKETS_ROOMS;
   const REFRESH_INTERVAL_MS = 12000;
@@ -31,6 +32,7 @@
   let connectorRaf = null;
   let liveGroupFilter = 'all';
   const liveJornadaByGroup = {};
+  let liveLeagueMdIdx = 0;
 
   const TEAM_COLORS = ['#818cf8', '#22d3ee', '#34d399', '#fbbf24', '#fb7185', '#c084fc', '#fb923c', '#2dd4bf'];
 
@@ -93,6 +95,13 @@
 
     liveTeamsSection: document.getElementById('live-teams-section'),
     liveTeamsGrid: document.getElementById('live-teams-grid'),
+
+    liveLeagueSection: document.getElementById('live-league-section'),
+    liveLeagueSeasonBadge: document.getElementById('live-league-season-badge'),
+    liveLeagueMvpPill: document.getElementById('live-league-mvp-pill'),
+    liveLeagueStandingsWrap: document.getElementById('live-league-standings-wrap'),
+    liveLeagueMatchdaysTabs: document.getElementById('live-league-matchdays-tabs'),
+    liveLeagueMatchesList: document.getElementById('live-league-matches-list'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -530,11 +539,25 @@
     const hasDouble = Boolean(DOUBLE_ELIM && active && active.bracketFormat === 'double' && active.doubleElim);
     const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
     const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
-    if (!hasBracket && !hasGroups && !hasDouble) {
+    const hasLeague = Boolean(LEAGUE && active && active.league && Array.isArray(active.league.matchdays) && active.league.matchdays.length > 0);
+    if (!hasBracket && !hasGroups && !hasDouble && !hasLeague) {
       el.liveUpNextSection.classList.add('hidden');
       return;
     }
     const items = [];
+    if (hasLeague) {
+      const allowD = active.league.allowDraws !== false;
+      const mds = active.league.matchdays;
+      for (let i = mds.length - 1; i >= 0; i--) {
+        const pending = (mds[i].matches || []).filter(function (m) { return !LEAGUE.isMatchPlayed(m, allowD); });
+        if (pending.length) {
+          pending.forEach(function (m) {
+            items.push({ label: (active.league.seasonName || 'Liga') + ' · ' + mds[i].label, match: { a: { name: m.aName, members: m.aMembers }, b: { name: m.bName, members: m.bMembers } }, color: 'purple' });
+          });
+          break;
+        }
+      }
+    }
     if (hasDouble) {
       DOUBLE_ELIM.getPendingMatches(active.doubleElim).forEach(function (it) {
         items.push({ label: it.label, tree: it.tree, r: it.roundIdx, m: it.matchIdx, match: it.match, color: it.color });
@@ -779,16 +802,84 @@
     }).join('');
   }
 
+  function buildLiveLeagueStandingsHtml(standings) {
+    return (
+      '<table class="group-table">' +
+        '<thead><tr><th>#</th><th class="col-team">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>MVPs</th><th>Pts</th></tr></thead>' +
+        '<tbody>' +
+          standings.map(function (r) {
+            const dg = r.dg > 0 ? ('+' + r.dg) : String(r.dg);
+            return '<tr class="' + (r.pos === 1 && r.pj > 0 ? 'is-qualified' : '') + '">' +
+              '<td><span class="pos-badge' + (r.pos === 1 && r.pj > 0 ? ' is-q' : '') + '">' + r.pos + '</span></td>' +
+              '<td class="col-team">' + escapeHtml(r.name) + '</td>' +
+              '<td>' + r.pj + '</td><td class="text-emerald-300 font-semibold">' + r.g + '</td>' +
+              '<td class="text-amber-200">' + r.e + '</td><td class="text-rose-300">' + r.p + '</td>' +
+              '<td>' + dg + '</td><td class="text-amber-300 font-bold">' + r.mvps + '</td>' +
+              '<td class="font-black text-white">' + r.pts + '</td></tr>';
+          }).join('') +
+        '</tbody></table>'
+    );
+  }
+
+  function refreshLiveLeagueInPlace() {
+    if (!LEAGUE || !active || !active.league || !el.liveLeagueStandingsWrap) return;
+    const sum = LEAGUE.getLeagueSummary(active.league);
+    el.liveLeagueStandingsWrap.innerHTML = buildLiveLeagueStandingsHtml(sum.standings);
+    if (el.liveLeagueMvpPill) {
+      const mvp = sum.leaderboard.seasonMvp;
+      el.liveLeagueMvpPill.classList.toggle('hidden', !mvp);
+      if (mvp) el.liveLeagueMvpPill.textContent = 'MVP: ' + mvp.name;
+    }
+  }
+
+  function renderLeague() {
+    if (!el.liveLeagueSection) return;
+    const lg = active && active.league;
+    const hasLg = Boolean(LEAGUE && lg && Array.isArray(lg.matchdays) && lg.matchdays.length > 0);
+    el.liveLeagueSection.classList.toggle('hidden', !hasLg);
+    if (!hasLg) return;
+    const admin = canReferee();
+    const allowD = lg.allowDraws !== false;
+    if (el.liveLeagueSeasonBadge) el.liveLeagueSeasonBadge.textContent = lg.seasonName || 'Temporada 1';
+    refreshLiveLeagueInPlace();
+    if (liveLeagueMdIdx >= lg.matchdays.length) liveLeagueMdIdx = lg.matchdays.length - 1;
+    if (liveLeagueMdIdx < 0) liveLeagueMdIdx = 0;
+
+    if (el.liveLeagueMatchdaysTabs) {
+      el.liveLeagueMatchdaysTabs.innerHTML = lg.matchdays.map(function (md, idx) {
+        return '<button type="button" data-ll-md="' + idx + '" class="group-pill-btn text-[11px]' + (idx === liveLeagueMdIdx ? ' is-active' : '') + '">' + escapeHtml(md.label) + '</button>';
+      }).join('');
+    }
+    if (el.liveLeagueMatchesList) {
+      const curMd = lg.matchdays[liveLeagueMdIdx];
+      el.liveLeagueMatchesList.innerHTML = (curMd.matches || []).map(function (m, mIdx) {
+        const played = LEAGUE.isMatchPlayed(m, allowD);
+        return (
+          '<div class="league-match-row' + (played ? ' is-played' : '') + '" data-ll-row="' + liveLeagueMdIdx + '_' + mIdx + '">' +
+            '<span class="text-xs font-bold text-right truncate text-slate-100">' + escapeHtml(m.aName) + '</span>' +
+            '<input type="number" min="0" max="99" class="league-score-input" data-ll-score="' + liveLeagueMdIdx + '" data-ll-midx="' + mIdx + '" data-ll-side="a" value="' + escapeHtml(m.scoreA == null ? '' : m.scoreA) + '" placeholder="-"' + (admin ? '' : ' disabled') + ' />' +
+            '<span class="text-[10px] font-black text-slate-500">vs</span>' +
+            '<input type="number" min="0" max="99" class="league-score-input" data-ll-score="' + liveLeagueMdIdx + '" data-ll-midx="' + mIdx + '" data-ll-side="b" value="' + escapeHtml(m.scoreB == null ? '' : m.scoreB) + '" placeholder="-"' + (admin ? '' : ' disabled') + ' />' +
+            '<span class="text-xs font-bold text-left truncate text-slate-100">' + escapeHtml(m.bName) + '</span>' +
+            '<span class="text-[10px] font-bold text-amber-300 truncate max-w-[90px]">' + (m.mvp ? ('MVP: ' + escapeHtml(m.mvp)) : '') + '</span>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
   function renderAll() {
     updateRoleUI();
     const isDouble = Boolean(DOUBLE_ELIM && active && active.bracketFormat === 'double' && active.doubleElim && active.doubleElim.winners);
     const hasBracket = Boolean(active && active.bracket && Array.isArray(active.bracket.rounds));
     const hasGroups = Boolean(GROUPS && active && active.groupStage && Array.isArray(active.groupStage.groups) && active.groupStage.groups.length > 0);
-    if (!isDouble && !hasBracket && !hasGroups) {
+    const hasLeague = Boolean(LEAGUE && active && active.league && Array.isArray(active.league.matchdays) && active.league.matchdays.length > 0);
+    if (!isDouble && !hasBracket && !hasGroups && !hasLeague) {
       el.liveEmpty.classList.remove('hidden');
       el.liveChampionBanner.classList.add('hidden');
       el.liveUpNextSection.classList.add('hidden');
       if (el.liveGroupsSection) el.liveGroupsSection.classList.add('hidden');
+      if (el.liveLeagueSection) el.liveLeagueSection.classList.add('hidden');
       el.liveBracketSection.classList.add('hidden');
       renderTeams();
       if (TV && typeof TV.refresh === 'function') TV.refresh();
@@ -801,6 +892,7 @@
 
     renderUpNext();
     renderGroups();
+    renderLeague();
 
     el.liveBracketSection.classList.toggle('hidden', !isDouble && !hasBracket);
     if (!isDouble && !hasBracket) {
@@ -904,7 +996,8 @@
     if (isSaving) return;
     if (document.activeElement && document.activeElement.classList &&
         (document.activeElement.classList.contains('bracket-score-input') ||
-         document.activeElement.classList.contains('group-score-input'))) {
+         document.activeElement.classList.contains('group-score-input') ||
+         document.activeElement.classList.contains('league-score-input'))) {
       return;
     }
 
@@ -955,7 +1048,7 @@
 
     // Respaldo local si aún no se sube a Sheets
     const local = STORAGE.loadState();
-    if (local && (local.bracket || local.doubleElim || local.groupStage)) {
+    if (local && (local.bracket || local.doubleElim || local.groupStage || local.league)) {
       active = local;
       el.liveUpdatedAt.textContent = 'Copia local (aún no en Sheets)';
       renderAll();
@@ -1039,6 +1132,34 @@
       });
     }
 
+    if (el.liveLeagueMatchdaysTabs) {
+      el.liveLeagueMatchdaysTabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ll-md]');
+        if (!btn) return;
+        liveLeagueMdIdx = parseInt(btn.getAttribute('data-ll-md'), 10) || 0;
+        renderLeague();
+      });
+    }
+    if (el.liveLeagueMatchesList) {
+      el.liveLeagueMatchesList.addEventListener('input', function (e) {
+        if (!canReferee() || !LEAGUE || !active || !active.league) return;
+        const inp = e.target.closest('[data-ll-score]');
+        if (!inp) return;
+        const mdIdx = parseInt(inp.getAttribute('data-ll-score'), 10);
+        const mIdx = parseInt(inp.getAttribute('data-ll-midx'), 10);
+        const side = inp.getAttribute('data-ll-side');
+        const m = active.league.matchdays[mdIdx] && active.league.matchdays[mdIdx].matches[mIdx];
+        if (!m) return;
+        if (side === 'a') m.scoreA = inp.value;
+        else m.scoreB = inp.value;
+        const rowEl = el.liveLeagueMatchesList.querySelector('[data-ll-row="' + mdIdx + '_' + mIdx + '"]');
+        if (rowEl) rowEl.classList.toggle('is-played', LEAGUE.isMatchPlayed(m, active.league.allowDraws !== false));
+        refreshLiveLeagueInPlace();
+        clearTimeout(scoreSaveTimer);
+        scoreSaveTimer = setTimeout(pushLiveUpdate, 900);
+      });
+    }
+
     if (el.liveGroupsGrid) {
       el.liveGroupsGrid.addEventListener('click', function (e) {
         const jBtn = e.target.closest('[data-lg-jornada]');
@@ -1105,7 +1226,12 @@
         getRoomCode: function () { return roomCodeParam || ''; },
         onScoreChange: function (target, side, val) {
           if (!canReferee() || !active) return;
-          if (target.kind === 'group' && active.groupStage) {
+          if (target.kind === 'league' && active.league) {
+            const lm = active.league.matchdays[target.matchdayIdx] && active.league.matchdays[target.matchdayIdx].matches[target.matchIdx];
+            if (!lm) return;
+            if (side === 'a') lm.scoreA = val;
+            else lm.scoreB = val;
+          } else if (target.kind === 'group' && active.groupStage) {
             const gm = active.groupStage.groups[target.groupIdx] &&
               active.groupStage.groups[target.groupIdx].rounds[target.roundIdx] &&
               active.groupStage.groups[target.groupIdx].rounds[target.roundIdx].matches[target.matchIdx];

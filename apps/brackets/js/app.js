@@ -1,9 +1,10 @@
 /**
  * =========================================================================
- * TORNEO & EQUIPOS v1.5 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * TORNEO & EQUIPOS v2.0 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
  * - Modo 1: Equipos Aleatorios + Constructor Dinámico (chips, pool 1-clic, Drag & Drop)
  * - Modo 2: Fase de Grupos / Round-Robin (1-8 grupos o Liga, desempates H2H, pase a Llaves)
  * - Modo 3: Llaves de Eliminación Directa o Doble Eliminación (Winners + Losers + Reset)
+ * - Modo 4: Ligas Multi-Jornada con estadísticas de jugadores, ranking MVP e Historial
  * - Modo Marcador TV para proyector / pantalla completa (atajo T)
  * - Salas en vivo multi-organizador (?room=CODIGO) vía window.BRACKETS_ROOMS
  * - Botón global "Limpiar todo" con Deshacer
@@ -17,6 +18,7 @@
   const STORAGE = window.BRACKETS_STORAGE;
   const GROUPS = window.BRACKETS_GROUPS;
   const DOUBLE_ELIM = window.BRACKETS_DOUBLE_ELIM;
+  const LEAGUE = window.BRACKETS_LEAGUE;
   const TV = window.BRACKETS_TV;
   const ROOMS = window.BRACKETS_ROOMS;
   const MAX_PARTICIPANTS = 64;
@@ -26,6 +28,11 @@
   let draggedMemberInfo = null;
   let activeGroupFilter = 'all';
   const activeJornadaByGroup = {};
+  let activeLeagueTab = 'table'; // 'table' | 'players' | 'history'
+  let activeLeagueMdIdx = 0;
+  let manualHomeId = '';
+  let manualAwayId = '';
+  let editingStatsRef = null; // { mdIdx, mIdx, mvp, eventsMap }
 
   const TEAM_COLORS = [
     { border: 'rgba(99, 102, 241, 0.45)', dot: '#818cf8', bg: 'rgba(99, 102, 241, 0.14)', text: '#c7d2fe' },
@@ -67,6 +74,8 @@
     groupStage: null,
     bracketFormat: 'single',
     doubleElim: null,
+    league: null,
+    history: [],
     thirdPlaceEnabled: true,
     consolationEnabled: true,
     bracket: null,
@@ -78,6 +87,7 @@
     modeTeamsBtn: document.getElementById('mode-teams-btn'),
     modeGroupsBtn: document.getElementById('mode-groups-btn'),
     modeBracketBtn: document.getElementById('mode-bracket-btn'),
+    modeLeagueBtn: document.getElementById('mode-league-btn'),
     clearEverythingBtn: document.getElementById('clear-everything-btn'),
     openPresetsBtn: document.getElementById('open-presets-btn'),
     presetsCountBadge: document.getElementById('presets-count-badge'),
@@ -131,6 +141,7 @@
     generateTeamsBtn: document.getElementById('generate-teams-btn'),
     sendTeamsToGroupsBtn: document.getElementById('send-teams-to-groups-btn'),
     sendTeamsToBracketBtn: document.getElementById('send-teams-to-bracket-btn'),
+    sendTeamsToLeagueBtn: document.getElementById('send-teams-to-league-btn'),
     copyTeamsBtn: document.getElementById('copy-teams-btn'),
     exportTeamsExcelBtn: document.getElementById('export-teams-excel-btn'),
     teamsGrid: document.getElementById('teams-grid'),
@@ -231,7 +242,57 @@
     modalThirdName: document.getElementById('modal-third-name'),
     modalChampWhatsapp: document.getElementById('modal-champ-whatsapp'),
     modalChampExcel: document.getElementById('modal-champ-excel'),
+    modalChampArchive: document.getElementById('modal-champ-archive'),
     modalChampReset: document.getElementById('modal-champ-reset'),
+
+    viewLeague: document.getElementById('view-league'),
+    leagueSeasonInput: document.getElementById('league-season-input'),
+    leagueTabTable: document.getElementById('league-tab-table'),
+    leagueTabPlayers: document.getElementById('league-tab-players'),
+    leagueTabHistory: document.getElementById('league-tab-history'),
+    historyCountBadge: document.getElementById('history-count-badge'),
+    leaguePanelTable: document.getElementById('league-panel-table'),
+    leaguePanelPlayers: document.getElementById('league-panel-players'),
+    leaguePanelHistory: document.getElementById('league-panel-history'),
+    leagueDrawsToggle: document.getElementById('league-draws-toggle'),
+    leaguePtsWin: document.getElementById('league-pts-win'),
+    leaguePtsDraw: document.getElementById('league-pts-draw'),
+    leaguePtsLoss: document.getElementById('league-pts-loss'),
+    leaguePtsMvp: document.getElementById('league-pts-mvp'),
+    leagueAddMatchdayBtn: document.getElementById('league-add-matchday-btn'),
+    leagueToggleManualBtn: document.getElementById('league-toggle-manual-btn'),
+    leagueArchiveBtn: document.getElementById('league-archive-btn'),
+    leagueOpenLiveBtn: document.getElementById('league-open-live-btn'),
+    leagueOpenLiveLabel: document.getElementById('league-open-live-label'),
+    leagueSimBtn: document.getElementById('league-sim-btn'),
+    copyLeagueBtn: document.getElementById('copy-league-btn'),
+    exportLeagueExcelBtn: document.getElementById('export-league-excel-btn'),
+    resetLeagueBtn: document.getElementById('reset-league-btn'),
+    leagueManualBox: document.getElementById('league-manual-box'),
+    leagueManualHomeChips: document.getElementById('league-manual-home-chips'),
+    leagueManualAwayChips: document.getElementById('league-manual-away-chips'),
+    leagueManualAddBtn: document.getElementById('league-manual-add-btn'),
+    leagueManualCancelBtn: document.getElementById('league-manual-cancel-btn'),
+    leagueSummaryBanner: document.getElementById('league-summary-banner'),
+    leagueStandingsWrap: document.getElementById('league-standings-wrap'),
+    leagueMatchdaysTabs: document.getElementById('league-matchdays-tabs'),
+    leagueMatchesList: document.getElementById('league-matches-list'),
+    leagueEmpty: document.getElementById('league-empty'),
+    leagueMvpCards: document.getElementById('league-mvp-cards'),
+    leaguePlayersTableWrap: document.getElementById('league-players-table-wrap'),
+    archiveCurrentBtn: document.getElementById('archive-current-btn'),
+    hallOfFameWrap: document.getElementById('hall-of-fame-wrap'),
+    historyList: document.getElementById('history-list'),
+    historyEmpty: document.getElementById('history-empty'),
+
+    matchStatsModal: document.getElementById('match-stats-modal'),
+    matchStatsCloseX: document.getElementById('match-stats-close-x'),
+    matchStatsTitle: document.getElementById('match-stats-title'),
+    matchStatsMvpChips: document.getElementById('match-stats-mvp-chips'),
+    matchStatsMvpInput: document.getElementById('match-stats-mvp-input'),
+    matchStatsPlayersList: document.getElementById('match-stats-players-list'),
+    matchStatsCancelBtn: document.getElementById('match-stats-cancel-btn'),
+    matchStatsSaveBtn: document.getElementById('match-stats-save-btn'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -386,10 +447,11 @@
   function updateModeCopyAndPreview() {
     const isTeams = state.mode === 'teams';
     const isGroups = state.mode === 'groups';
+    const isLeague = state.mode === 'league';
     if (el.participantsHeading) {
       el.participantsHeading.textContent = isTeams
         ? 'Jugadores / Personas'
-        : (isGroups ? 'Competidores para Grupos / Liga' : 'Competidores (Jugadores o Equipos)');
+        : (isGroups ? 'Competidores para Grupos / Liga' : (isLeague ? 'Equipos / Jugadores de Liga' : 'Competidores (Jugadores o Equipos)'));
     }
     if (el.participantInput) {
       el.participantInput.placeholder = isTeams
@@ -401,7 +463,9 @@
         ? 'Agrega <strong>personas individuales</strong>. El generador las repartirá en equipos al azar (o equilibradas por <strong>Nv 1-5</strong>).'
         : (isGroups
           ? 'Agrega <strong>jugadores o equipos</strong> para armar grupos todos contra todos (Round-Robin) con tabla automática.'
-          : 'Agrega <strong>jugadores o equipos ya armados</strong>. Se acomodan en llaves con <strong>BYEs</strong> y <strong>Consolación</strong> automática.');
+          : (isLeague
+            ? 'Agrega <strong>competidores o envía equipos</strong> para abrir jornadas, registrar goles/asistencias y calcular el ranking <strong>MVP</strong>.'
+            : 'Agrega <strong>jugadores o equipos ya armados</strong>. Se acomodan en llaves con <strong>BYEs</strong> y <strong>Consolación</strong> automática.'));
     }
 
     if (el.teamsLivePreview) {
@@ -454,14 +518,16 @@
   }
 
   function setMode(mode) {
-    state.mode = (mode === 'bracket' || mode === 'groups') ? mode : 'teams';
+    state.mode = (mode === 'bracket' || mode === 'groups' || mode === 'league') ? mode : 'teams';
     const isTeams = state.mode === 'teams';
     const isGroups = state.mode === 'groups';
     const isBracket = state.mode === 'bracket';
+    const isLeague = state.mode === 'league';
 
     el.viewTeams.classList.toggle('hidden', !isTeams);
     if (el.viewGroups) el.viewGroups.classList.toggle('hidden', !isGroups);
     el.viewBracket.classList.toggle('hidden', !isBracket);
+    if (el.viewLeague) el.viewLeague.classList.toggle('hidden', !isLeague);
 
     el.modeTeamsBtn.className = isTeams
       ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow-md'
@@ -477,8 +543,15 @@
       ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950 shadow-md'
       : 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
 
+    if (el.modeLeagueBtn) {
+      el.modeLeagueBtn.className = isLeague
+        ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 bg-gradient-to-r from-purple-400 to-cyan-400 text-slate-950 shadow-md'
+        : 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+    }
+
     updateModeCopyAndPreview();
     if (isBracket) scheduleConnectorRedraw();
+    if (isLeague) renderLeague();
     saveState();
   }
 
@@ -528,7 +601,7 @@
   }
 
   function clearEverything() {
-    const hasAnything = state.participants.length > 0 || state.teams.length > 0 || Boolean(state.groupStage) || Boolean(state.bracket) || Boolean(state.doubleElim);
+    const hasAnything = state.participants.length > 0 || state.teams.length > 0 || Boolean(state.groupStage) || Boolean(state.bracket) || Boolean(state.doubleElim) || Boolean(state.league);
     if (!hasAnything) {
       showToast('No hay nada que limpiar.');
       return;
@@ -541,6 +614,7 @@
       bracketFormat: state.bracketFormat,
       doubleElim: state.doubleElim ? JSON.parse(JSON.stringify(state.doubleElim)) : null,
       bracket: state.bracket ? JSON.parse(JSON.stringify(state.bracket)) : null,
+      league: state.league ? JSON.parse(JSON.stringify(state.league)) : null,
     };
 
     state.participants = [];
@@ -548,17 +622,20 @@
     state.groupStage = null;
     state.doubleElim = null;
     state.bracket = null;
+    state.league = null;
     manualDraftMembers = [];
     activeGroupFilter = 'all';
+    activeLeagueMdIdx = 0;
     closeChampionModal();
     saveState();
     renderParticipants();
     renderTeams();
     renderGroups();
     renderBracket();
+    renderLeague();
     AUDIO.playRemove();
 
-    showToast('Se limpiaron jugadores, equipos, grupos y llaves.', {
+    showToast('Se limpió el torneo activo (el Historial se conserva).', {
       actionLabel: 'Deshacer',
       duration: 6000,
       onAction: function () {
@@ -568,11 +645,13 @@
         state.bracketFormat = backup.bracketFormat;
         state.doubleElim = backup.doubleElim;
         state.bracket = backup.bracket;
+        state.league = backup.league;
         saveState();
         renderParticipants();
         renderTeams();
         renderGroups();
         renderBracket();
+        renderLeague();
       },
     });
   }
@@ -689,6 +768,7 @@
     el.teamsGrid.classList.toggle('hidden', !hasTeams);
     if (el.sendTeamsToGroupsBtn) el.sendTeamsToGroupsBtn.disabled = !hasTeams || state.teams.length < 2;
     el.sendTeamsToBracketBtn.disabled = !hasTeams || state.teams.length < 2;
+    if (el.sendTeamsToLeagueBtn) el.sendTeamsToLeagueBtn.disabled = !hasTeams || state.teams.length < 2;
     el.copyTeamsBtn.disabled = !hasTeams;
     el.exportTeamsExcelBtn.disabled = !hasTeams;
 
@@ -809,6 +889,417 @@
     renderBracket();
     AUDIO.playShuffle();
     showToast('Equipos enviados a Llaves de Torneo (con integrantes).');
+  }
+
+  // =========================================================================
+  // 4.6 LIGAS MULTI-JORNADA, ESTADÍSTICAS MVP E HISTORIAL (v2.0)
+  // =========================================================================
+
+  function ensureLeague() {
+    if (!LEAGUE) return null;
+    if (!state.league) {
+      const sName = el.leagueSeasonInput ? el.leagueSeasonInput.value.trim() : 'Temporada 1';
+      state.league = LEAGUE.createEmptyLeague(sName || 'Temporada 1', LEAGUE.DEFAULT_SCORING, true);
+    }
+    return state.league;
+  }
+
+  function sendTeamsToLeague() {
+    if (!LEAGUE) return;
+    if (state.teams.length < 2) {
+      showToast('Necesitas al menos 2 equipos para iniciar la Liga.');
+      return;
+    }
+    const entries = state.teams.map(function (t) {
+      return {
+        id: t.id,
+        name: t.name.trim() || 'Equipo',
+        members: Array.isArray(t.members) ? t.members.map(function (m) { return m.name; }).filter(Boolean) : [],
+      };
+    });
+    const sName = el.leagueSeasonInput ? el.leagueSeasonInput.value.trim() : 'Temporada 1';
+    state.league = LEAGUE.createEmptyLeague(sName || 'Temporada 1', state.league && state.league.scoring, state.league ? state.league.allowDraws : true);
+    LEAGUE.addAutoMatchday(state.league, entries, shuffleArray);
+    activeLeagueMdIdx = 0;
+    activeLeagueTab = 'table';
+    setMode('league');
+    AUDIO.playShuffle();
+    showToast('Equipos enviados a Liga · Jornada 1 creada.');
+  }
+
+  function setLeagueTab(tab) {
+    activeLeagueTab = (tab === 'players' || tab === 'history') ? tab : 'table';
+    const isT = activeLeagueTab === 'table';
+    const isP = activeLeagueTab === 'players';
+    const isH = activeLeagueTab === 'history';
+    if (el.leaguePanelTable) el.leaguePanelTable.classList.toggle('hidden', !isT);
+    if (el.leaguePanelPlayers) el.leaguePanelPlayers.classList.toggle('hidden', !isP);
+    if (el.leaguePanelHistory) el.leaguePanelHistory.classList.toggle('hidden', !isH);
+
+    const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-purple-500/25 text-purple-200 border border-purple-400/45 flex items-center gap-1.5';
+    const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5';
+    if (el.leagueTabTable) el.leagueTabTable.className = isT ? activeCls : idleCls;
+    if (el.leagueTabPlayers) el.leagueTabPlayers.className = isP ? activeCls : idleCls;
+    if (el.leagueTabHistory) el.leagueTabHistory.className = isH ? activeCls : idleCls;
+
+    if (isP) renderLeaguePlayers();
+    if (isH) renderHistory();
+  }
+
+  function buildLeagueStandingsHtml(standings) {
+    return (
+      '<table class="group-table">' +
+        '<thead><tr>' +
+          '<th>#</th><th class="col-team">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th>' +
+          '<th>GF</th><th>GC</th><th>DG</th><th>MVPs</th><th>Pts</th><th>Racha</th>' +
+        '</tr></thead>' +
+        '<tbody>' +
+          standings.map(function (r) {
+            const dg = r.dg > 0 ? ('+' + r.dg) : String(r.dg);
+            const dgCls = r.dg > 0 ? 'text-emerald-300' : (r.dg < 0 ? 'text-rose-300' : 'text-slate-400');
+            const formHtml = r.form.length
+              ? '<span class="form-strip">' + r.form.map(function (f) {
+                  return '<span class="form-dot ' + (f === 'W' ? 'is-w' : (f === 'D' ? 'is-d' : 'is-l')) + '">' + (f === 'W' ? 'G' : (f === 'D' ? 'E' : 'P')) + '</span>';
+                }).join('') + '</span>'
+              : '<span class="text-slate-600">-</span>';
+            return (
+              '<tr class="' + (r.pos === 1 && r.pj > 0 ? 'is-qualified' : '') + '">' +
+                '<td><span class="pos-badge' + (r.pos === 1 && r.pj > 0 ? ' is-q' : '') + '">' + r.pos + '</span></td>' +
+                '<td class="col-team" title="' + escapeHtml(r.name) + '">' + escapeHtml(r.name) + '</td>' +
+                '<td>' + r.pj + '</td>' +
+                '<td class="text-emerald-300/90 font-semibold">' + r.g + '</td>' +
+                '<td class="text-amber-200/80">' + r.e + '</td>' +
+                '<td class="text-rose-300/80">' + r.p + '</td>' +
+                '<td>' + r.gf + '</td><td>' + r.gc + '</td>' +
+                '<td class="font-bold ' + dgCls + '">' + dg + '</td>' +
+                '<td class="text-amber-300 font-bold">' + r.mvps + '</td>' +
+                '<td class="font-black text-white text-xs">' + r.pts + '</td>' +
+                '<td>' + formHtml + '</td>' +
+              '</tr>'
+            );
+          }).join('') +
+        '</tbody>' +
+      '</table>'
+    );
+  }
+
+  function renderLeagueSummary(sum) {
+    if (!el.leagueSummaryBanner) return;
+    if (!sum || !sum.totalMatches) {
+      el.leagueSummaryBanner.classList.add('hidden');
+      return;
+    }
+    el.leagueSummaryBanner.classList.remove('hidden');
+    const pct = Math.round((sum.playedMatches / sum.totalMatches) * 100);
+    const mvpName = sum.leaderboard.seasonMvp ? sum.leaderboard.seasonMvp.name : '';
+    el.leagueSummaryBanner.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200">' +
+        '<span>Progreso: <strong>' + sum.playedMatches + '/' + sum.totalMatches + '</strong> partidos (' + sum.matchdaysCount + (sum.matchdaysCount === 1 ? ' jornada' : ' jornadas') + ')' +
+          (sum.leader ? ' · Líder: <strong class="text-emerald-300">' + escapeHtml(sum.leader.name) + '</strong> (' + sum.leader.pts + ' pts)' : '') +
+        '</span>' +
+        (mvpName ? '<span class="league-stat-pill" style="border-color:rgba(251,191,36,0.45);color:#fde68a;">MVP: ' + escapeHtml(mvpName) + '</span>' : '') +
+      '</div>' +
+      '<div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">' +
+        '<div class="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-purple-400 to-cyan-400" style="width:' + pct + '%;"></div>' +
+      '</div>';
+  }
+
+  function renderLeaguePlayers() {
+    if (!LEAGUE || !el.leagueMvpCards || !el.leaguePlayersTableWrap) return;
+    const sum = LEAGUE.getLeagueSummary(state.league);
+    const lb = sum.leaderboard;
+    function cardHtml(label, cls, item, sub) {
+      return (
+        '<div class="league-mvp-card ' + cls + '">' +
+          '<p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">' + escapeHtml(label) + '</p>' +
+          '<p class="text-lg font-black text-white truncate mt-0.5">' + escapeHtml(item ? item.name : '—') + '</p>' +
+          '<p class="text-[11px] text-slate-400 truncate">' + escapeHtml(sub) + '</p>' +
+        '</div>'
+      );
+    }
+    el.leagueMvpCards.innerHTML =
+      cardHtml('MVP de la Temporada', 'is-gold', lb.seasonMvp, lb.seasonMvp ? ('Índice ' + lb.seasonMvp.score + ' · ' + lb.seasonMvp.teamName) : 'Registra partidos y MVPs') +
+      cardHtml('Máximo Anotador', 'is-cyan', lb.topScorer, lb.topScorer ? (lb.topScorer.goals + ' goles/pts · ' + lb.topScorer.teamName) : 'Sin goles registrados') +
+      cardHtml('Máximo Asistente', 'is-purple', lb.topAssister, lb.topAssister ? (lb.topAssister.assists + ' asistencias · ' + lb.topAssister.teamName) : 'Sin asistencias registradas');
+
+    if (!lb.players.length) {
+      el.leaguePlayersTableWrap.innerHTML = '<p class="p-6 text-center text-xs text-slate-400">Agrega una jornada para comenzar a registrar estadísticas de jugadores.</p>';
+      return;
+    }
+
+    el.leaguePlayersTableWrap.innerHTML =
+      '<table class="group-table">' +
+        '<thead><tr><th>#</th><th class="col-team">Jugador</th><th>Equipo</th><th>PJ</th><th>G</th><th>Goles</th><th>Asist.</th><th>MVPs</th><th>Índice MVP</th></tr></thead>' +
+        '<tbody>' +
+          lb.players.map(function (p) {
+            return (
+              '<tr class="' + (p.rank === 1 && p.score > 0 ? 'is-qualified' : '') + '">' +
+                '<td><span class="pos-badge' + (p.rank === 1 && p.score > 0 ? ' is-q' : '') + '">' + p.rank + '</span></td>' +
+                '<td class="col-team">' + escapeHtml(p.name) + '</td>' +
+                '<td class="text-slate-400">' + escapeHtml(p.teamName || '—') + '</td>' +
+                '<td>' + p.pj + '</td>' +
+                '<td class="text-emerald-300">' + p.wins + '</td>' +
+                '<td class="text-cyan-300 font-bold">' + p.goals + '</td>' +
+                '<td class="text-purple-300 font-bold">' + p.assists + '</td>' +
+                '<td class="text-amber-300 font-bold">' + p.mvps + '</td>' +
+                '<td class="font-black text-white">' + p.score + '</td>' +
+              '</tr>'
+            );
+          }).join('') +
+        '</tbody>' +
+      '</table>';
+  }
+
+  function renderHistory() {
+    if (!LEAGUE || !el.historyList || !el.hallOfFameWrap) return;
+    const hist = Array.isArray(state.history) ? state.history : [];
+    if (el.historyCountBadge) {
+      el.historyCountBadge.textContent = String(hist.length);
+      el.historyCountBadge.classList.toggle('hidden', hist.length === 0);
+    }
+    if (el.historyEmpty) el.historyEmpty.classList.toggle('hidden', hist.length > 0);
+
+    const hof = LEAGUE.computeHallOfFame(hist);
+    el.hallOfFameWrap.innerHTML = hof.length
+      ? '<p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Palmarés Global (Salón de la Fama)</p>' +
+        '<div class="flex flex-wrap gap-2">' +
+          hof.slice(0, 10).map(function (h) {
+            return '<div class="hof-badge"><strong class="text-white">' + escapeHtml(h.name) + '</strong>' +
+              '<span class="text-[10px] font-bold text-amber-300">' + h.titles + 'T</span>' +
+              (h.runnerUps ? '<span class="text-[10px] text-slate-400">' + h.runnerUps + 'S</span>' : '') +
+              (h.mvpAwards ? '<span class="text-[10px] text-purple-300">' + h.mvpAwards + ' MVP</span>' : '') +
+            '</div>';
+          }).join('') +
+        '</div>'
+      : '';
+
+    el.historyList.innerHTML = hist.map(function (h) {
+      const dateTxt = h.archivedAt ? h.archivedAt.slice(0, 10) : '';
+      return (
+        '<div class="history-card">' +
+          '<div class="min-w-0 flex-1 space-y-1">' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<p class="text-sm font-black text-white truncate">' + escapeHtml(h.title) + '</p>' +
+              '<span class="league-stat-pill">' + escapeHtml(h.formatLabel || h.format) + '</span>' +
+              (dateTxt ? '<span class="text-[10px] text-slate-500">' + escapeHtml(dateTxt) + '</span>' : '') +
+            '</div>' +
+            '<div class="flex flex-wrap gap-2 text-xs">' +
+              (h.champion ? '<span class="text-amber-300 font-bold">1ro: ' + escapeHtml(h.champion) + '</span>' : '') +
+              (h.runnerUp ? '<span class="text-slate-300">2do: ' + escapeHtml(h.runnerUp) + '</span>' : '') +
+              (h.third ? '<span class="text-orange-300">3ro: ' + escapeHtml(h.third) + '</span>' : '') +
+              (h.mvp ? '<span class="text-purple-300 font-bold">MVP: ' + escapeHtml(h.mvp) + '</span>' : '') +
+              (h.topScorer ? '<span class="text-cyan-300">Goleador: ' + escapeHtml(h.topScorer) + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+          '<button type="button" data-del-history="' + escapeHtml(h.id) + '" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition" title="Eliminar registro" aria-label="Eliminar registro">' +
+            '<svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>' +
+          '</button>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function renderLeagueStandingsInPlace() {
+    if (!LEAGUE || !state.league) return;
+    const sum = LEAGUE.getLeagueSummary(state.league);
+    renderLeagueSummary(sum);
+    if (el.leagueStandingsWrap) el.leagueStandingsWrap.innerHTML = buildLeagueStandingsHtml(sum.standings);
+  }
+
+  function renderLeagueManualChips() {
+    if (!el.leagueManualHomeChips || !el.leagueManualAwayChips) return;
+    const pool = (state.league && state.league.teams && state.league.teams.length)
+      ? state.league.teams
+      : state.participants;
+    if (!pool.length) {
+      el.leagueManualHomeChips.innerHTML = '<span class="text-[11px] text-slate-500">Sin equipos disponibles</span>';
+      el.leagueManualAwayChips.innerHTML = '<span class="text-[11px] text-slate-500">Sin equipos disponibles</span>';
+      return;
+    }
+    if (!manualHomeId && pool[0]) manualHomeId = String(pool[0].id);
+    if (!manualAwayId && pool[1]) manualAwayId = String(pool[1].id);
+    el.leagueManualHomeChips.innerHTML = pool.map(function (t) {
+      return '<button type="button" data-lm-home="' + escapeHtml(t.id) + '" class="group-pill-btn text-[10px]' + (String(t.id) === manualHomeId ? ' is-active' : '') + '">' + escapeHtml(t.name) + '</button>';
+    }).join('');
+    el.leagueManualAwayChips.innerHTML = pool.map(function (t) {
+      return '<button type="button" data-lm-away="' + escapeHtml(t.id) + '" class="group-pill-btn text-[10px]' + (String(t.id) === manualAwayId ? ' is-active' : '') + '">' + escapeHtml(t.name) + '</button>';
+    }).join('');
+  }
+
+  function renderLeague() {
+    if (!LEAGUE || !el.viewLeague) return;
+    const lg = state.league;
+    const hasLg = Boolean(lg && Array.isArray(lg.matchdays) && lg.matchdays.length > 0);
+
+    if (el.leagueSeasonInput && lg) el.leagueSeasonInput.value = lg.seasonName || 'Temporada 1';
+    const sc = LEAGUE.sanitizeScoring(lg ? lg.scoring : LEAGUE.DEFAULT_SCORING);
+    const allowD = lg ? lg.allowDraws !== false : true;
+    if (el.leagueDrawsToggle) el.leagueDrawsToggle.checked = allowD;
+    if (el.leaguePtsWin) el.leaguePtsWin.value = String(sc.win);
+    if (el.leaguePtsDraw) { el.leaguePtsDraw.value = String(sc.draw); el.leaguePtsDraw.disabled = !allowD; }
+    if (el.leaguePtsLoss) el.leaguePtsLoss.value = String(sc.loss);
+    if (el.leaguePtsMvp) el.leaguePtsMvp.value = String(sc.mvpBonus);
+
+    if (el.leagueEmpty) el.leagueEmpty.classList.toggle('hidden', hasLg);
+    if (el.leagueStandingsWrap) el.leagueStandingsWrap.classList.toggle('hidden', !hasLg);
+    if (el.leagueMatchdaysTabs) el.leagueMatchdaysTabs.classList.toggle('hidden', !hasLg);
+    if (el.leagueMatchesList) el.leagueMatchesList.classList.toggle('hidden', !hasLg);
+    if (el.leagueArchiveBtn) el.leagueArchiveBtn.disabled = !hasLg;
+    if (el.leagueSimBtn) el.leagueSimBtn.disabled = !hasLg;
+    if (el.copyLeagueBtn) el.copyLeagueBtn.disabled = !hasLg;
+    if (el.exportLeagueExcelBtn) el.exportLeagueExcelBtn.disabled = !hasLg;
+    if (el.resetLeagueBtn) el.resetLeagueBtn.disabled = !hasLg;
+
+    renderLeagueManualChips();
+    setLeagueTab(activeLeagueTab);
+    renderHistory();
+
+    if (!hasLg) {
+      if (el.leagueSummaryBanner) el.leagueSummaryBanner.classList.add('hidden');
+      renderLeaguePlayers();
+      return;
+    }
+
+    const sum = LEAGUE.getLeagueSummary(lg);
+    renderLeagueSummary(sum);
+    el.leagueStandingsWrap.innerHTML = buildLeagueStandingsHtml(sum.standings);
+
+    if (activeLeagueMdIdx >= lg.matchdays.length) activeLeagueMdIdx = lg.matchdays.length - 1;
+    if (activeLeagueMdIdx < 0) activeLeagueMdIdx = 0;
+
+    el.leagueMatchdaysTabs.innerHTML = lg.matchdays.map(function (md, idx) {
+      const done = (md.matches || []).filter(function (m) { return LEAGUE.isMatchPlayed(m, allowD); }).length;
+      const total = (md.matches || []).length;
+      return '<button type="button" data-lg-md="' + idx + '" class="group-pill-btn text-[11px]' + (idx === activeLeagueMdIdx ? ' is-active' : '') + '">' +
+        escapeHtml(md.label) + ' <span class="opacity-70">(' + done + '/' + total + ')</span></button>';
+    }).join('');
+
+    const curMd = lg.matchdays[activeLeagueMdIdx];
+    el.leagueMatchesList.innerHTML = (curMd.matches || []).map(function (m, mIdx) {
+      const played = LEAGUE.isMatchPlayed(m, allowD);
+      const warn = LEAGUE.isMatchDrawBlocked(m, allowD);
+      const sA = LEAGUE.parseScore(m.scoreA);
+      const sB = LEAGUE.parseScore(m.scoreB);
+      const hasStats = Boolean(m.mvp || (Array.isArray(m.events) && m.events.length));
+      return (
+        '<div class="league-match-row' + (played ? ' is-played' : '') + (warn ? ' is-draw-warn' : '') + '" data-l-row="' + activeLeagueMdIdx + '_' + mIdx + '">' +
+          '<span class="text-xs font-bold text-right truncate ' + (played && sA > sB ? 'text-emerald-300' : 'text-slate-100') + '">' + escapeHtml(m.aName) + '</span>' +
+          '<input type="number" min="0" max="99" class="league-score-input" data-l-score="' + activeLeagueMdIdx + '" data-l-midx="' + mIdx + '" data-l-side="a" value="' + escapeHtml(m.scoreA == null ? '' : m.scoreA) + '" placeholder="-" />' +
+          '<span class="text-[10px] font-black text-slate-500">vs</span>' +
+          '<input type="number" min="0" max="99" class="league-score-input" data-l-score="' + activeLeagueMdIdx + '" data-l-midx="' + mIdx + '" data-l-side="b" value="' + escapeHtml(m.scoreB == null ? '' : m.scoreB) + '" placeholder="-" />' +
+          '<span class="text-xs font-bold text-left truncate ' + (played && sB > sA ? 'text-emerald-300' : 'text-slate-100') + '">' + escapeHtml(m.bName) + '</span>' +
+          '<button type="button" class="league-mvp-btn' + (hasStats ? ' has-stats' : '') + '" data-l-stats="' + activeLeagueMdIdx + '" data-l-midx="' + mIdx + '" title="Asignar MVP y goles/asistencias">' +
+            (m.mvp ? ('MVP: ' + escapeHtml(m.mvp.slice(0, 12))) : 'MVP / Stats') +
+          '</button>' +
+        '</div>'
+      );
+    }).join('') + (curMd.byeTeam ? '<p class="text-[10px] text-slate-400 italic px-1">Descansa: ' + escapeHtml(curMd.byeTeam.name) + '</p>' : '');
+
+    if (activeLeagueTab === 'players') renderLeaguePlayers();
+  }
+
+  function archiveTournamentToHistory(sourceMode) {
+    if (!LEAGUE) return;
+    const entry = LEAGUE.createHistoryEntry({
+      sourceMode: sourceMode,
+      title: state.title,
+      league: state.league,
+      groupStage: state.groupStage,
+      bracketFormat: state.bracketFormat,
+      doubleElim: state.doubleElim,
+      bracket: state.bracket,
+      thirdPlaceEnabled: state.thirdPlaceEnabled,
+    });
+    if (!entry) {
+      showToast('Aún no hay ganador o resultados suficientes para archivar.');
+      return;
+    }
+    if (!Array.isArray(state.history)) state.history = [];
+    state.history.unshift(entry);
+    if (state.history.length > LEAGUE.MAX_HISTORY) state.history.length = LEAGUE.MAX_HISTORY;
+    saveState();
+    renderHistory();
+    AUDIO.playAdd();
+    showToast('Archivado en Historial: ' + entry.title);
+  }
+
+  function openMatchStatsModal(mdIdx, mIdx) {
+    if (!state.league || !state.league.matchdays[mdIdx] || !state.league.matchdays[mdIdx].matches[mIdx]) return;
+    const m = state.league.matchdays[mdIdx].matches[mIdx];
+    const eventsMap = {};
+    (m.events || []).forEach(function (ev) {
+      eventsMap[ev.team + '|' + ev.player] = { player: ev.player, team: ev.team, goals: ev.goals || 0, assists: ev.assists || 0 };
+    });
+    editingStatsRef = { mdIdx: mdIdx, mIdx: mIdx, mvp: m.mvp || '', eventsMap: eventsMap };
+    if (el.matchStatsTitle) el.matchStatsTitle.textContent = m.aName + ' vs ' + m.bName;
+    if (el.matchStatsMvpInput) el.matchStatsMvpInput.value = m.mvp || '';
+    drawMatchStatsModalBody();
+    if (el.matchStatsModal) {
+      el.matchStatsModal.classList.remove('hidden');
+      el.matchStatsModal.classList.add('flex');
+    }
+  }
+
+  function drawMatchStatsModalBody() {
+    if (!editingStatsRef || !state.league) return;
+    const m = state.league.matchdays[editingStatsRef.mdIdx].matches[editingStatsRef.mIdx];
+    const aRoster = (Array.isArray(m.aMembers) && m.aMembers.length ? m.aMembers : [m.aName]).map(function (n) { return { name: n, team: 'a', teamLabel: m.aName }; });
+    const bRoster = (Array.isArray(m.bMembers) && m.bMembers.length ? m.bMembers : [m.bName]).map(function (n) { return { name: n, team: 'b', teamLabel: m.bName }; });
+    const all = aRoster.concat(bRoster);
+
+    if (el.matchStatsMvpChips) {
+      el.matchStatsMvpChips.innerHTML = all.map(function (p) {
+        const active = editingStatsRef.mvp.trim().toLowerCase() === p.name.trim().toLowerCase();
+        return '<button type="button" data-ms-mvp="' + escapeHtml(p.name) + '" class="group-pill-btn text-[11px]' + (active ? ' is-active' : '') + '">' + escapeHtml(p.name) + '</button>';
+      }).join('');
+    }
+    if (el.matchStatsPlayersList) {
+      el.matchStatsPlayersList.innerHTML = all.map(function (p) {
+        const key = p.team + '|' + p.name;
+        const ev = editingStatsRef.eventsMap[key] || { goals: 0, assists: 0 };
+        return (
+          '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800">' +
+            '<div class="min-w-0">' +
+              '<p class="text-xs font-bold text-white truncate">' + escapeHtml(p.name) + '</p>' +
+              '<p class="text-[10px] text-slate-500 truncate">' + escapeHtml(p.teamLabel) + '</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-3 shrink-0 text-[11px]">' +
+              '<div class="flex items-center gap-1"><span class="text-cyan-300 font-bold">G</span>' +
+                '<button type="button" class="group-stepper-btn" style="width:22px;height:22px;" data-ms-stat="' + escapeHtml(key) + '" data-ms-field="goals" data-ms-delta="-1">-</button>' +
+                '<span class="w-5 text-center font-black tabular-nums">' + ev.goals + '</span>' +
+                '<button type="button" class="group-stepper-btn" style="width:22px;height:22px;" data-ms-stat="' + escapeHtml(key) + '" data-ms-field="goals" data-ms-delta="1">+</button>' +
+              '</div>' +
+              '<div class="flex items-center gap-1"><span class="text-purple-300 font-bold">A</span>' +
+                '<button type="button" class="group-stepper-btn" style="width:22px;height:22px;" data-ms-stat="' + escapeHtml(key) + '" data-ms-field="assists" data-ms-delta="-1">-</button>' +
+                '<span class="w-5 text-center font-black tabular-nums">' + ev.assists + '</span>' +
+                '<button type="button" class="group-stepper-btn" style="width:22px;height:22px;" data-ms-stat="' + escapeHtml(key) + '" data-ms-field="assists" data-ms-delta="1">+</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
+  function closeMatchStatsModal() {
+    editingStatsRef = null;
+    if (el.matchStatsModal) {
+      el.matchStatsModal.classList.add('hidden');
+      el.matchStatsModal.classList.remove('flex');
+    }
+  }
+
+  function saveMatchStatsModal() {
+    if (!editingStatsRef || !LEAGUE || !state.league) return;
+    const m = state.league.matchdays[editingStatsRef.mdIdx].matches[editingStatsRef.mIdx];
+    const mvpVal = el.matchStatsMvpInput ? el.matchStatsMvpInput.value.trim() : editingStatsRef.mvp;
+    const evList = Object.keys(editingStatsRef.eventsMap).map(function (k) { return editingStatsRef.eventsMap[k]; });
+    LEAGUE.setMatchPlayerStats(m, mvpVal, evList);
+    closeMatchStatsModal();
+    saveState();
+    renderLeague();
+    AUDIO.playAdd();
+    showToast('Estadísticas guardadas.');
   }
 
   // =========================================================================
@@ -2040,7 +2531,7 @@
   function applySnapshot(src, toastMsg) {
     if (!src || typeof src !== 'object') return;
     if (typeof src.title === 'string' && src.title.trim()) state.title = src.title.trim().slice(0, 48);
-    if (src.mode === 'bracket' || src.mode === 'groups' || src.mode === 'teams') state.mode = src.mode;
+    if (src.mode === 'bracket' || src.mode === 'groups' || src.mode === 'teams' || src.mode === 'league') state.mode = src.mode;
     if (Array.isArray(src.participants)) {
       state.participants = src.participants.map(STORAGE.normalizeParticipant).filter(Boolean).slice(0, MAX_PARTICIPANTS);
     }
@@ -2060,6 +2551,8 @@
     state.doubleElim = (src.doubleElim && src.doubleElim.winners && Array.isArray(src.doubleElim.winners.rounds))
       ? src.doubleElim
       : null;
+    state.league = (src.league && Array.isArray(src.league.matchdays)) ? src.league : null;
+    if (Array.isArray(src.history)) state.history = src.history;
     state.thirdPlaceEnabled = src.thirdPlaceEnabled !== false;
     state.consolationEnabled = src.consolationEnabled !== false;
     state.bracket = src.bracket && Array.isArray(src.bracket.rounds) ? src.bracket : null;
@@ -2076,6 +2569,7 @@
     renderTeams();
     renderGroups();
     renderBracket();
+    renderLeague();
     if (toastMsg) showToast(toastMsg);
   }
 
@@ -2107,6 +2601,8 @@
       groupStage: state.groupStage,
       bracketFormat: state.bracketFormat,
       doubleElim: state.doubleElim,
+      league: state.league,
+      history: state.history,
       thirdPlaceEnabled: state.thirdPlaceEnabled,
       consolationEnabled: state.consolationEnabled,
       bracket: state.bracket,
@@ -2128,6 +2624,7 @@
       : 'Vista en Vivo';
     if (el.openLiveLabel) el.openLiveLabel.textContent = label;
     if (el.groupsOpenLiveLabel) el.groupsOpenLiveLabel.textContent = label;
+    if (el.leagueOpenLiveLabel) el.leagueOpenLiveLabel.textContent = label;
   }
 
   function triggerRoomAutoSave() {
@@ -2252,6 +2749,7 @@
     el.modeTeamsBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('teams'); });
     if (el.modeGroupsBtn) el.modeGroupsBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('groups'); });
     el.modeBracketBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('bracket'); });
+    if (el.modeLeagueBtn) el.modeLeagueBtn.addEventListener('click', function () { AUDIO.playClick(); setMode('league'); });
     if (el.tvModeBtn) {
       el.tvModeBtn.addEventListener('click', function () {
         if (TV && typeof TV.open === 'function') TV.open();
@@ -2428,6 +2926,240 @@
     el.generateTeamsBtn.addEventListener('click', generateTeams);
     if (el.sendTeamsToGroupsBtn) el.sendTeamsToGroupsBtn.addEventListener('click', sendTeamsToGroups);
     el.sendTeamsToBracketBtn.addEventListener('click', sendTeamsToBracket);
+    if (el.sendTeamsToLeagueBtn) el.sendTeamsToLeagueBtn.addEventListener('click', sendTeamsToLeague);
+
+    // Liga Multi-Jornada, MVP e Historial (v2.0)
+    if (el.leagueTabTable) el.leagueTabTable.addEventListener('click', function () { AUDIO.playClick(); setLeagueTab('table'); });
+    if (el.leagueTabPlayers) el.leagueTabPlayers.addEventListener('click', function () { AUDIO.playClick(); setLeagueTab('players'); });
+    if (el.leagueTabHistory) el.leagueTabHistory.addEventListener('click', function () { AUDIO.playClick(); setLeagueTab('history'); });
+    if (el.leagueSeasonInput) {
+      el.leagueSeasonInput.addEventListener('change', function () {
+        if (!LEAGUE) return;
+        const lg = ensureLeague();
+        lg.seasonName = el.leagueSeasonInput.value.trim().slice(0, 48) || 'Temporada 1';
+        saveState();
+      });
+    }
+    if (el.leagueDrawsToggle) {
+      el.leagueDrawsToggle.addEventListener('change', function (e) {
+        const lg = ensureLeague();
+        if (!lg) return;
+        lg.allowDraws = e.target.checked;
+        saveState();
+        renderLeague();
+      });
+    }
+    [
+      [el.leaguePtsWin, 'win', 10],
+      [el.leaguePtsDraw, 'draw', 10],
+      [el.leaguePtsLoss, 'loss', 10],
+      [el.leaguePtsMvp, 'mvpBonus', 5],
+    ].forEach(function (pair) {
+      if (!pair[0]) return;
+      pair[0].addEventListener('change', function (e) {
+        const lg = ensureLeague();
+        if (!lg) return;
+        lg.scoring[pair[1]] = Math.max(0, Math.min(pair[2], parseInt(e.target.value, 10) || 0));
+        saveState();
+        renderLeague();
+      });
+    });
+    if (el.leagueAddMatchdayBtn) {
+      el.leagueAddMatchdayBtn.addEventListener('click', function () {
+        if (!LEAGUE) return;
+        const lg = ensureLeague();
+        const roster = (lg.teams && lg.teams.length >= 2) ? lg.teams : state.participants;
+        if (roster.length < 2) {
+          showToast('Añade al menos 2 competidores para crear una jornada.');
+          el.participantInput.focus();
+          return;
+        }
+        const md = LEAGUE.addAutoMatchday(lg, state.participants, shuffleArray);
+        if (!md) { showToast('Límite de jornadas alcanzado.'); return; }
+        activeLeagueMdIdx = lg.matchdays.length - 1;
+        activeLeagueTab = 'table';
+        saveState();
+        renderLeague();
+        AUDIO.playShuffle();
+        showToast(md.label + ' agregada (' + md.matches.length + ' partidos).');
+      });
+    }
+    if (el.leagueToggleManualBtn && el.leagueManualBox) {
+      el.leagueToggleManualBtn.addEventListener('click', function () {
+        el.leagueManualBox.classList.toggle('hidden');
+        renderLeagueManualChips();
+      });
+    }
+    if (el.leagueManualCancelBtn && el.leagueManualBox) {
+      el.leagueManualCancelBtn.addEventListener('click', function () { el.leagueManualBox.classList.add('hidden'); });
+    }
+    if (el.leagueManualHomeChips) {
+      el.leagueManualHomeChips.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-lm-home]');
+        if (!btn) return;
+        manualHomeId = btn.getAttribute('data-lm-home');
+        renderLeagueManualChips();
+      });
+    }
+    if (el.leagueManualAwayChips) {
+      el.leagueManualAwayChips.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-lm-away]');
+        if (!btn) return;
+        manualAwayId = btn.getAttribute('data-lm-away');
+        renderLeagueManualChips();
+      });
+    }
+    if (el.leagueManualAddBtn) {
+      el.leagueManualAddBtn.addEventListener('click', function () {
+        if (!LEAGUE) return;
+        const pool = (state.league && state.league.teams && state.league.teams.length) ? state.league.teams : state.participants;
+        const a = pool.find(function (t) { return String(t.id) === manualHomeId; });
+        const b = pool.find(function (t) { return String(t.id) === manualAwayId; });
+        if (!a || !b || String(a.id) === String(b.id)) {
+          showToast('Selecciona dos competidores diferentes.');
+          return;
+        }
+        const lg = ensureLeague();
+        LEAGUE.addManualMatch(lg, a, b, activeLeagueMdIdx);
+        activeLeagueMdIdx = Math.min(activeLeagueMdIdx, lg.matchdays.length - 1);
+        if (el.leagueManualBox) el.leagueManualBox.classList.add('hidden');
+        saveState();
+        renderLeague();
+        AUDIO.playAdd();
+        showToast('Partido añadido: ' + a.name + ' vs ' + b.name);
+      });
+    }
+    if (el.leagueSimBtn) {
+      el.leagueSimBtn.addEventListener('click', function () {
+        if (!LEAGUE || !state.league) return;
+        AUDIO.unlock();
+        const res = LEAGUE.simulateMatchday(state.league, activeLeagueMdIdx, secureRandom);
+        if (!res.resolved) { showToast('Esta jornada ya está completa.'); return; }
+        saveState();
+        renderLeague();
+        AUDIO.playAdvance();
+        showToast(res.matchdayLabel + ' simulada (' + res.resolved + ' partidos con goles y MVP).');
+      });
+    }
+    if (el.leagueArchiveBtn) el.leagueArchiveBtn.addEventListener('click', function () { archiveTournamentToHistory('league'); });
+    if (el.archiveCurrentBtn) {
+      el.archiveCurrentBtn.addEventListener('click', function () {
+        const src = (state.mode === 'league' && state.league) ? 'league'
+          : ((state.mode === 'groups' && state.groupStage) ? 'groups' : 'bracket');
+        archiveTournamentToHistory(src);
+      });
+    }
+    if (el.copyLeagueBtn) {
+      el.copyLeagueBtn.addEventListener('click', function () {
+        if (!state.league) return;
+        STORAGE.copyTextReliable(STORAGE.formatLeagueWhatsApp(state)).then(function (ok) {
+          if (ok) { AUDIO.playAdd(); showToast('Liga y MVP copiados para WhatsApp.'); }
+        });
+      });
+    }
+    if (el.exportLeagueExcelBtn) {
+      el.exportLeagueExcelBtn.addEventListener('click', function () {
+        const res = STORAGE.exportLeagueExcel(state);
+        if (res.ok) { AUDIO.playAdd(); showToast('Archivo descargado: ' + res.filename); }
+      });
+    }
+    if (el.resetLeagueBtn) {
+      el.resetLeagueBtn.addEventListener('click', function () {
+        if (!state.league) return;
+        const backup = JSON.parse(JSON.stringify(state.league));
+        state.league = null;
+        activeLeagueMdIdx = 0;
+        saveState();
+        renderLeague();
+        AUDIO.playRemove();
+        showToast('Liga eliminada (el Historial se conserva).', {
+          actionLabel: 'Deshacer',
+          duration: 6000,
+          onAction: function () { state.league = backup; saveState(); renderLeague(); },
+        });
+      });
+    }
+    if (el.leagueMatchdaysTabs) {
+      el.leagueMatchdaysTabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-lg-md]');
+        if (!btn) return;
+        activeLeagueMdIdx = parseInt(btn.getAttribute('data-lg-md'), 10) || 0;
+        renderLeague();
+        AUDIO.playClick();
+      });
+    }
+    if (el.leagueMatchesList) {
+      el.leagueMatchesList.addEventListener('input', function (e) {
+        const inp = e.target.closest('[data-l-score]');
+        if (!inp || !LEAGUE || !state.league) return;
+        const mdIdx = parseInt(inp.getAttribute('data-l-score'), 10);
+        const mIdx = parseInt(inp.getAttribute('data-l-midx'), 10);
+        const side = inp.getAttribute('data-l-side');
+        const m = state.league.matchdays[mdIdx] && state.league.matchdays[mdIdx].matches[mIdx];
+        if (!m) return;
+        if (side === 'a') m.scoreA = inp.value;
+        else m.scoreB = inp.value;
+        const allowD = state.league.allowDraws !== false;
+        const rowEl = el.leagueMatchesList.querySelector('[data-l-row="' + mdIdx + '_' + mIdx + '"]');
+        if (rowEl) {
+          rowEl.classList.toggle('is-played', LEAGUE.isMatchPlayed(m, allowD));
+          rowEl.classList.toggle('is-draw-warn', LEAGUE.isMatchDrawBlocked(m, allowD));
+        }
+        saveState();
+        renderLeagueStandingsInPlace();
+      });
+      el.leagueMatchesList.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-l-stats]');
+        if (!btn) return;
+        openMatchStatsModal(parseInt(btn.getAttribute('data-l-stats'), 10), parseInt(btn.getAttribute('data-l-midx'), 10));
+      });
+    }
+    if (el.historyList) {
+      el.historyList.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-del-history]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-del-history');
+        const backup = state.history.slice();
+        state.history = state.history.filter(function (h) { return h.id !== id; });
+        saveState();
+        renderHistory();
+        AUDIO.playRemove();
+        showToast('Registro eliminado del historial.', {
+          actionLabel: 'Deshacer',
+          duration: 5000,
+          onAction: function () { state.history = backup; saveState(); renderHistory(); },
+        });
+      });
+    }
+    if (el.matchStatsCloseX) el.matchStatsCloseX.addEventListener('click', closeMatchStatsModal);
+    if (el.matchStatsCancelBtn) el.matchStatsCancelBtn.addEventListener('click', closeMatchStatsModal);
+    if (el.matchStatsSaveBtn) el.matchStatsSaveBtn.addEventListener('click', saveMatchStatsModal);
+    if (el.matchStatsMvpChips) {
+      el.matchStatsMvpChips.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ms-mvp]');
+        if (!btn || !editingStatsRef) return;
+        editingStatsRef.mvp = btn.getAttribute('data-ms-mvp') || '';
+        if (el.matchStatsMvpInput) el.matchStatsMvpInput.value = editingStatsRef.mvp;
+        drawMatchStatsModalBody();
+      });
+    }
+    if (el.matchStatsPlayersList) {
+      el.matchStatsPlayersList.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ms-stat]');
+        if (!btn || !editingStatsRef) return;
+        const key = btn.getAttribute('data-ms-stat');
+        const field = btn.getAttribute('data-ms-field');
+        const delta = parseInt(btn.getAttribute('data-ms-delta'), 10) || 0;
+        const parts = key.split('|');
+        const team = parts[0];
+        const player = parts.slice(1).join('|');
+        if (!editingStatsRef.eventsMap[key]) {
+          editingStatsRef.eventsMap[key] = { player: player, team: team, goals: 0, assists: 0 };
+        }
+        editingStatsRef.eventsMap[key][field] = Math.max(0, Math.min(99, (editingStatsRef.eventsMap[key][field] || 0) + delta));
+        drawMatchStatsModalBody();
+      });
+    }
 
     // Fase de Grupos / Round-Robin (v1.4)
     if (el.groupCountDec) {
@@ -3094,6 +3826,9 @@
     if (el.groupsOpenLiveBtn) {
       el.groupsOpenLiveBtn.addEventListener('click', openLiveRoomFlow);
     }
+    if (el.leagueOpenLiveBtn) {
+      el.leagueOpenLiveBtn.addEventListener('click', openLiveRoomFlow);
+    }
 
     if (el.copyLiveLinkBtn) {
       el.copyLiveLinkBtn.addEventListener('click', async function () {
@@ -3119,6 +3854,11 @@
     el.championCloseX.addEventListener('click', closeChampionModal);
     el.modalChampWhatsapp.addEventListener('click', copyBracket);
     el.modalChampExcel.addEventListener('click', exportBracket);
+    if (el.modalChampArchive) {
+      el.modalChampArchive.addEventListener('click', function () {
+        archiveTournamentToHistory('bracket');
+      });
+    }
     el.modalChampReset.addEventListener('click', function () {
       closeChampionModal();
       generateBracket();
@@ -3213,7 +3953,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (!el.presetsModal.classList.contains('hidden')) closePresetsModal();
+        if (el.matchStatsModal && !el.matchStatsModal.classList.contains('hidden')) closeMatchStatsModal();
+        else if (!el.presetsModal.classList.contains('hidden')) closePresetsModal();
         else if (!el.championModal.classList.contains('hidden')) closeChampionModal();
       }
     });
@@ -3229,7 +3970,7 @@
 
     if (saved && Array.isArray(saved.participants)) {
       state.title = typeof saved.title === 'string' && saved.title.trim() ? saved.title.trim() : 'Torneo & Equipos';
-      state.mode = (saved.mode === 'bracket' || saved.mode === 'groups') ? saved.mode : 'teams';
+      state.mode = (saved.mode === 'bracket' || saved.mode === 'groups' || saved.mode === 'league') ? saved.mode : 'teams';
       state.soundEnabled = saved.soundEnabled !== false;
       state.participants = saved.participants.map(STORAGE.normalizeParticipant).filter(Boolean);
       if (saved.teamSettings && typeof saved.teamSettings === 'object') {
@@ -3248,6 +3989,8 @@
       state.doubleElim = (saved.doubleElim && saved.doubleElim.winners && Array.isArray(saved.doubleElim.winners.rounds))
         ? saved.doubleElim
         : null;
+      state.league = (saved.league && Array.isArray(saved.league.matchdays)) ? saved.league : null;
+      state.history = Array.isArray(saved.history) ? saved.history : [];
       state.thirdPlaceEnabled = saved.thirdPlaceEnabled !== false;
       state.consolationEnabled = saved.consolationEnabled !== false;
       state.bracket = saved.bracket && Array.isArray(saved.bracket.rounds) ? saved.bracket : null;
@@ -3268,6 +4011,7 @@
     renderTeams();
     renderGroups();
     renderBracket();
+    renderLeague();
     setMode(state.mode);
     bindEvents();
     updateAdminUI();
@@ -3310,7 +4054,14 @@
         canEdit: function () { return true; },
         getRoomCode: function () { return ROOMS ? ROOMS.getActiveRoom() : ''; },
         onScoreChange: function (target, side, val) {
-          if (target.kind === 'group' && state.groupStage) {
+          if (target.kind === 'league' && state.league) {
+            const lm = state.league.matchdays[target.matchdayIdx] && state.league.matchdays[target.matchdayIdx].matches[target.matchIdx];
+            if (!lm) return;
+            if (side === 'a') lm.scoreA = val;
+            else lm.scoreB = val;
+            saveState();
+            renderLeague();
+          } else if (target.kind === 'group' && state.groupStage) {
             const gm = state.groupStage.groups[target.groupIdx] &&
               state.groupStage.groups[target.groupIdx].rounds[target.roundIdx] &&
               state.groupStage.groups[target.groupIdx].rounds[target.roundIdx].matches[target.matchIdx];

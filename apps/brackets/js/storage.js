@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * TORNEO & EQUIPOS v1.5 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
+ * TORNEO & EQUIPOS v2.0 · PERSISTENCIA Y EXPORTACIÓN (window.BRACKETS_STORAGE)
  * - localStorage (rdev_brackets_v1, rdev_brackets_presets_v1)
  * - Portapapeles para WhatsApp, respaldo JSON y Excel (.xlsx via SheetJS / CSV)
  * =========================================================================
@@ -81,6 +81,8 @@ window.BRACKETS_STORAGE = (function () {
       groupStage: state.groupStage || null,
       bracketFormat: state.bracketFormat === 'double' ? 'double' : 'single',
       doubleElim: state.doubleElim || null,
+      league: state.league || null,
+      history: Array.isArray(state.history) ? state.history : [],
       thirdPlaceEnabled: state.thirdPlaceEnabled,
       consolationEnabled: state.consolationEnabled,
       bracket: state.bracket,
@@ -558,10 +560,92 @@ window.BRACKETS_STORAGE = (function () {
     return exportCsvFallback(standingsRows.concat([[]], matchRows), base);
   }
 
+  function formatLeagueWhatsApp(state) {
+    const lg = state && state.league;
+    const api = window.BRACKETS_LEAGUE;
+    if (!lg || !api) return '';
+    const sum = api.getLeagueSummary(lg);
+    const lines = ['*' + (state.title || 'Torneo & Equipos') + ' — ' + (lg.seasonName || 'Liga') + '*', ''];
+    if (sum.leader) lines.push('*Lider:* ' + sum.leader.name + ' (' + sum.leader.pts + ' pts)');
+    if (sum.leaderboard.seasonMvp) lines.push('*MVP Temporada:* ' + sum.leaderboard.seasonMvp.name + ' (' + sum.leaderboard.seasonMvp.score + ' pts MVP)');
+    lines.push('');
+    lines.push('*Tabla General* (' + sum.playedMatches + '/' + sum.totalMatches + ' jugados)');
+    sum.standings.forEach(function (r) {
+      const dg = r.dg > 0 ? ('+' + r.dg) : String(r.dg);
+      lines.push('  ' + r.pos + '. ' + r.name + ' | ' + r.pts + ' pts (PJ:' + r.pj + ' G:' + r.g + ' E:' + r.e + ' P:' + r.p + ' DG:' + dg + ')');
+    });
+    const topPlayers = sum.leaderboard.players.filter(function (p) { return p.score > 0; }).slice(0, 5);
+    if (topPlayers.length) {
+      lines.push('');
+      lines.push('*Top Jugadores / MVP*');
+      topPlayers.forEach(function (p) {
+        lines.push('  ' + p.rank + '. ' + p.name + ' | Indice ' + p.score + ' (G:' + p.goals + ' A:' + p.assists + ' MVP:' + p.mvps + ')');
+      });
+    }
+    if (lg.matchdays && lg.matchdays.length) {
+      const lastMd = lg.matchdays[lg.matchdays.length - 1];
+      lines.push('');
+      lines.push('*' + lastMd.label + '*');
+      (lastMd.matches || []).forEach(function (m) {
+        const sA = m.scoreA !== '' && m.scoreA != null ? m.scoreA : '-';
+        const sB = m.scoreB !== '' && m.scoreB != null ? m.scoreB : '-';
+        const mvpTag = m.mvp ? (' [MVP: ' + m.mvp + ']') : '';
+        lines.push('  ' + m.aName + ' ' + sA + '-' + sB + ' ' + m.bName + mvpTag);
+      });
+    }
+    return lines.join('\n').trim();
+  }
+
+  function exportLeagueExcel(state) {
+    const lg = state && state.league;
+    const api = window.BRACKETS_LEAGUE;
+    if (!lg || !api) return { ok: false };
+    const sum = api.getLeagueSummary(lg);
+    const base = slugTitle((state.title || 'liga') + '_' + (lg.seasonName || 'temporada'));
+
+    const tableRows = [['Pos', 'Equipo', 'PJ', 'G', 'E', 'P', 'GF', 'GC', 'DG', 'MVPs', 'Pts']];
+    sum.standings.forEach(function (r) {
+      tableRows.push([r.pos, r.name, r.pj, r.g, r.e, r.p, r.gf, r.gc, r.dg, r.mvps, r.pts]);
+    });
+
+    const playerRows = [['Rank', 'Jugador', 'Equipo', 'PJ', 'Victorias', 'Goles/Pts', 'Asistencias', 'MVPs', 'Indice MVP']];
+    sum.leaderboard.players.forEach(function (p) {
+      playerRows.push([p.rank, p.name, p.teamName, p.pj, p.wins, p.goals, p.assists, p.mvps, p.score]);
+    });
+
+    const matchRows = [['Jornada', 'Fecha', 'Local', 'Marcador A', 'Marcador B', 'Visitante', 'MVP']];
+    (lg.matchdays || []).forEach(function (md) {
+      (md.matches || []).forEach(function (m) {
+        matchRows.push([md.label, md.date || '', m.aName, m.scoreA != null ? m.scoreA : '', m.scoreB != null ? m.scoreB : '', m.bName, m.mvp || '']);
+      });
+    });
+
+    const historyList = Array.isArray(state.history) ? state.history : [];
+    const histRows = [['Fecha', 'Torneo', 'Formato', 'Campeon', 'Subcampeon', '3er Lugar', 'MVP', 'Anotador']];
+    historyList.forEach(function (h) {
+      histRows.push([h.archivedAt ? h.archivedAt.slice(0, 10) : '', h.title, h.formatLabel || h.format, h.champion, h.runnerUp, h.third, h.mvp, h.topScorer]);
+    });
+
+    if (window.XLSX && window.XLSX.utils) {
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(tableRows), 'Tabla_Liga');
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(playerRows), 'Jugadores_MVP');
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(matchRows), 'Jornadas');
+      if (historyList.length) {
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(histRows), 'Historial');
+      }
+      const filename = base + '.xlsx';
+      window.XLSX.writeFile(wb, filename);
+      return { ok: true, format: 'xlsx', filename: filename };
+    }
+
+    return exportCsvFallback(tableRows.concat([[]], playerRows, [[]], matchRows), base);
+  }
+
   function exportJSON(state) {
     const payload = {
       app: 'Torneo & Equipos',
-      version: 'v1.5',
+      version: 'v2.0',
       exportedAt: new Date().toISOString(),
       state: {
         title: state.title,
@@ -573,6 +657,8 @@ window.BRACKETS_STORAGE = (function () {
         groupStage: state.groupStage || null,
         bracketFormat: state.bracketFormat === 'double' ? 'double' : 'single',
         doubleElim: state.doubleElim || null,
+        league: state.league || null,
+        history: Array.isArray(state.history) ? state.history : [],
         thirdPlaceEnabled: state.thirdPlaceEnabled,
         consolationEnabled: state.consolationEnabled,
         bracket: state.bracket,
@@ -602,9 +688,11 @@ window.BRACKETS_STORAGE = (function () {
     formatTeamsWhatsApp: formatTeamsWhatsApp,
     formatGroupsWhatsApp: formatGroupsWhatsApp,
     formatBracketWhatsApp: formatBracketWhatsApp,
+    formatLeagueWhatsApp: formatLeagueWhatsApp,
     exportTeamsExcel: exportTeamsExcel,
     exportGroupsExcel: exportGroupsExcel,
     exportBracketExcel: exportBracketExcel,
+    exportLeagueExcel: exportLeagueExcel,
     exportJSON: exportJSON,
     parseImportedJSON: parseImportedJSON,
   };

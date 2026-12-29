@@ -2535,7 +2535,7 @@
       const bracketsDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_brackets')
         : null;
-      if (bracketsDef && (!brackets.version || brackets.version === 'v0.1' || brackets.version === 'v1.0' || brackets.version === 'v1.1' || brackets.version === 'v1.2' || brackets.version === 'v1.3' || brackets.version === 'v1.4')) {
+      if (bracketsDef && (!brackets.version || brackets.version === 'v0.1' || brackets.version === 'v1.0' || brackets.version === 'v1.1' || brackets.version === 'v1.2' || brackets.version === 'v1.3' || brackets.version === 'v1.4' || brackets.version === 'v1.5')) {
         brackets.version = bracketsDef.version;
         brackets.description = bracketsDef.description;
         brackets.tags = cloneDeep(bracketsDef.tags);
@@ -2543,7 +2543,7 @@
         changed = true;
       }
       if (Array.isArray(brackets.versions)) {
-        ['v1.3', 'v1.4', 'v1.5'].forEach((verTag) => {
+        ['v1.3', 'v1.4', 'v1.5', 'v2.0'].forEach((verTag) => {
           const vNode = brackets.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

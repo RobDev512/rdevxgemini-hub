@@ -21,7 +21,7 @@ window.BRACKETS_TV = (function () {
   let clockTimer = null;
   let bound = false;
 
-  const VIEW_ORDER = ['live', 'bracket', 'groups'];
+  const VIEW_ORDER = ['live', 'bracket', 'groups', 'league'];
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -53,10 +53,15 @@ window.BRACKETS_TV = (function () {
     return Boolean(st.groupStage && Array.isArray(st.groupStage.groups) && st.groupStage.groups.length > 0 && window.BRACKETS_GROUPS);
   }
 
+  function hasLeagueData(st) {
+    return Boolean(st.league && Array.isArray(st.league.matchdays) && st.league.matchdays.length > 0 && window.BRACKETS_LEAGUE);
+  }
+
   function getAvailableViews(st) {
     const views = ['live'];
     if (hasBracketData(st)) views.push('bracket');
     if (hasGroupsData(st)) views.push('groups');
+    if (hasLeagueData(st)) views.push('league');
     return views;
   }
 
@@ -159,6 +164,36 @@ window.BRACKETS_TV = (function () {
       });
     }
 
+    if (hasLeagueData(st)) {
+      const L = window.BRACKETS_LEAGUE;
+      const allowDraws = st.league.allowDraws !== false;
+      const mds = st.league.matchdays || [];
+      for (let mdIdx = mds.length - 1; mdIdx >= 0; mdIdx--) {
+        const pending = (mds[mdIdx].matches || []).map(function (m, mIdx) { return { m: m, mIdx: mIdx }; })
+          .filter(function (x) { return x.m && !L.isMatchPlayed(x.m, allowDraws); });
+        if (pending.length) {
+          pending.forEach(function (x) {
+            list.push({
+              key: 'league:' + mdIdx + ':' + x.mIdx,
+              kind: 'league',
+              matchdayIdx: mdIdx,
+              matchIdx: x.mIdx,
+              label: (st.league.seasonName || 'Liga') + ' · ' + mds[mdIdx].label,
+              badgeCls: 'is-amber',
+              match: {
+                a: { name: x.m.aName, members: x.m.aMembers || [] },
+                b: { name: x.m.bName, members: x.m.bMembers || [] },
+                scoreA: x.m.scoreA,
+                scoreB: x.m.scoreB,
+              },
+              canPick: false,
+            });
+          });
+          break;
+        }
+      }
+    }
+
     return list;
   }
 
@@ -186,6 +221,7 @@ window.BRACKETS_TV = (function () {
     if (st.bracketFormat === 'double' && st.doubleElim) return 'Doble Eliminación';
     if (hasBracketData(st)) return 'Eliminación Directa';
     if (hasGroupsData(st)) return 'Fase de Grupos';
+    if (hasLeagueData(st)) return st.league.seasonName || 'Liga Multi-Jornada';
     return 'Torneo';
   }
 
@@ -444,6 +480,64 @@ window.BRACKETS_TV = (function () {
     );
   }
 
+  function renderLeagueView(st) {
+    if (!hasLeagueData(st)) {
+      return '<div class="tv-hero-card"><p class="text-slate-400">No hay liga activa.</p></div>';
+    }
+    const sum = window.BRACKETS_LEAGUE.getLeagueSummary(st.league);
+    const mvp = sum.leaderboard.seasonMvp;
+    const topPlayers = sum.leaderboard.players.filter(function (p) { return p.score > 0; }).slice(0, 6);
+    return (
+      '<div class="tv-league-grid">' +
+        '<div class="tv-group-card">' +
+          '<div class="flex items-center justify-between gap-2 mb-3">' +
+            '<h3 class="text-base font-black text-white">' + escapeHtml(st.league.seasonName || 'Tabla de Liga') + '</h3>' +
+            '<span class="text-xs font-bold text-slate-400">' + sum.playedMatches + '/' + sum.totalMatches + ' jugados</span>' +
+          '</div>' +
+          '<div class="group-table-wrap">' +
+            '<table class="group-table tv-table">' +
+              '<thead><tr><th>#</th><th class="col-team">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>Pts</th></tr></thead>' +
+              '<tbody>' +
+                sum.standings.map(function (r) {
+                  const dg = r.dg > 0 ? ('+' + r.dg) : String(r.dg);
+                  return (
+                    '<tr class="' + (r.pos === 1 ? 'is-qualified' : '') + '">' +
+                      '<td><span class="pos-badge' + (r.pos === 1 ? ' is-q' : '') + '">' + r.pos + '</span></td>' +
+                      '<td class="col-team">' + escapeHtml(r.name) + '</td>' +
+                      '<td>' + r.pj + '</td><td class="text-emerald-300 font-semibold">' + r.g + '</td>' +
+                      '<td class="text-amber-200">' + r.e + '</td><td class="text-rose-300">' + r.p + '</td>' +
+                      '<td>' + dg + '</td><td class="font-black text-white">' + r.pts + '</td>' +
+                    '</tr>'
+                  );
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>' +
+        '<div class="tv-group-card">' +
+          '<h3 class="text-base font-black text-amber-300 mb-3">MVP y Estadísticas</h3>' +
+          (mvp
+            ? '<div class="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/45 mb-3">' +
+                '<p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">MVP de la Temporada</p>' +
+                '<p class="text-2xl font-black text-white">' + escapeHtml(mvp.name) + '</p>' +
+                '<p class="text-xs text-slate-300">Índice ' + mvp.score + ' · G:' + mvp.goals + ' · A:' + mvp.assists + ' · MVP:' + mvp.mvps + '</p>' +
+              '</div>'
+            : '<p class="text-xs text-slate-400 mb-3">Registra estadísticas en los partidos para calcular el MVP.</p>') +
+          (topPlayers.length
+            ? '<div class="space-y-1.5">' +
+                topPlayers.map(function (p) {
+                  return '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-sm">' +
+                    '<span class="font-bold text-white truncate">' + p.rank + '. ' + escapeHtml(p.name) + '</span>' +
+                    '<span class="text-xs font-extrabold text-cyan-300 tabular-nums shrink-0">' + p.score + ' pts</span>' +
+                  '</div>';
+                }).join('') +
+              '</div>'
+            : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function updateClock() {
     if (!overlayEl) return;
     const elClock = overlayEl.querySelector('#tv-clock');
@@ -462,10 +556,12 @@ window.BRACKETS_TV = (function () {
     if (views.indexOf(currentView) === -1) currentView = views[0];
 
     const room = getRoomCode();
-    const viewLabels = { live: 'En Juego', bracket: 'Llaves', groups: 'Grupos' };
+    const viewLabels = { live: 'En Juego', bracket: 'Llaves', groups: 'Grupos', league: 'Liga' };
     const bodyHtml = currentView === 'bracket'
       ? renderBracketView(st)
-      : (currentView === 'groups' ? renderGroupsView(st) : renderLiveView(st));
+      : (currentView === 'groups'
+        ? renderGroupsView(st)
+        : (currentView === 'league' ? renderLeagueView(st) : renderLiveView(st)));
 
     overlayEl.innerHTML =
       '<div class="tv-header">' +
@@ -678,7 +774,7 @@ window.BRACKETS_TV = (function () {
       if (k === 'f') {
         e.preventDefault();
         toggleFullscreen();
-      } else if (k === '1' || k === '2' || k === '3') {
+      } else if (k === '1' || k === '2' || k === '3' || k === '4') {
         const idx = parseInt(k, 10) - 1;
         setView(VIEW_ORDER[idx]);
       }

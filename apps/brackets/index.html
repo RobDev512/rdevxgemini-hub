@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Torneo &amp; Equipos v1.5 · RDev × Gemini • Hub</title>
+  <title>Torneo &amp; Equipos v2.0 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -54,12 +54,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[165px] sm:max-w-[260px]"
             >Torneo &amp; Equipos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.5</span>
+              <span>v2.0</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Equipos, Fase de Grupos, Eliminación Directa / Doble y Modo Marcador TV
+            Equipos, Grupos, Eliminación Directa / Doble, Ligas con MVP, Historial y TV
           </p>
         </div>
       </div>
@@ -93,6 +93,15 @@
           >
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
             <span>Llaves</span>
+          </button>
+          <button
+            id="mode-league-btn"
+            type="button"
+            role="tab"
+            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-400 hover:text-white"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+            <span>Liga</span>
           </button>
         </div>
 
@@ -413,6 +422,15 @@
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
               <span>Enviar equipos a Llaves</span>
+            </button>
+
+            <button
+              id="send-teams-to-league-btn"
+              type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-200 font-bold text-xs sm:text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+              <span>Enviar a Liga</span>
             </button>
 
             <div class="flex items-center gap-1.5">
@@ -823,6 +841,136 @@
             <p class="text-xs text-slate-500 mt-1">Añade de 2 a 32 participantes a la izquierda y pulsa <strong>Sortear Llaves</strong> (o genera equipos primero).</p>
           </div>
         </div>
+
+        <!-- ================= VISTA 3: LIGA MULTI-JORNADA, MVP E HISTORIAL (v2.0) ================= -->
+        <div id="view-league" class="hidden glass-card rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-purple-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                <span>Liga Multi-Jornada · MVP e Historial</span>
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Temporadas continuas con jornadas progresivas, ranking individual de jugadores, premios MVP y palmarés histórico.
+              </p>
+            </div>
+            <input
+              id="league-season-input"
+              type="text"
+              maxlength="40"
+              value="Temporada 1"
+              aria-label="Nombre de la temporada"
+              class="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-purple-400 outline-none text-xs font-extrabold text-purple-200 w-44"
+            />
+          </div>
+
+          <!-- Sub-tabs internos -->
+          <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-slate-800/90" role="tablist" aria-label="Secciones de liga">
+            <button id="league-tab-table" type="button" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-purple-500/25 text-purple-200 border border-purple-400/45">Jornadas y Tabla</button>
+            <button id="league-tab-players" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white border border-transparent">Jugadores y MVP</button>
+            <button id="league-tab-history" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white border border-transparent flex items-center gap-1.5">
+              <span>Historial y Palmarés</span>
+              <span id="history-count-badge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black leading-none">0</span>
+            </button>
+          </div>
+
+          <!-- PANEL 1: JORNADAS Y TABLA -->
+          <div id="league-panel-table" class="space-y-4">
+            <div class="p-3 rounded-2xl bg-slate-950/65 border border-slate-800/90 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer select-none">
+                <input id="league-draws-toggle" type="checkbox" class="w-4 h-4 accent-purple-400 rounded cursor-pointer" checked />
+                <span>Permitir empates</span>
+              </label>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold">Puntos:</span>
+                <label class="inline-flex items-center gap-1"><span class="text-emerald-300 font-extrabold">G</span><input id="league-pts-win" type="number" min="0" max="10" value="3" class="group-pts-input" /></label>
+                <label class="inline-flex items-center gap-1"><span class="text-amber-300 font-extrabold">E</span><input id="league-pts-draw" type="number" min="0" max="10" value="1" class="group-pts-input" /></label>
+                <label class="inline-flex items-center gap-1"><span class="text-rose-300 font-extrabold">P</span><input id="league-pts-loss" type="number" min="0" max="10" value="0" class="group-pts-input" /></label>
+                <label class="inline-flex items-center gap-1"><span class="text-purple-300 font-extrabold">Bonus MVP</span><input id="league-pts-mvp" type="number" min="0" max="5" value="0" class="group-pts-input" /></label>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="league-add-matchday-btn" type="button" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-500 hover:from-purple-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm transition active:scale-95 flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Nueva Jornada</span>
+              </button>
+
+              <button id="league-toggle-manual-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm transition active:scale-95">+ Partido</button>
+
+              <button id="league-archive-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 font-bold text-xs sm:text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed">Archivar Temporada</button>
+
+              <button id="league-open-live-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-bold text-xs sm:text-sm transition active:scale-95 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+                <span id="league-open-live-label">Vista en Vivo</span>
+              </button>
+
+              <div class="flex items-center gap-1.5">
+                <button id="league-sim-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed" title="Simular jornada actual (con goles y MVP)" aria-label="Simular jornada actual">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </button>
+                <button id="copy-league-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed" title="Copiar tabla y MVP para WhatsApp" aria-label="Copiar liga para WhatsApp">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                </button>
+                <button id="export-league-excel-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed" title="Exportar liga, jugadores e historial a Excel (.xlsx)" aria-label="Exportar liga a Excel">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+                </button>
+                <button id="reset-league-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed" title="Eliminar liga actual (conserva historial)" aria-label="Eliminar liga actual">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Constructor inline de partido manual (sin select nativo) -->
+            <div id="league-manual-box" class="hidden p-3.5 rounded-2xl bg-purple-500/10 border border-purple-400/35 space-y-2.5">
+              <p class="text-[11px] font-extrabold uppercase tracking-wider text-purple-200">Agregar partido manual a la jornada activa</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="space-y-1">
+                  <p class="text-[10px] font-bold text-slate-400">Local:</p>
+                  <div id="league-manual-home-chips" class="flex flex-wrap gap-1.5"></div>
+                </div>
+                <div class="space-y-1">
+                  <p class="text-[10px] font-bold text-slate-400">Visitante:</p>
+                  <div id="league-manual-away-chips" class="flex flex-wrap gap-1.5"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <button id="league-manual-add-btn" type="button" class="px-3 py-1.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-black transition">Añadir partido</button>
+                <button id="league-manual-cancel-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">Cerrar</button>
+              </div>
+            </div>
+
+            <div id="league-summary-banner" class="hidden p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2"></div>
+            <div id="league-standings-wrap" class="hidden group-table-wrap custom-scroll"></div>
+            <div id="league-matchdays-tabs" class="hidden flex flex-wrap items-center gap-1.5"></div>
+            <div id="league-matches-list" class="hidden space-y-2"></div>
+
+            <div id="league-empty" class="py-14 px-4 text-center rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/35">
+              <p class="text-sm font-bold text-slate-300">Aún no hay jornadas en esta temporada</p>
+              <p class="text-xs text-slate-500 mt-1">Añade competidores a la izquierda (o envía tus equipos) y pulsa <strong>Nueva Jornada</strong>.</p>
+            </div>
+          </div>
+
+          <!-- PANEL 2: JUGADORES Y MVP -->
+          <div id="league-panel-players" class="hidden space-y-4">
+            <div id="league-mvp-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+            <div id="league-players-table-wrap" class="group-table-wrap custom-scroll"></div>
+          </div>
+
+          <!-- PANEL 3: HISTORIAL Y PALMARÉS -->
+          <div id="league-panel-history" class="hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/65 border border-slate-800/90">
+              <p class="text-xs text-slate-300">Guarda el podio de tus llaves, grupos o temporadas en tu palmarés histórico local y en la nube.</p>
+              <button id="archive-current-btn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-extrabold transition shrink-0">Archivar torneo actual</button>
+            </div>
+            <div id="hall-of-fame-wrap" class="space-y-2"></div>
+            <div id="history-list" class="space-y-2"></div>
+            <div id="history-empty" class="py-12 px-4 text-center rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/35">
+              <p class="text-sm font-bold text-slate-300">Aún no hay torneos archivados</p>
+              <p class="text-xs text-slate-500 mt-1">Cuando finalices un torneo o temporada, pulsa <strong>Archivar</strong> para conservar su podio y MVP.</p>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </main>
@@ -908,14 +1056,51 @@
       <div class="grid grid-cols-2 gap-2 mt-5">
         <button id="modal-champ-whatsapp" type="button" class="py-2.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-xs transition">Copiar WhatsApp</button>
         <button id="modal-champ-excel" type="button" class="py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-bold text-xs transition">Exportar Excel</button>
+        <button id="modal-champ-archive" type="button" class="col-span-2 py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 font-bold text-xs transition">Archivar en Historial</button>
         <button id="modal-champ-reset" type="button" class="col-span-2 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs transition">Nuevo Sorteo / Reiniciar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 3: ESTADÍSTICAS Y MVP DEL PARTIDO (v2.0 · NO CIERRA EN BACKDROP)
+       ========================================================================= -->
+  <div id="match-stats-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div class="glass-card animate-pop-in w-full max-w-lg rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-purple-400/45 max-h-[92dvh] flex flex-col">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-purple-500 via-cyan-400 to-amber-400"></div>
+
+      <button id="match-stats-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="mb-3 pr-8">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-purple-300">Estadísticas del Partido</p>
+        <h2 id="match-stats-title" class="text-base sm:text-lg font-black text-white truncate">—</h2>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll space-y-4 pr-0.5">
+        <div class="space-y-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">MVP del partido</p>
+          <div id="match-stats-mvp-chips" class="flex flex-wrap gap-1.5"></div>
+          <input id="match-stats-mvp-input" type="text" maxlength="42" placeholder="O escribe un nombre personalizado..." class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 outline-none text-xs text-white placeholder:text-slate-500" />
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Goles / Puntos y Asistencias</p>
+          <div id="match-stats-players-list" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-800/80 grid grid-cols-2 gap-2">
+        <button id="match-stats-cancel-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Cancelar</button>
+        <button id="match-stats-save-btn" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-500 to-cyan-500 hover:from-purple-400 hover:to-cyan-400 text-slate-950 font-black text-xs transition">Guardar Estadísticas</button>
       </div>
     </div>
   </div>
 
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Estudio</span> · RDev × Gemini • Hub · Grupos, Doble Eliminación, Modo Marcador TV y En Vivo
+    <strong>Torneo &amp; Equipos</strong> · <span class="text-cyan-400/90 font-semibold">v2.0 Edición Estudio</span> · RDev × Gemini • Hub · Equipos, Grupos, Doble Eliminación, Ligas con MVP, Historial y TV
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -928,6 +1113,7 @@
   <script src="./js/storage.js"></script>
   <script src="./js/groups.js"></script>
   <script src="./js/double-elim.js"></script>
+  <script src="./js/league.js"></script>
   <script src="./js/tv.js"></script>
   <script src="./js/rooms.js"></script>
   <script src="./js/app.js"></script>

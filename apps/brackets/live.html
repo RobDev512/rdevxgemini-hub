@@ -250,10 +250,25 @@
       <h2 class="text-sm sm:text-base font-black text-white">Equipos e Integrantes</h2>
       <div id="live-teams-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
     </section>
+
+    <!-- Liga Multi-Jornada & MVP -->
+    <section id="live-league-section" class="hidden glass-card rounded-3xl p-4 sm:p-6 space-y-4 border border-purple-500/30">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-purple-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+          <h2 class="text-sm sm:text-base font-black text-white">Liga Multi-Jornada</h2>
+          <span id="live-league-season-badge" class="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[10px] font-extrabold">Temporada 1</span>
+        </div>
+        <span id="live-league-mvp-pill" class="hidden px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-extrabold">MVP: —</span>
+      </div>
+      <div id="live-league-standings-wrap" class="group-table-wrap custom-scroll"></div>
+      <div id="live-league-matchdays-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+      <div id="live-league-matches-list" class="space-y-2"></div>
+    </section>
   </main>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Torneo en Vivo</strong> · <span class="text-cyan-400/90 font-semibold">v1.5</span> · RDev × Gemini • Hub · Grupos, Doble Eliminación, Marcador TV y Multi-Sala en Tiempo Real
+    <strong>Torneo en Vivo</strong> · <span class="text-cyan-400/90 font-semibold">v2.0</span> · RDev × Gemini • Hub · Grupos, Doble Eliminación, Ligas con MVP, Marcador TV y Multi-Sala en Tiempo Real
   </footer>
 
   <a href="./" id="rdev-hub-back" class="rdev-hub-back" title="Volver a Torneo & Equipos">← Torneo &amp; Equipos</a>
@@ -264,6 +279,7 @@
   <script src="./js/storage.js"></script>
   <script src="./js/groups.js"></script>
   <script src="./js/double-elim.js"></script>
+  <script src="./js/league.js"></script>
   <script src="./js/tv.js"></script>
   <script src="./js/rooms.js"></script>
   <script src="./js/live.js"></script>
