@@ -1074,8 +1074,8 @@ window.DADO_ENGINE = (function () {
       }
     }
 
-    // Cámara cinematográfica: acercamiento suave con ligero paneo orbital
-    if (camera) {
+    // Cámara cinematográfica: acercamiento suave con ligero paneo orbital (omitido en staticCamera para salas en vivo)
+    if (camera && !replayState.staticCamera) {
       const progress = endTime > 0.01 ? Math.min(1, replayState.time / Math.max(0.1, endTime)) : 1;
       const ease = 1 - Math.pow(1 - progress, 2);
       const focusIdx = replayState.focusIndex >= 0 && replayState.focusIndex < activeDice.length
@@ -1116,7 +1116,8 @@ window.DADO_ENGINE = (function () {
     }
 
     // Breve pausa dramática sobre el resultado final antes de volver a la vista general
-    if (replayState.time >= endTime + 0.55) {
+    const endPause = replayState.staticCamera ? 0.12 : 0.55;
+    if (replayState.time >= endTime + endPause) {
       const doneCb = replayState.resolve;
       const onDone = replayState.onDone;
       replayState = null;
@@ -1199,11 +1200,129 @@ window.DADO_ENGINE = (function () {
         speed: speed,
         focusIndex: focusIndex,
         kind: kind,
+        staticCamera: Boolean(options.staticCamera),
         bounceIdx: bounceIdx,
         onDone: typeof options.onDone === 'function' ? options.onDone : null,
         resolve: resolve,
       };
     });
+  }
+
+  function round3(n) {
+    return Math.round((Number(n) || 0) * 1000) / 1000;
+  }
+
+  function isValidDieSpec(s) {
+    return s === 'jenga' || s === 4 || s === 6 || s === 8 || s === 10 || s === 12 || s === 20;
+  }
+
+  function exportCompactRecording(maxFrames) {
+    if (!hasReplay()) return null;
+    const srcFrames = lastRollRecording.frames;
+    const limit = Math.max(2, Math.min(60, parseInt(maxFrames, 10) || 36));
+    let sampled;
+    if (srcFrames.length <= limit) {
+      sampled = srcFrames;
+    } else {
+      sampled = [];
+      for (let i = 0; i < limit; i++) {
+        const idx = i === limit - 1
+          ? srcFrames.length - 1
+          : Math.round((i / (limit - 1)) * (srcFrames.length - 1));
+        sampled.push(srcFrames[idx]);
+      }
+    }
+    const frames = sampled.map(function (fr) {
+      return {
+        t: round3(fr.t),
+        poses: fr.poses.map(function (p) {
+          return [round3(p[0]), round3(p[1]), round3(p[2]), round3(p[3]), round3(p[4]), round3(p[5]), round3(p[6])];
+        }),
+      };
+    });
+    const bounces = Array.isArray(lastRollRecording.bounces)
+      ? lastRollRecording.bounces.slice(0, 24).map(function (b) {
+          return { t: round3(b.t), intensity: round3(b.intensity) };
+        })
+      : [];
+    return {
+      specs: lastRollRecording.specs.slice(),
+      duration: round3(frames[frames.length - 1].t),
+      frames: frames,
+      bounces: bounces,
+    };
+  }
+
+  function sanitizeExternalRecording(rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    if (!Array.isArray(rec.specs) || rec.specs.length < 1 || rec.specs.length > 12) return null;
+    const specs = [];
+    for (let i = 0; i < rec.specs.length; i++) {
+      const raw = rec.specs[i];
+      const spec = raw === 'jenga' ? 'jenga' : Number(raw);
+      if (!isValidDieSpec(spec)) return null;
+      specs.push(spec);
+    }
+    if (!Array.isArray(rec.frames) || rec.frames.length < 2) return null;
+    const frames = [];
+    for (let f = 0; f < rec.frames.length; f++) {
+      const fr = rec.frames[f];
+      if (!fr || !Number.isFinite(Number(fr.t)) || !Array.isArray(fr.poses) || fr.poses.length !== specs.length) {
+        return null;
+      }
+      const poses = [];
+      for (let p = 0; p < fr.poses.length; p++) {
+        const arr = fr.poses[p];
+        if (!Array.isArray(arr) || arr.length !== 7) return null;
+        const cleanPose = [];
+        for (let k = 0; k < 7; k++) {
+          const val = Number(arr[k]);
+          if (!Number.isFinite(val)) return null;
+          cleanPose.push(val);
+        }
+        poses.push(cleanPose);
+      }
+      frames.push({ t: Number(fr.t), poses: poses });
+    }
+    const bounces = Array.isArray(rec.bounces)
+      ? rec.bounces.slice(0, 32).filter(function (b) {
+          return b && Number.isFinite(Number(b.t)) && Number.isFinite(Number(b.intensity));
+        }).map(function (b) {
+          return { t: Number(b.t), intensity: Math.max(0.05, Math.min(1, Number(b.intensity))) };
+        })
+      : [];
+    return {
+      specs: specs,
+      duration: frames[frames.length - 1].t,
+      frames: frames,
+      bounces: bounces,
+    };
+  }
+
+  function playExternalRecording(rec, opts) {
+    const cleanRec = sanitizeExternalRecording(rec);
+    if (!cleanRec || !scene) return Promise.resolve(false);
+    stopReplay();
+    lastRollRecording = cleanRec;
+    const curSpecs = activeDice.map(function (d) { return d.sides; });
+    if (!specsEqual(curSpecs, cleanRec.specs)) {
+      spawnDice(cleanRec.specs, false);
+    }
+    const options = Object.assign({ speed: 1, staticCamera: true }, opts && typeof opts === 'object' ? opts : {});
+    return replayLastRoll(options);
+  }
+
+  function showSettledRecording(rec) {
+    const cleanRec = sanitizeExternalRecording(rec);
+    if (!cleanRec || !scene) return false;
+    stopReplay();
+    lastRollRecording = cleanRec;
+    const curSpecs = activeDice.map(function (d) { return d.sides; });
+    if (!specsEqual(curSpecs, cleanRec.specs)) {
+      spawnDice(cleanRec.specs, false);
+    }
+    applyPoseArray(cleanRec.frames[cleanRec.frames.length - 1].poses);
+    return true;
   }
 
   function hasReplay() {
@@ -1566,6 +1685,9 @@ window.DADO_ENGINE = (function () {
     isReplaying,
     replayLastRoll,
     stopReplay,
+    exportCompactRecording,
+    playExternalRecording,
+    showSettledRecording,
     getLastRecordingMeta,
     resize,
     getDieColor,

@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.4 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
- * - Dados 3D interactivos (D4..D20, hasta 12, modificador -99..+99)
+ * DADO 3D & RETOS v2.0 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Salas multijugador en vivo sincronizadas (live.html) con cierre y reapertura
+ * - Dados 3D interactivos (D4..D20 + Jenga, hasta 12, modificador -99..+99)
  * - Modo Mesa: puntuaciones, contadores de vida HP, rondas y temporizador
  * - Mazos de retos temáticos editables y compartibles por enlace (#deck=)
  * - Macros RPG: parser de fórmulas, ventaja/desventaja, kh/kl, críticos y CD
@@ -19,9 +20,19 @@
   const TABLE = window.DADO_TABLE;
   const ENGINE = window.DADO_ENGINE;
   const STORAGE = window.DADO_STORAGE;
+  const ROOMS = window.DADO_ROOMS;
   const MAX_DICE = 12;
 
   let state = STORAGE.getDefaultState();
+  let liveRoomCode = '';
+  let liveRoomClosed = false;
+  let liveRoomOwner = '';
+  let liveRoomClosedAt = '';
+  let liveRoomClosedBy = '';
+  let liveChannel = null;
+  let liveSyncTimer = null;
+  let liveLastRollEvent = null;
+  let liveAuthTab = 'login';
   let activeTab = 'turns';
   let activeChallenge = null;
   let lastRollEntry = null;
@@ -44,6 +55,35 @@
     editableTitle: document.getElementById('editable-title'),
     clearHistoryBtn: document.getElementById('clear-history-btn'),
     openTableBtn: document.getElementById('open-table-btn'),
+    openLiveBtn: document.getElementById('open-live-btn'),
+    liveBtnDot: document.getElementById('live-btn-dot'),
+    liveRoomPill: document.getElementById('live-room-pill'),
+    liveRoomModal: document.getElementById('live-room-modal'),
+    liveModalCloseX: document.getElementById('live-modal-close-x'),
+    liveModalDoneBtn: document.getElementById('live-modal-done-btn'),
+    liveSessionTitle: document.getElementById('live-session-title'),
+    liveSessionDesc: document.getElementById('live-session-desc'),
+    liveOrgLogoutBtn: document.getElementById('live-org-logout-btn'),
+    liveOrgAuthBox: document.getElementById('live-org-auth-box'),
+    liveAuthTabLogin: document.getElementById('live-auth-tab-login'),
+    liveAuthTabRegister: document.getElementById('live-auth-tab-register'),
+    liveOrgForm: document.getElementById('live-org-form'),
+    liveOrgUser: document.getElementById('live-org-user'),
+    liveOrgDisplay: document.getElementById('live-org-display'),
+    liveOrgPass: document.getElementById('live-org-pass'),
+    liveOrgError: document.getElementById('live-org-error'),
+    liveOrgSubmitBtn: document.getElementById('live-org-submit-btn'),
+    liveCodeInput: document.getElementById('live-code-input'),
+    liveGenCodeBtn: document.getElementById('live-gen-code-btn'),
+    liveStartBtn: document.getElementById('live-start-btn'),
+    liveActiveBox: document.getElementById('live-active-box'),
+    liveActiveStatusBadge: document.getElementById('live-active-status-badge'),
+    liveSyncModeNote: document.getElementById('live-sync-mode-note'),
+    liveUrlInput: document.getElementById('live-url-input'),
+    liveCopyUrlBtn: document.getElementById('live-copy-url-btn'),
+    liveOpenTabLink: document.getElementById('live-open-tab-link'),
+    liveToggleCloseBtn: document.getElementById('live-toggle-close-btn'),
+    liveStopBtn: document.getElementById('live-stop-btn'),
     openStyleBtn: document.getElementById('open-style-btn'),
     openDataBtn: document.getElementById('open-data-btn'),
     cinematicToggleBtn: document.getElementById('cinematic-toggle-btn'),
@@ -284,8 +324,276 @@
     }, 2800);
   }
 
+  function buildCurrentLivePayload(rollEventOverride) {
+    if (!ROOMS || !liveRoomCode) return null;
+    return ROOMS.buildLivePayload(state, {
+      roomCode: liveRoomCode,
+      roomClosed: liveRoomClosed,
+      roomClosedAt: liveRoomClosedAt,
+      roomClosedBy: liveRoomClosedBy,
+      roomOwner: liveRoomOwner,
+      activeChallenge: activeChallenge || '',
+      lastRoll: lastRollEntry,
+      rollEvent: rollEventOverride !== undefined ? rollEventOverride : liveLastRollEvent,
+      timerRemaining: timerRemaining,
+      timerRunning: timerRunning,
+      timerSyncedAt: Date.now(),
+    });
+  }
+
+  function updateLiveIndicators() {
+    const active = Boolean(liveRoomCode);
+    if (el.liveBtnDot) {
+      el.liveBtnDot.classList.toggle('hidden', !active);
+      el.liveBtnDot.className = active
+        ? (liveRoomClosed
+            ? 'absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-400 border-2 border-[#060a14]'
+            : 'absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#060a14] live-dot-pulse')
+        : 'hidden';
+    }
+    if (el.liveRoomPill) {
+      el.liveRoomPill.classList.toggle('hidden', !active);
+      if (active) {
+        el.liveRoomPill.className = 'px-2 py-0.5 rounded-full border text-[10px] font-black tracking-wide uppercase transition truncate max-w-[155px] ' +
+          (liveRoomClosed ? 'live-pill-closed' : 'live-pill-active');
+        el.liveRoomPill.textContent = (liveRoomClosed ? 'CERRADA · ' : 'EN VIVO · ') + liveRoomCode;
+      }
+    }
+  }
+
+  function renderLiveRoomModal() {
+    if (!ROOMS || !el.liveRoomModal) return;
+    const isMaster = ROOMS.isMasterAdmin();
+    const org = ROOMS.getOrgUser();
+    const cloudOk = ROOMS.isCloudConfigured();
+
+    if (el.liveSessionTitle && el.liveSessionDesc) {
+      if (isMaster) {
+        el.liveSessionTitle.textContent = 'Admin Maestro · ' + ROOMS.getCurrentActorName();
+        el.liveSessionDesc.textContent = 'Transmitiendo directo en la nube de RDev Hub y en este navegador.';
+      } else if (org) {
+        el.liveSessionTitle.textContent = 'Organizador · @' + org.username;
+        el.liveSessionDesc.textContent = 'Tus salas se sincronizan en la nube para invitados remotos y en vivo local.';
+      } else {
+        el.liveSessionTitle.textContent = 'Modo local';
+        el.liveSessionDesc.textContent = cloudOk
+          ? 'En este navegador la sala es instantanea. Inicia sesion abajo para compartir por internet.'
+          : 'Sincronizacion instantanea en este navegador (nube no disponible).';
+      }
+    }
+    if (el.liveOrgLogoutBtn) el.liveOrgLogoutBtn.classList.toggle('hidden', !org || isMaster);
+    if (el.liveOrgAuthBox) el.liveOrgAuthBox.classList.toggle('hidden', isMaster || Boolean(org) || !cloudOk);
+
+    if (el.liveAuthTabLogin && el.liveAuthTabRegister && el.liveOrgDisplay && el.liveOrgSubmitBtn) {
+      const isReg = liveAuthTab === 'register';
+      el.liveAuthTabLogin.className = !isReg
+        ? 'py-1.5 rounded-lg text-[11px] font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 transition'
+        : 'py-1.5 rounded-lg text-[11px] font-extrabold text-slate-400 border border-transparent hover:text-white transition';
+      el.liveAuthTabRegister.className = isReg
+        ? 'py-1.5 rounded-lg text-[11px] font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 transition'
+        : 'py-1.5 rounded-lg text-[11px] font-extrabold text-slate-400 border border-transparent hover:text-white transition';
+      el.liveOrgDisplay.classList.toggle('hidden', !isReg);
+      el.liveOrgSubmitBtn.textContent = isReg ? 'Crear cuenta y activar nube' : 'Iniciar sesion para salas en la nube';
+    }
+
+    if (el.liveCodeInput && !el.liveCodeInput.value) {
+      el.liveCodeInput.value = liveRoomCode || ROOMS.generateRoomCode();
+    }
+
+    if (el.liveActiveBox) {
+      const active = Boolean(liveRoomCode);
+      el.liveActiveBox.classList.toggle('hidden', !active);
+      if (active) {
+        const liveUrl = ROOMS.buildLiveUrl(liveRoomCode, window.location.href);
+        if (el.liveUrlInput) el.liveUrlInput.value = liveUrl;
+        if (el.liveOpenTabLink) el.liveOpenTabLink.setAttribute('href', './live.html?room=' + encodeURIComponent(liveRoomCode));
+        if (el.liveActiveStatusBadge) {
+          el.liveActiveStatusBadge.className = liveRoomClosed
+            ? 'px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[10px] font-black uppercase tracking-wider'
+            : 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[10px] font-black uppercase tracking-wider';
+          el.liveActiveStatusBadge.textContent = liveRoomClosed ? ('Cerrada · ' + liveRoomCode) : ('Transmitiendo · ' + liveRoomCode);
+        }
+        if (el.liveSyncModeNote) {
+          el.liveSyncModeNote.textContent = ROOMS.hasEditorSession() && cloudOk
+            ? 'Local + Nube'
+            : 'Solo este navegador';
+        }
+        if (el.liveToggleCloseBtn) {
+          el.liveToggleCloseBtn.textContent = liveRoomClosed ? 'Reabrir sala' : 'Cerrar sala';
+          el.liveToggleCloseBtn.className = liveRoomClosed
+            ? 'py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition'
+            : 'py-2 px-3 rounded-xl bg-amber-500/18 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-extrabold transition';
+        }
+      }
+    }
+    updateLiveIndicators();
+  }
+
+  function openLiveRoomModal() {
+    if (!el.liveRoomModal) return;
+    if (el.liveOrgError) el.liveOrgError.classList.add('hidden');
+    if (el.liveCodeInput && liveRoomCode) el.liveCodeInput.value = liveRoomCode;
+    renderLiveRoomModal();
+    el.liveRoomModal.classList.remove('hidden');
+    el.liveRoomModal.classList.add('flex');
+  }
+
+  function closeLiveRoomModal() {
+    if (!el.liveRoomModal) return;
+    el.liveRoomModal.classList.add('hidden');
+    el.liveRoomModal.classList.remove('flex');
+  }
+
+  function attachLiveChannel(code) {
+    if (liveChannel && typeof liveChannel.close === 'function') {
+      liveChannel.close();
+      liveChannel = null;
+    }
+    if (!ROOMS || !code) return;
+    liveChannel = ROOMS.createChannel(code);
+    if (!liveChannel) return;
+    liveChannel.onmessage = function (ev) {
+      const msg = ev && ev.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'dado3d_live_hello' && liveRoomCode) {
+        const snap = buildCurrentLivePayload();
+        if (snap) ROOMS.publishLocal(liveRoomCode, snap, liveChannel);
+      }
+    };
+  }
+
+  function broadcastLiveNow(rollEventOverride, pushCloud) {
+    if (!ROOMS || !liveRoomCode) return;
+    const payload = buildCurrentLivePayload(rollEventOverride);
+    if (!payload) return;
+    ROOMS.publishLocal(liveRoomCode, payload, liveChannel);
+    if (pushCloud && !liveRoomClosed) {
+      ROOMS.publishRoom(liveRoomCode, payload, liveChannel).then(function (res) {
+        if (el.liveSyncModeNote && res) {
+          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantaneo';
+        }
+      }).catch(function () {});
+    }
+  }
+
+  function scheduleLiveCloudSync(delayMs) {
+    if (!ROOMS || !liveRoomCode || liveRoomClosed) return;
+    const payload = buildCurrentLivePayload();
+    if (payload) ROOMS.publishLocal(liveRoomCode, payload, liveChannel);
+    if (liveSyncTimer) clearTimeout(liveSyncTimer);
+    liveSyncTimer = setTimeout(function () {
+      liveSyncTimer = null;
+      if (!liveRoomCode || liveRoomClosed) return;
+      const latest = buildCurrentLivePayload();
+      if (!latest) return;
+      ROOMS.publishRoom(liveRoomCode, latest, liveChannel).then(function (res) {
+        if (el.liveSyncModeNote && res) {
+          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantaneo';
+        }
+      }).catch(function () {});
+    }, typeof delayMs === 'number' ? delayMs : 450);
+  }
+
+  async function activateLiveRoom(requestedCode) {
+    if (!ROOMS) return;
+    const code = ROOMS.sanitizeRoomCode(requestedCode) || ROOMS.generateRoomCode();
+    liveRoomCode = code;
+    liveRoomClosed = false;
+    liveRoomClosedAt = '';
+    liveRoomClosedBy = '';
+    liveRoomOwner = ROOMS.isMasterAdmin()
+      ? ((window.RDEV_CLOUD && typeof window.RDEV_CLOUD.getAdminUser === 'function') ? window.RDEV_CLOUD.getAdminUser() : 'admin')
+      : ((ROOMS.getOrgUser() && ROOMS.getOrgUser().username) || '');
+    ROOMS.setActiveRoom(code);
+    attachLiveChannel(code);
+    if (el.liveCodeInput) el.liveCodeInput.value = code;
+    renderLiveRoomModal();
+    const payload = buildCurrentLivePayload();
+    const res = await ROOMS.publishRoom(code, payload, liveChannel);
+    renderLiveRoomModal();
+    AUDIO.playAdd();
+    if (res && res.cloudSynced) {
+      showToast('Sala ' + code + ' en vivo (Local + Nube).');
+    } else if (res && res.error) {
+      showToast('Sala ' + code + ' activa en modo local: ' + res.error);
+    } else {
+      showToast('Sala ' + code + ' activa en este navegador.');
+    }
+  }
+
+  async function toggleCloseLiveRoom() {
+    if (!ROOMS || !liveRoomCode) return;
+    if (el.liveToggleCloseBtn) el.liveToggleCloseBtn.disabled = true;
+    const payload = buildCurrentLivePayload();
+    if (!liveRoomClosed) {
+      const res = await ROOMS.closeRoom(liveRoomCode, payload, liveChannel);
+      liveRoomClosed = true;
+      liveRoomClosedAt = (res && res.closedAt) || new Date().toISOString();
+      liveRoomClosedBy = ROOMS.getCurrentActorName();
+      showToast('Sala ' + liveRoomCode + ' cerrada.');
+    } else {
+      await ROOMS.reopenRoom(liveRoomCode, payload, liveChannel);
+      liveRoomClosed = false;
+      liveRoomClosedAt = '';
+      liveRoomClosedBy = '';
+      showToast('Sala ' + liveRoomCode + ' reabierta.');
+    }
+    if (el.liveToggleCloseBtn) el.liveToggleCloseBtn.disabled = false;
+    renderLiveRoomModal();
+  }
+
+  function disconnectLiveRoom() {
+    if (liveSyncTimer) {
+      clearTimeout(liveSyncTimer);
+      liveSyncTimer = null;
+    }
+    if (liveChannel && typeof liveChannel.close === 'function') {
+      liveChannel.close();
+      liveChannel = null;
+    }
+    liveRoomCode = '';
+    liveRoomClosed = false;
+    liveRoomClosedAt = '';
+    liveRoomClosedBy = '';
+    liveLastRollEvent = null;
+    if (ROOMS) ROOMS.setActiveRoom('');
+    renderLiveRoomModal();
+    showToast('Desconectado de la sala en vivo.');
+  }
+
+  function restoreLiveRoomOnLoad() {
+    if (!ROOMS) return;
+    const saved = ROOMS.getActiveRoom();
+    if (!saved) {
+      updateLiveIndicators();
+      return;
+    }
+    liveRoomCode = saved;
+    const local = ROOMS.readLocal(saved);
+    if (local) {
+      liveRoomClosed = Boolean(local.roomClosed);
+      liveRoomClosedAt = String(local.roomClosedAt || '');
+      liveRoomClosedBy = String(local.roomClosedBy || '');
+      liveRoomOwner = String(local.roomOwner || '');
+    }
+    attachLiveChannel(saved);
+    updateLiveIndicators();
+    if (ROOMS.isCloudConfigured()) {
+      ROOMS.fetchRoom(saved).then(function (res) {
+        if (res && res.ok && res.data && liveRoomCode === saved) {
+          liveRoomClosed = Boolean(res.data.roomClosed);
+          liveRoomClosedAt = String(res.data.roomClosedAt || '');
+          liveRoomClosedBy = String(res.data.roomClosedBy || '');
+          liveRoomOwner = String(res.data.roomOwner || liveRoomOwner);
+          updateLiveIndicators();
+        }
+      }).catch(function () {});
+    }
+  }
+
   function saveState() {
     STORAGE.saveState(state);
+    scheduleLiveCloudSync(450);
     if (isAdminMode() && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
       window.RDEV_CLOUD.scheduleAutoSave(
         'dado3d',
@@ -641,6 +949,7 @@
     if (timerRemaining <= 0) timerRemaining = cfg.timerSeconds;
     timerRunning = true;
     renderTimerUI();
+    scheduleLiveCloudSync(250);
     timerIntervalId = setInterval(function () {
       timerRemaining = Math.max(0, timerRemaining - 1);
       if (timerRemaining > 0 && timerRemaining <= 5 && AUDIO && typeof AUDIO.playTimerTick === 'function') {
@@ -662,6 +971,7 @@
   function pauseTimer() {
     stopTimerInterval();
     renderTimerUI();
+    scheduleLiveCloudSync(250);
   }
 
   function resetTimer(autoStart) {
@@ -670,6 +980,7 @@
     timerRemaining = cfg.timerSeconds;
     renderTimerUI();
     if (autoStart && cfg.timerSeconds > 0) startTimer();
+    else scheduleLiveCloudSync(250);
   }
 
   function advanceTurn() {
@@ -1510,6 +1821,7 @@
     activeChallenge = text;
     el.arenaChallengeText.textContent = text;
     el.arenaChallengeBanner.classList.remove('hidden');
+    scheduleLiveCloudSync(350);
   }
 
   function drawRandomChallenge(silent) {
@@ -1639,6 +1951,13 @@
       ? MACROS.buildLaunchSpecs(spec.tray, spec.mode)
       : ((spec.tray.length === 1 && (spec.mode === 'adv' || spec.mode === 'dis')) ? [spec.tray[0], spec.tray[0]] : spec.tray.slice());
 
+    const liveRollId = 'roll_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const liveRollStartedAt = Date.now();
+    if (liveRoomCode && !liveRoomClosed && ROOMS) {
+      const startEv = { id: liveRollId, startedAt: liveRollStartedAt, phase: 'rolling', specs: launchSpecs };
+      ROOMS.publishLocal(liveRoomCode, buildCurrentLivePayload(startEv), liveChannel);
+    }
+
     const outcome = await ENGINE.roll(launchSpecs);
     isBusy = false;
     el.rollBtn.disabled = false;
@@ -1751,6 +2070,20 @@
 
     showRollHud(entry);
     renderReplayControls();
+    if (liveRoomCode && !liveRoomClosed && ROOMS) {
+      const compactRec = typeof ENGINE.exportCompactRecording === 'function'
+        ? ENGINE.exportCompactRecording(36)
+        : null;
+      liveLastRollEvent = {
+        id: liveRollId,
+        startedAt: liveRollStartedAt,
+        phase: 'settled',
+        specs: launchSpecs,
+        entry: entry,
+        recording: compactRec,
+      };
+      broadcastLiveNow(liveLastRollEvent, true);
+    }
     saveState();
     renderPlayers();
     renderHistory();
@@ -2143,6 +2476,7 @@
     el.dismissChallengeBtn.addEventListener('click', function () {
       activeChallenge = null;
       el.arenaChallengeBanner.classList.add('hidden');
+      scheduleLiveCloudSync(300);
     });
     if (el.jengaFellBtn) {
       el.jengaFellBtn.addEventListener('click', function () {
@@ -2929,6 +3263,88 @@
       });
     }
 
+    // Modal Sala multijugador en vivo (SIN cierre al clic afuera)
+    if (el.openLiveBtn) el.openLiveBtn.addEventListener('click', openLiveRoomModal);
+    if (el.liveRoomPill) el.liveRoomPill.addEventListener('click', openLiveRoomModal);
+    if (el.liveModalCloseX) el.liveModalCloseX.addEventListener('click', closeLiveRoomModal);
+    if (el.liveModalDoneBtn) el.liveModalDoneBtn.addEventListener('click', closeLiveRoomModal);
+    if (el.liveGenCodeBtn) {
+      el.liveGenCodeBtn.addEventListener('click', function () {
+        if (ROOMS && el.liveCodeInput) el.liveCodeInput.value = ROOMS.generateRoomCode();
+        AUDIO.playClick();
+      });
+    }
+    if (el.liveStartBtn) {
+      el.liveStartBtn.addEventListener('click', function () {
+        activateLiveRoom(el.liveCodeInput ? el.liveCodeInput.value : '');
+      });
+    }
+    if (el.liveCopyUrlBtn) {
+      el.liveCopyUrlBtn.addEventListener('click', function () {
+        if (!liveRoomCode || !ROOMS) return;
+        const url = ROOMS.buildLiveUrl(liveRoomCode, window.location.href);
+        STORAGE.copyTextReliable(url).then(function (ok) {
+          if (ok) { AUDIO.playAdd(); showToast('Enlace de sala copiado.'); }
+        });
+      });
+    }
+    if (el.liveToggleCloseBtn) el.liveToggleCloseBtn.addEventListener('click', toggleCloseLiveRoom);
+    if (el.liveStopBtn) el.liveStopBtn.addEventListener('click', disconnectLiveRoom);
+    if (el.liveAuthTabLogin) {
+      el.liveAuthTabLogin.addEventListener('click', function () {
+        liveAuthTab = 'login';
+        if (el.liveOrgError) el.liveOrgError.classList.add('hidden');
+        renderLiveRoomModal();
+      });
+    }
+    if (el.liveAuthTabRegister) {
+      el.liveAuthTabRegister.addEventListener('click', function () {
+        liveAuthTab = 'register';
+        if (el.liveOrgError) el.liveOrgError.classList.add('hidden');
+        renderLiveRoomModal();
+      });
+    }
+    if (el.liveOrgLogoutBtn) {
+      el.liveOrgLogoutBtn.addEventListener('click', function () {
+        if (ROOMS) ROOMS.logoutOrg();
+        renderLiveRoomModal();
+        showToast('Sesion de organizador cerrada.');
+      });
+    }
+    if (el.liveOrgForm) {
+      el.liveOrgForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!ROOMS) return;
+        const u = el.liveOrgUser ? el.liveOrgUser.value.trim() : '';
+        const d = el.liveOrgDisplay ? el.liveOrgDisplay.value.trim() : '';
+        const p = el.liveOrgPass ? el.liveOrgPass.value : '';
+        if (!u || !p) {
+          if (el.liveOrgError) {
+            el.liveOrgError.textContent = 'Completa usuario y contrasena.';
+            el.liveOrgError.classList.remove('hidden');
+          }
+          return;
+        }
+        if (el.liveOrgError) el.liveOrgError.classList.add('hidden');
+        if (el.liveOrgSubmitBtn) el.liveOrgSubmitBtn.disabled = true;
+        const res = liveAuthTab === 'register'
+          ? await ROOMS.registerOrg(u, d, p)
+          : await ROOMS.loginOrg(u, p);
+        if (el.liveOrgSubmitBtn) el.liveOrgSubmitBtn.disabled = false;
+        if (res && res.ok) {
+          if (el.liveOrgPass) el.liveOrgPass.value = '';
+          renderLiveRoomModal();
+          showToast('Conectado como @' + res.user.username + '.');
+        } else if (el.liveOrgError) {
+          el.liveOrgError.textContent = (res && res.error) || 'No se pudo iniciar sesion.';
+          el.liveOrgError.classList.remove('hidden');
+        }
+      });
+    }
+    window.addEventListener('dado3d:org-changed', function () {
+      if (el.liveRoomModal && !el.liveRoomModal.classList.contains('hidden')) renderLiveRoomModal();
+    });
+
     // Modal datos / nube (SIN cierre al clic afuera)
     el.openDataBtn.addEventListener('click', openDataModal);
     el.dataCloseX.addEventListener('click', closeDataModal);
@@ -2980,6 +3396,10 @@
           closeQuickMacroMenu();
           return;
         }
+        if (el.liveRoomModal && !el.liveRoomModal.classList.contains('hidden')) {
+          closeLiveRoomModal();
+          return;
+        }
         if (el.tableModeModal && !el.tableModeModal.classList.contains('hidden')) {
           closeTableModal();
           return;
@@ -3010,7 +3430,8 @@
         && (!el.macroModal || el.macroModal.classList.contains('hidden'))
         && (!el.rpgGuideModal || el.rpgGuideModal.classList.contains('hidden'))
         && (!el.deckEditorModal || el.deckEditorModal.classList.contains('hidden'))
-        && (!el.tableModeModal || el.tableModeModal.classList.contains('hidden'));
+        && (!el.tableModeModal || el.tableModeModal.classList.contains('hidden'))
+        && (!el.liveRoomModal || el.liveRoomModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         if (ENGINE && typeof ENGINE.isReplaying === 'function' && ENGINE.isReplaying()) {
@@ -3034,11 +3455,13 @@
     applyAllUI();
     bindEvents();
     checkIncomingSharedDeck();
+    restoreLiveRoomOnLoad();
     updateAdminUI();
 
     if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
       window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, function (isAdmin) {
         updateAdminUI();
+        renderLiveRoomModal();
         if (isAdmin) syncFromCloud(false);
       }, { variant: 'header' });
     }

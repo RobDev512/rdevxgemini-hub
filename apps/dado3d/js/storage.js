@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.5 · PERSISTENCIA, MAZOS, MESA, CINE Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v2.0 · PERSISTENCIA, MAZOS, MESA, CINE Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
+ * - Salas multijugador en vivo sincronizadas (live.html) con cierre y reapertura
  * - Cámara lenta cinematográfica: cinematicEnabled, replaySpeed
  * - Modo mesa: table (HP, rondas, temporizador) y jugadores sanitizados
  * - Mazos temáticos compartibles por enlace (#deck=), sin repetición
@@ -398,7 +399,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.5',
+      version: 'v2.0',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });
