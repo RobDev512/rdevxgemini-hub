@@ -1,5 +1,5 @@
 /* =========================================================================
-   RULETA UNIVERSAL v3.5 · EDICIÓN ESTUDIO — ESTILOS PERSONALIZADOS
+   RULETA UNIVERSAL v4.0 · EDICIÓN ESTUDIO — ESTILOS PERSONALIZADOS
    ========================================================================= */
 
 /* Tema oscuro moderno */
@@ -610,8 +610,48 @@ body[data-material="matte"] .mini-center-spin-btn {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  padding: 0.8rem 0.9rem;
+  padding: 0.7rem 0.85rem;
   border-radius: 1rem;
   background: rgba(2, 6, 23, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+/* v4.0: Banco de sonidos y salas en vivo */
+.ruleta-bank-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.85rem;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.ruleta-slot-chip {
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.65);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.ruleta-slot-chip:hover {
+  color: #f8fafc;
+  border-color: rgba(56, 189, 248, 0.55);
+}
+.ruleta-slot-chip.is-on {
+  border-color: rgba(34, 211, 238, 0.75);
+  background: rgba(6, 182, 212, 0.22);
+  color: #a5f3fc;
+}
+.ruleta-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #fb7185;
+  box-shadow: 0 0 8px rgba(251, 113, 133, 0.85);
 }

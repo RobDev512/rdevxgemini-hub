@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.5 · MOTOR DE AUDIO WEB AUDIO API (window.RULETA_AUDIO)
+ * RULETA UNIVERSAL v4.0 · MOTOR DE AUDIO WEB AUDIO API (window.RULETA_AUDIO)
  * - 7 estilos sintetizados en tiempo real (Feria, Arcade, Elegante, Casino, Madera, Sci-Fi, Pop)
  * - Audios personalizados locales (tick, win, complete) con fallback automático al sintetizador
  * - Progresión tonal para 1 a 6 ruletas simultáneas
@@ -559,6 +559,43 @@
     else if (slot === 'complete') playCompleteFanfare();
   }
 
+  function previewDataUrl(dataUrl, maxDuration = 4) {
+    if (!dataUrl || typeof dataUrl !== 'string') return false;
+    unlock();
+    if (!cfg.enabled) cfg.enabled = true;
+    if (cfg.volume <= 0.01) cfg.volume = 0.8;
+    syncVolume();
+    if (audioCtx && masterGain && typeof audioCtx.decodeAudioData === 'function') {
+      try {
+        const ab = base64DataUrlToArrayBuffer(dataUrl);
+        if (ab) {
+          audioCtx.decodeAudioData(ab.slice(0), (decoded) => {
+            try {
+              const src = audioCtx.createBufferSource();
+              src.buffer = decoded;
+              src.connect(masterGain);
+              const now = audioCtx.currentTime;
+              src.start(now);
+              src.stop(now + Math.max(0.05, Math.min(decoded.duration, maxDuration)));
+            } catch (_) {}
+          }, () => {});
+          return true;
+        }
+      } catch (_) {}
+    }
+    if (typeof Audio === 'function') {
+      try {
+        const a = new Audio(dataUrl);
+        a.volume = Math.max(0, Math.min(1, cfg.volume));
+        const p = a.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        setTimeout(() => { try { a.pause(); a.currentTime = 0; } catch (_) {} }, Math.round(maxDuration * 1000));
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
   window.RULETA_AUDIO = {
     VALID_SOUND_THEMES,
     CUSTOM_AUDIO_SLOTS,
@@ -566,6 +603,7 @@
     loadCustomAudioMap,
     getCustomAudioInfo,
     previewSlot,
+    previewDataUrl,
     configure,
     getConfig,
     unlock,

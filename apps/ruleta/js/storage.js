@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.5 · PERSISTENCIA, PRESETS JSON, LINK #RDEV, AUDIO Y ESTADÍSTICAS
+ * RULETA UNIVERSAL v4.0 · PERSISTENCIA, BANCO DE SONIDOS, SALAS EN VIVO, LINK #RDEV Y ESTADÍSTICAS
  * (window.RULETA_STORAGE)
  * - Conserva intactas y retrocompatibles las claves:
  *   • ruleta_universal_v3
@@ -13,14 +13,163 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v3.5';
+  const APP_VERSION = 'v4.0';
   const APP_CODENAME = 'Edición Estudio';
   const STORAGE_KEY = 'ruleta_universal_v3';
   const LEGACY_STORAGE_KEY = 'ruleta_universal_v2';
   const PRESETS_STORAGE_KEY = 'ruleta_universal_presets_v3';
   const CUSTOM_AUDIO_STORAGE_KEY = 'ruleta_universal_audio_v3';
+  const LIVE_ROOM_STORAGE_PREFIX = 'ruleta_live_room_';
+  const MAX_AUDIO_BANK_ITEMS = 16;
   const MAX_STATS_HISTORY = 500;
   const MAX_CUSTOM_AUDIO_LEN = 900000;
+
+  function sanitizeRoomCode(raw) {
+    const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (clean.length < 4 || clean.length > 12) return '';
+    return clean;
+  }
+
+  function generateRoomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = 'RUL';
+    for (let i = 0; i < 4; i++) {
+      out += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return out;
+  }
+
+  function normalizeAudioBankState(raw) {
+    const empty = { bank: [], assigned: { tick: null, win: null, complete: null } };
+    if (!raw || typeof raw !== 'object') return empty;
+
+    if (Array.isArray(raw.bank)) {
+      const seen = new Set();
+      for (let i = 0; i < raw.bank.length && empty.bank.length < MAX_AUDIO_BANK_ITEMS; i++) {
+        const it = raw.bank[i];
+        if (!it || typeof it !== 'object') continue;
+        const dataUrl = sanitizeAudioDataUrl(it.dataUrl);
+        if (!dataUrl) continue;
+        const id = (typeof it.id === 'string' && it.id.trim()) ? it.id.trim() : ('snd_' + Date.now() + '_' + i);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        empty.bank.push({
+          id,
+          name: String(it.name || 'Audio personalizado').trim().slice(0, 48) || 'Audio personalizado',
+          dataUrl,
+          createdAt: Number(it.createdAt) || Date.now(),
+        });
+      }
+      const asg = (raw.assigned && typeof raw.assigned === 'object') ? raw.assigned : {};
+      ['tick', 'win', 'complete'].forEach((slot) => {
+        const sid = typeof asg[slot] === 'string' ? asg[slot] : null;
+        empty.assigned[slot] = (sid && seen.has(sid)) ? sid : null;
+      });
+      return empty;
+    }
+
+    // Automatic backward-compatible migration from v3.5 { tick, win, complete }
+    ['tick', 'win', 'complete'].forEach((slot, idx) => {
+      const entry = raw[slot];
+      if (entry && typeof entry === 'object') {
+        const dataUrl = sanitizeAudioDataUrl(entry.dataUrl);
+        if (dataUrl && empty.bank.length < MAX_AUDIO_BANK_ITEMS) {
+          const id = 'snd_mig_' + slot + '_' + idx;
+          empty.bank.push({
+            id,
+            name: String(entry.name || 'Audio personalizado').trim().slice(0, 48) || 'Audio personalizado',
+            dataUrl,
+            createdAt: Date.now(),
+          });
+          empty.assigned[slot] = id;
+        }
+      }
+    });
+    return empty;
+  }
+
+  function resolveAssignedAudioMap(audioState) {
+    const norm = normalizeAudioBankState(audioState);
+    const byId = new Map();
+    norm.bank.forEach((b) => byId.set(b.id, b));
+    const map = { tick: null, win: null, complete: null };
+    ['tick', 'win', 'complete'].forEach((slot) => {
+      const id = norm.assigned[slot];
+      map[slot] = (id && byId.has(id)) ? { name: byId.get(id).name, dataUrl: byId.get(id).dataUrl } : null;
+    });
+    return map;
+  }
+
+  function buildLiveRoomPayload(state, roomCode, spinEvent) {
+    const code = sanitizeRoomCode(roomCode);
+    const n = Math.max(1, Math.min(MAX_WHEELS, Number(state.wheelCount) || 1));
+    const activeWheels = (state.wheels || []).slice(0, n).map((w, idx) => ({
+      name: (w && typeof w.name === 'string' && w.name.trim()) ? w.name.trim().slice(0, 24) : `Ruleta ${idx + 1}`,
+      autoRemove: Boolean(w && w.autoRemove),
+      items: ((w && w.items) || []).map((it) => ({
+        text: String((it && it.text) || '').slice(0, 44),
+        weight: clampWeight(it && it.weight),
+      })),
+      removed: ((w && w.removed) || []).map((it) => ({
+        text: String((it && it.text) || '').slice(0, 44),
+        weight: clampWeight(it && it.weight),
+      })),
+    }));
+    const cleanResults = ((state.results || []).slice(0, 60)).map((r) => ({
+      id: r.id,
+      autoAssigned: Boolean(r.autoAssigned),
+      time: r.time || '',
+      picks: (r.picks || []).map((p) => ({
+        wheelIdx: Number(p.wheelIdx) || 0,
+        wheelName: String(p.wheelName || ''),
+        val: String(p.val || ''),
+        color: String(p.color || '#6366f1'),
+      })),
+    }));
+    return {
+      type: 'ruleta_live_v4',
+      version: APP_VERSION,
+      roomCode: code,
+      title: String(state.appTitle || 'Ruleta Universal').slice(0, 48),
+      updatedAt: Date.now(),
+      wheelCount: n,
+      spinSpeed: VALID_SPEEDS.includes(state.spinSpeed) ? state.spinSpeed : 'normal',
+      visualTheme: VALID_VISUAL_THEMES.includes(state.visualTheme) ? state.visualTheme : 'studio',
+      wheelMaterial: VALID_WHEEL_MATERIALS.includes(state.wheelMaterial) ? state.wheelMaterial : 'classic',
+      fastElimination: Boolean(state.fastElimination),
+      customPalette: normalizeCustomPalette(state.customPalette),
+      gameFinished: Boolean(state.gameFinished),
+      wheels: activeWheels,
+      results: cleanResults,
+      angles: (state.angles || []).slice(0, n),
+      highlights: (state.highlights || []).slice(0, n),
+      spinEvent: spinEvent || null,
+    };
+  }
+
+  function saveLocalLiveRoom(roomCode, payload) {
+    const code = sanitizeRoomCode(roomCode);
+    if (!code || !payload) return false;
+    try {
+      localStorage.setItem(LIVE_ROOM_STORAGE_PREFIX + code, JSON.stringify(payload));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadLocalLiveRoom(roomCode) {
+    const code = sanitizeRoomCode(roomCode);
+    if (!code) return null;
+    try {
+      const raw = localStorage.getItem(LIVE_ROOM_STORAGE_PREFIX + code);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return (parsed && parsed.type === 'ruleta_live_v4') ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   function sanitizeAudioDataUrl(raw) {
     if (typeof raw !== 'string') return '';
@@ -50,36 +199,17 @@
   }
 
   function loadCustomAudio() {
-    const empty = { tick: null, win: null, complete: null };
     try {
       const raw = localStorage.getItem(CUSTOM_AUDIO_STORAGE_KEY);
-      if (!raw) return empty;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return empty;
-      ['tick', 'win', 'complete'].forEach((slot) => {
-        const entry = parsed[slot];
-        if (entry && typeof entry === 'object') {
-          const dataUrl = sanitizeAudioDataUrl(entry.dataUrl);
-          if (dataUrl) {
-            empty[slot] = { name: String(entry.name || 'Audio personalizado').slice(0, 48), dataUrl };
-          }
-        }
-      });
-    } catch (_) {}
-    return empty;
+      if (!raw) return normalizeAudioBankState(null);
+      return normalizeAudioBankState(JSON.parse(raw));
+    } catch (_) {
+      return normalizeAudioBankState(null);
+    }
   }
 
-  function saveCustomAudio(mapObj) {
-    const clean = { tick: null, win: null, complete: null };
-    ['tick', 'win', 'complete'].forEach((slot) => {
-      const entry = mapObj && mapObj[slot];
-      if (entry && typeof entry === 'object') {
-        const dataUrl = sanitizeAudioDataUrl(entry.dataUrl);
-        if (dataUrl) {
-          clean[slot] = { name: String(entry.name || 'Audio personalizado').slice(0, 48), dataUrl };
-        }
-      }
-    });
+  function saveCustomAudio(audioState) {
+    const clean = normalizeAudioBankState(audioState);
     try {
       localStorage.setItem(CUSTOM_AUDIO_STORAGE_KEY, JSON.stringify(clean));
       return true;
@@ -770,9 +900,17 @@
     LEGACY_STORAGE_KEY,
     PRESETS_STORAGE_KEY,
     CUSTOM_AUDIO_STORAGE_KEY,
+    MAX_AUDIO_BANK_ITEMS,
     MAX_STATS_HISTORY,
     MAX_CUSTOM_AUDIO_LEN,
     sanitizeAudioDataUrl,
+    normalizeAudioBankState,
+    resolveAssignedAudioMap,
+    sanitizeRoomCode,
+    generateRoomCode,
+    buildLiveRoomPayload,
+    saveLocalLiveRoom,
+    loadLocalLiveRoom,
     normalizeStatsHistory,
     loadCustomAudio,
     saveCustomAudio,

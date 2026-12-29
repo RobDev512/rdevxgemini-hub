@@ -2512,7 +2512,7 @@
       const ruletaDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_ruleta')
         : null;
-      if (ruletaDef && (!ruleta.version || ruleta.version === 'v3.1' || ruleta.version === 'v3.2' || ruleta.version === 'v3.3' || ruleta.version === 'v3.4')) {
+      if (ruletaDef && (!ruleta.version || ruleta.version === 'v3.1' || ruleta.version === 'v3.2' || ruleta.version === 'v3.3' || ruleta.version === 'v3.4' || ruleta.version === 'v3.5')) {
         ruleta.version = ruletaDef.version;
         ruleta.description = ruletaDef.description;
         ruleta.tags = cloneDeep(ruletaDef.tags);
@@ -2520,7 +2520,7 @@
         changed = true;
       }
       if (Array.isArray(ruleta.versions)) {
-        ['v3.3', 'v3.4', 'v3.5'].forEach((verTag) => {
+        ['v3.3', 'v3.4', 'v3.5', 'v4.0'].forEach((verTag) => {
           const vNode = ruleta.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

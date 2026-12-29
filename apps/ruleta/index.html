@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Ruleta Universal v3.5 · Edición Estudio</title>
+  <title>Ruleta Universal v4.0 · Edición Estudio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 
   <!-- Tailwind CSS CDN -->
@@ -72,10 +72,10 @@
                 >Ruleta Universal</h1>
                 <span
                   id="app-version-badge"
-                  title="Ruleta Universal v3.5 · Edición Estudio"
+                  title="Ruleta Universal v4.0 · Edición Estudio"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0"
                 >
-                  <span>v3.5</span>
+                  <span>v4.0</span>
                   <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
                 </span>
               </div>
@@ -126,6 +126,17 @@
               aria-label="Temas visuales y paleta personalizada"
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+            </button>
+
+            <button
+              id="open-live-btn"
+              type="button"
+              class="relative w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 transition active:scale-95 shrink-0"
+              title="Sala en vivo para espectadores (live.html)"
+              aria-label="Sala en vivo"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+              <span id="live-host-dot" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-400 animate-pulse border border-slate-950"></span>
             </button>
 
             <button
@@ -1269,7 +1280,7 @@
   </div>
 
   <!-- =========================================================================
-       MODAL 6: AUDIOS PERSONALIZADOS (v3.5)
+       MODAL 6: BANCO DE SONIDOS Y EVENTOS (v4.0)
        ========================================================================= -->
   <div
     id="custom-audio-modal"
@@ -1278,14 +1289,14 @@
     aria-modal="true"
     aria-labelledby="custom-audio-heading"
   >
-    <div class="glass-card animate-pop-in w-full max-w-lg rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-amber-500/40 max-h-[92dvh] flex flex-col gap-4">
+    <div class="glass-card animate-pop-in w-full max-w-xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-amber-500/40 max-h-[92dvh] flex flex-col gap-4">
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-cyan-400 to-emerald-400"></div>
 
       <button
         id="custom-audio-close-x"
         type="button"
         class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition"
-        aria-label="Cerrar audios personalizados"
+        aria-label="Cerrar banco de sonidos"
       >
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1296,22 +1307,50 @@
       <div class="pr-8">
         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>Audio · v3.5</span>
+          <span>Audio · v4.0</span>
         </span>
         <h2 id="custom-audio-heading" class="text-lg sm:text-xl font-black text-white">
-          Audios personalizados
+          Banco de sonidos y eventos
         </h2>
         <p class="text-xs text-slate-400 mt-0.5">
-          Sube clips cortos locales (MP3, WAV, OGG, M4A, máx. 650 KB). Se guardan solo en este navegador y no afectan tus enlaces compartidos.
+          Conserva hasta 16 clips locales (MP3, WAV, OGG, M4A, máx. 650 KB) y asígnalos a cada evento sin borrar los anteriores.
         </p>
       </div>
 
-      <input id="custom-audio-file" type="file" accept="audio/*" class="hidden" />
-      <div id="custom-audio-slots-list" class="overflow-y-auto custom-scroll space-y-2.5 pr-0.5"></div>
+      <input id="custom-audio-file" type="file" accept="audio/*" multiple class="hidden" />
+
+      <div class="overflow-y-auto custom-scroll space-y-4 pr-0.5 flex-1">
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300">Eventos activos</h3>
+          <div id="custom-audio-slots-list" class="space-y-2"></div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-900/75 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Banco de sonidos</h3>
+            <span id="audio-bank-count" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0 / 16</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="audio-upload-assign" aria-label="Asignación al subir" class="flex-1 min-w-[170px] px-2.5 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 outline-none text-xs font-semibold text-slate-200 cursor-pointer">
+              <option value="">Solo guardar en el banco</option>
+              <option value="tick">Guardar y asignar a Clic</option>
+              <option value="win">Guardar y asignar a Ganador</option>
+              <option value="complete">Guardar y asignar a Final</option>
+            </select>
+            <button id="audio-bank-upload-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-100 text-xs font-bold transition shrink-0">
+              + Subir al banco
+            </button>
+          </div>
+
+          <div id="custom-audio-bank-list" class="space-y-1.5 max-h-[210px] overflow-y-auto custom-scroll pr-1"></div>
+          <p id="audio-bank-empty" class="text-[11px] text-slate-500 text-center py-3 rounded-xl border border-dashed border-slate-800 bg-slate-950/40">Aún no hay audios en tu banco local.</p>
+        </div>
+      </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
-        <button id="custom-audio-reset-all-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 hover:border-rose-500/40 text-slate-300 hover:text-rose-200 text-xs font-bold transition">
-          Restaurar todos
+        <button id="custom-audio-reset-all-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold transition">
+          Usar sintetizador en todos
         </button>
         <button id="custom-audio-done-btn" type="button" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 hover:from-indigo-400 hover:via-cyan-400 hover:to-emerald-400 text-slate-950 text-xs sm:text-sm font-black transition active:scale-95">
           Listo
@@ -1320,9 +1359,85 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL 7: SALA EN VIVO SINCRONIZADA (v4.0)
+       ========================================================================= -->
+  <div
+    id="live-room-modal"
+    class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="live-room-heading"
+  >
+    <div class="glass-card animate-pop-in w-full max-w-lg rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-rose-500/40 max-h-[92dvh] flex flex-col gap-4">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-500 via-cyan-400 to-emerald-400"></div>
+
+      <button
+        id="live-room-close-x"
+        type="button"
+        class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition"
+        aria-label="Cerrar sala en vivo"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+
+      <div class="pr-8">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-rose-200 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
+          <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><circle cx="12" cy="12" r="2"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+          <span>Directo · v4.0</span>
+        </span>
+        <h2 id="live-room-heading" class="text-lg sm:text-xl font-black text-white">
+          Sala en vivo para espectadores
+        </h2>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Comparte el enlace de solo lectura para que todos vean cada giro y ganador en tiempo real.
+        </p>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <span id="live-room-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[11px] font-extrabold">
+          Transmisión inactiva
+        </span>
+        <span id="live-room-sync-note" class="text-[11px] text-slate-400">Listo para transmitir</span>
+      </div>
+
+      <div class="space-y-2.5">
+        <label for="live-room-code-input" class="block text-[11px] font-bold text-slate-400">Código de sala (4 a 12 letras o números)</label>
+        <div class="flex gap-2">
+          <input id="live-room-code-input" type="text" maxlength="12" placeholder="RUL48K9" autocomplete="off" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-rose-400 outline-none text-sm font-black uppercase tracking-widest text-white" />
+          <button id="live-room-gen-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition shrink-0">Generar</button>
+        </div>
+        <button id="live-room-toggle-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 text-xs sm:text-sm font-black transition active:scale-[0.98]">
+          Iniciar sala en vivo
+        </button>
+      </div>
+
+      <div id="live-room-share-box" class="hidden p-3.5 rounded-2xl bg-slate-900/75 border border-cyan-500/30 space-y-2.5">
+        <p class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Enlace para espectadores</p>
+        <input id="live-room-url-input" type="text" readonly class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 text-[11px] font-mono text-cyan-200 outline-none" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="live-room-copy-btn" type="button" class="py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold transition">Copiar enlace</button>
+          <a id="live-room-open-link" href="./live.html" target="_blank" rel="noopener" class="py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-bold text-center transition">Abrir vista en vivo</a>
+        </div>
+      </div>
+
+      <div id="live-room-auth-hint" class="hidden p-3 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[11px] text-amber-100/90 flex-1 min-w-[180px]">Sin sesión Admin se sincroniza al instante en este navegador (proyector / pestaña). Para espectadores remotos en otros dispositivos, inicia sesión Admin.</p>
+        <button id="live-room-login-btn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/45 text-amber-100 text-[11px] font-bold transition shrink-0">Iniciar sesión</button>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-800/80">
+        <button id="live-room-done-btn" type="button" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition">Listo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pie de página -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v3.5 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 6 Ruletas · Temas · Materiales · Estadísticas &amp; Audio
+    Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v4.0 Edición Estudio</span> · RDev × Gemini • Hub · 1 a 6 Ruletas · Salas en Vivo · Banco de Sonidos &amp; Excel
   </footer>
 
   <!-- Botón flotante de regreso al portal -->

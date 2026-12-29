@@ -1,0 +1,479 @@
+/**
+ * =========================================================================
+ * RULETA UNIVERSAL v4.0 · SALA EN VIVO PARA ESPECTADORES (live.js)
+ * - Escucha BroadcastChannel + localStorage para latencia cero en el mismo navegador
+ * - Consulta Google Sheets rdev-db-v2 (action=room_get) cada 3s para espectadores remotos
+ * - Reproduce animaciones de giro sincronizadas, confeti y audio opcional
+ * =========================================================================
+ */
+(function () {
+  'use strict';
+
+  const AUDIO = window.RULETA_AUDIO;
+  const WHEEL = window.RULETA_WHEEL;
+  const STORAGE = window.RULETA_STORAGE;
+
+  if (!AUDIO || !WHEEL || !STORAGE) return;
+
+  const MAX_WHEELS = STORAGE.MAX_WHEELS || 6;
+  const POLL_MS = 3000;
+
+  const state = {
+    roomCode: '',
+    appTitle: 'Ruleta en Vivo',
+    wheelCount: 1,
+    spinSpeed: 'normal',
+    visualTheme: 'studio',
+    wheelMaterial: 'classic',
+    customPalette: STORAGE.normalizeCustomPalette(null),
+    gameFinished: false,
+    wheels: Array.from({ length: MAX_WHEELS }, (_, i) => STORAGE.createDefaultWheel(i)),
+    results: [],
+    angles: Array.from({ length: MAX_WHEELS }, () => 0),
+    highlights: Array.from({ length: MAX_WHEELS }, () => -1),
+    pointers: Array.from({ length: MAX_WHEELS }, () => ({ angle: 0, vel: 0 })),
+    anims: Array.from({ length: MAX_WHEELS }, () => ({ active: false, start: 0, target: 0, duration: 0, done: true, lastIdx: -1 })),
+    isSpinning: false,
+    isCelebrating: false,
+    celebrationStart: 0,
+    soundEnabled: false,
+    volume: 0.75,
+    soundTheme: 'feria',
+    lastUpdatedAt: 0,
+    lastSpinEventId: '',
+    sourceLabel: '',
+    spinStartTime: 0,
+    lastFrameTime: 0,
+  };
+
+  let pollTimer = null;
+  let channel = null;
+  let multiCardDom = [];
+
+  const el = {
+    liveTitle: document.getElementById('live-title'),
+    liveRoomBadge: document.getElementById('live-room-badge'),
+    liveSyncLabel: document.getElementById('live-sync-label'),
+    liveSoundBtn: document.getElementById('live-sound-btn'),
+    liveSoundOffIco: document.getElementById('live-sound-off-ico'),
+    liveSoundOnIco: document.getElementById('live-sound-on-ico'),
+    liveRefreshBtn: document.getElementById('live-refresh-btn'),
+    liveCopyBtn: document.getElementById('live-copy-btn'),
+    rdevAuthBtn: document.getElementById('rdev-auth-btn'),
+    liveJoinCard: document.getElementById('live-join-card'),
+    liveJoinForm: document.getElementById('live-join-form'),
+    liveJoinInput: document.getElementById('live-join-input'),
+    liveStageGrid: document.getElementById('live-stage-grid'),
+    liveConnDot: document.getElementById('live-conn-dot'),
+    liveStageStatus: document.getElementById('live-stage-status'),
+    liveRemainingPill: document.getElementById('live-remaining-pill'),
+    concentricStageWrap: document.getElementById('concentric-stage-wrap'),
+    wheelStage: document.getElementById('wheel-stage'),
+    wheelGlow: document.getElementById('wheel-glow'),
+    pointerWrap: document.getElementById('wheel-pointer-wrap'),
+    canvasWrapper: document.getElementById('wheel-canvas-wrapper'),
+    canvas: document.getElementById('wheel-canvas'),
+    pointer: document.getElementById('wheel-pointer'),
+    centerSpinLabel: document.getElementById('center-spin-label'),
+    liveTickersGrid: document.getElementById('live-tickers-grid'),
+    multiWheelsGrid: document.getElementById('multi-wheels-grid'),
+    liveLatestCard: document.getElementById('live-latest-card'),
+    liveResultsCount: document.getElementById('live-results-count'),
+    liveResultsList: document.getElementById('live-results-list'),
+    liveResultsEmpty: document.getElementById('live-results-empty'),
+    liveOptionsSummary: document.getElementById('live-options-summary'),
+    confettiCanvas: document.getElementById('confetti-canvas'),
+    toastContainer: document.getElementById('toast-container'),
+  };
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg) {
+    if (!el.toastContainer) return;
+    const div = document.createElement('div');
+    div.className = 'px-4 py-2 rounded-2xl bg-slate-900/95 border border-cyan-400/40 text-xs font-bold text-white shadow-2xl';
+    div.textContent = msg;
+    el.toastContainer.appendChild(div);
+    setTimeout(() => div.remove(), 2600);
+  }
+
+  function getWheelName(idx) {
+    const w = state.wheels[idx];
+    return (w && w.name) ? w.name : `Ruleta ${idx + 1}`;
+  }
+
+  function isAutoAssignReady() { return false; }
+  function canSpinWithRemaining() { return false; }
+
+  function buildMultiCards() {
+    if (!el.multiWheelsGrid) return [];
+    el.multiWheelsGrid.innerHTML = '';
+    const defs = [];
+    multiCardDom = [];
+    for (let g = 0; g < 2; g++) {
+      const card = document.createElement('div');
+      card.className = 'hidden flex-col items-center p-3 rounded-2xl bg-slate-950/55 border border-slate-800/90 gap-2';
+      card.innerHTML = `
+        <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-300" data-mt></p>
+        <div class="multi-wheel-stage relative w-full max-w-[300px] aspect-square flex items-center justify-center" data-ms>
+          <div class="absolute inset-2 rounded-full bg-cyan-500/10 blur-xl pointer-events-none"></div>
+          <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none" data-mpw>
+            <svg class="multi-wheel-pointer w-7 h-9" viewBox="0 0 48 56" fill="none" data-mp>
+              <path d="M24 53L6 16C4 11.5 7 6 12 6H36C41 6 44 11.5 42 16L24 53Z" fill="#f59e0b" stroke="#080d1a" stroke-width="3" stroke-linejoin="round"/>
+              <circle cx="24" cy="17" r="4.8" fill="#080d1a" stroke="#f8fafc" stroke-width="2.2"/>
+            </svg>
+          </div>
+          <div class="relative w-full h-full" data-mw><canvas class="w-full h-full block"></canvas></div>
+        </div>
+      `;
+      el.multiWheelsGrid.appendChild(card);
+      const wrap = card.querySelector('[data-mw]');
+      defs.push({
+        stage: card.querySelector('[data-ms]'),
+        wrapper: wrap,
+        canvas: wrap.querySelector('canvas'),
+        pointerWrap: card.querySelector('[data-mpw]'),
+        pointer: card.querySelector('[data-mp]'),
+      });
+      multiCardDom.push({ card, title: card.querySelector('[data-mt]') });
+    }
+    return defs;
+  }
+
+  function animateLiveSpin(now) {
+    if (!state.isSpinning) return;
+    const elapsed = now - state.spinStartTime;
+    const dt = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTime) / 1000));
+    state.lastFrameTime = now;
+    let pending = false;
+
+    for (let i = 0; i < state.wheelCount; i++) {
+      const a = state.anims[i];
+      if (!a.active || a.done) continue;
+      const p = Math.min(elapsed / Math.max(120, a.duration), 1);
+      const eased = WHEEL.easeOutQuart(p);
+      const prev = state.angles[i];
+      state.angles[i] = a.start + (a.target - a.start) * eased;
+      const idx = WHEEL.getIndexAtTop(state.angles[i], state.wheels[i].items);
+      if (idx !== a.lastIdx && idx !== -1) {
+        a.lastIdx = idx;
+        WHEEL.triggerPointerSnap(i, Math.min(1, Math.abs(state.angles[i] - prev) * 4.2));
+      }
+      if (p >= 1) {
+        state.angles[i] = ((a.target % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        a.done = true;
+      } else {
+        pending = true;
+      }
+    }
+
+    WHEEL.runPointerPhysics(dt);
+    WHEEL.drawWheel();
+
+    if (pending) {
+      requestAnimationFrame(animateLiveSpin);
+    } else {
+      state.isSpinning = false;
+      if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
+      renderSidePanel();
+      if (state.soundEnabled) AUDIO.playWin();
+      WHEEL.launchConfetti(state.gameFinished);
+    }
+  }
+
+  function startSynchronizedSpin(ev) {
+    if (!ev || !ev.id || ev.id === state.lastSpinEventId) return;
+    state.lastSpinEventId = ev.id;
+    const starts = Array.isArray(ev.startAngles) ? ev.startAngles : [];
+    const targets = Array.isArray(ev.targetAngles) ? ev.targetAngles : [];
+    const durs = Array.isArray(ev.durations) ? ev.durations : [];
+    const age = Math.max(0, Date.now() - (Number(ev.startedAt) || Date.now()));
+
+    let any = false;
+    for (let i = 0; i < state.wheelCount; i++) {
+      const dur = Number(durs[i]) || 0;
+      if (dur > 0 && targets[i] !== undefined) {
+        const rem = Math.max(600, dur - age);
+        state.anims[i] = {
+          active: true,
+          start: Number(starts[i]) || state.angles[i] || 0,
+          target: Number(targets[i]),
+          duration: Math.min(dur, rem + 250),
+          done: false,
+          lastIdx: WHEEL.getIndexAtTop(Number(starts[i]) || 0, state.wheels[i].items),
+        };
+        any = true;
+      } else {
+        state.anims[i] = { active: false, start: state.angles[i], target: state.angles[i], duration: 0, done: true, lastIdx: -1 };
+      }
+    }
+    if (any) {
+      state.isSpinning = true;
+      state.spinStartTime = performance.now();
+      state.lastFrameTime = state.spinStartTime;
+      if (el.centerSpinLabel) el.centerSpinLabel.textContent = 'GIRANDO';
+      if (el.liveStageStatus) el.liveStageStatus.textContent = 'Giro en curso...';
+      requestAnimationFrame(animateLiveSpin);
+    }
+  }
+
+  function renderSidePanel() {
+    if (el.liveResultsCount) el.liveResultsCount.textContent = String(state.results.length);
+    if (el.liveLatestCard) {
+      const last = state.results[0];
+      if (!last || !Array.isArray(last.picks) || !last.picks.length) {
+        el.liveLatestCard.innerHTML = '<p class="text-xs text-slate-400">Esperando el primer giro del anfitrión.</p>';
+      } else {
+        el.liveLatestCard.innerHTML = last.picks.map((p) =>
+          `<div class="py-1"><p class="text-[10px] font-bold uppercase tracking-wider" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p><p class="text-xl sm:text-2xl font-black text-white break-words">${escapeHtml(p.val)}</p></div>`
+        ).join('');
+      }
+    }
+    if (el.liveResultsList && el.liveResultsEmpty) {
+      el.liveResultsEmpty.classList.toggle('hidden', state.results.length > 0);
+      el.liveResultsList.innerHTML = state.results.map((r, i) => {
+        const chain = (r.picks || []).map((p) =>
+          `<span class="inline-flex items-center gap-1.5 text-xs font-bold text-white"><span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(p.color)}"></span><span>${escapeHtml(p.val)}</span></span>`
+        ).join('<span class="text-slate-500 mx-1">→</span>');
+        return `<div class="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800/90 flex items-center justify-between gap-2">
+          <div class="flex items-center flex-wrap gap-1 min-w-0"><span class="text-[10px] font-black text-slate-500 mr-1">${state.results.length - i}.</span>${chain}</div>
+          <span class="text-[10px] text-slate-500 shrink-0">${r.autoAssigned ? 'Auto' : escapeHtml(r.time || '')}</span>
+        </div>`;
+      }).join('');
+    }
+    if (el.liveOptionsSummary) {
+      el.liveOptionsSummary.innerHTML = state.wheels.slice(0, state.wheelCount).map((w, idx) => {
+        const acc = WHEEL.getWheelAccent(idx);
+        const chips = (w.items || []).slice(0, 18).map((it) =>
+          `<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700/70 text-[11px] font-semibold text-slate-200">${escapeHtml(it.text)}${it.weight > 1 ? ` ×${it.weight}` : ''}</span>`
+        ).join('');
+        const extra = (w.items || []).length > 18 ? `<span class="text-[10px] text-slate-500">+${w.items.length - 18}</span>` : '';
+        return `<div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-bold" style="color:${acc.text}"><span>${escapeHtml(w.name)}</span><span>${(w.items || []).length} libres</span></div>
+          <div class="flex flex-wrap gap-1">${chips || '<span class="text-[11px] text-slate-500">Sin opciones</span>'}${extra}</div>
+        </div>`;
+      }).join('');
+    }
+    const minRem = state.wheels.slice(0, state.wheelCount).reduce((m, w) => Math.min(m, (w.items || []).length), Infinity);
+    if (el.liveRemainingPill) {
+      el.liveRemainingPill.textContent = state.gameFinished
+        ? 'Sorteo terminado'
+        : Number.isFinite(minRem) ? `${minRem} en juego` : '—';
+    }
+  }
+
+  function applyLivePayload(payload, source) {
+    if (!payload || typeof payload !== 'object') return false;
+    const ts = Number(payload.updatedAt) || 0;
+    if (ts && ts < state.lastUpdatedAt) return false;
+    state.lastUpdatedAt = Math.max(state.lastUpdatedAt, ts);
+    state.sourceLabel = source || state.sourceLabel;
+
+    state.appTitle = String(payload.title || 'Ruleta en Vivo').slice(0, 48);
+    state.wheelCount = Math.max(1, Math.min(MAX_WHEELS, Number(payload.wheelCount) || 1));
+    state.visualTheme = payload.visualTheme || 'studio';
+    state.wheelMaterial = payload.wheelMaterial || 'classic';
+    state.customPalette = STORAGE.normalizeCustomPalette(payload.customPalette);
+    state.gameFinished = Boolean(payload.gameFinished);
+    state.results = Array.isArray(payload.results) ? payload.results : [];
+
+    for (let i = 0; i < MAX_WHEELS; i++) {
+      const srcW = Array.isArray(payload.wheels) ? payload.wheels[i] : null;
+      state.wheels[i] = srcW
+        ? {
+            name: String(srcW.name || `Ruleta ${i + 1}`).slice(0, 24),
+            autoRemove: Boolean(srcW.autoRemove),
+            items: STORAGE.normalizeItemList(srcW.items, false),
+            removed: STORAGE.normalizeItemList(srcW.removed, false),
+          }
+        : STORAGE.createDefaultWheel(i);
+    }
+
+    if (document.body) {
+      document.body.dataset.theme = state.visualTheme;
+      document.body.dataset.material = state.wheelMaterial;
+    }
+    if (el.liveTitle) el.liveTitle.textContent = state.appTitle;
+    if (el.liveConnDot) el.liveConnDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.85)]';
+    if (el.liveStageStatus) el.liveStageStatus.textContent = state.gameFinished ? 'Sorteo terminado' : 'Conectado · Esperando al anfitrión';
+    if (el.liveSyncLabel) el.liveSyncLabel.textContent = `Sincronizado (${source || 'En vivo'}) · Sala ${state.roomCode}`;
+
+    const groups = WHEEL.getWheelGroups(state.wheelCount);
+    const single = groups.length === 1;
+    if (el.concentricStageWrap) el.concentricStageWrap.classList.toggle('hidden', !single);
+    if (el.multiWheelsGrid) el.multiWheelsGrid.classList.toggle('hidden', single);
+    if (!single) {
+      groups.forEach((grp, g) => {
+        if (multiCardDom[g]) {
+          multiCardDom[g].card.classList.remove('hidden');
+          multiCardDom[g].card.classList.add('flex');
+          multiCardDom[g].title.textContent = `Rueda ${g === 0 ? 'A' : 'B'} · ${grp.length} anillos`;
+        }
+      });
+    }
+
+    const ev = payload.spinEvent;
+    if (ev && ev.id && ev.id !== state.lastSpinEventId) {
+      WHEEL.resizeCanvas();
+      startSynchronizedSpin(ev);
+    } else if (!state.isSpinning) {
+      if (Array.isArray(payload.angles)) {
+        for (let i = 0; i < state.wheelCount; i++) {
+          if (typeof payload.angles[i] === 'number') state.angles[i] = payload.angles[i];
+        }
+      }
+      if (Array.isArray(payload.highlights)) {
+        for (let i = 0; i < state.wheelCount; i++) {
+          state.highlights[i] = typeof payload.highlights[i] === 'number' ? payload.highlights[i] : -1;
+        }
+      }
+      if (el.centerSpinLabel) el.centerSpinLabel.textContent = state.gameFinished ? 'FIN' : 'EN VIVO';
+      WHEEL.resizeCanvas();
+    }
+    renderSidePanel();
+    return true;
+  }
+
+  async function pollCloudRoom(manual = false) {
+    if (!state.roomCode) return false;
+    const localSnap = STORAGE.loadLocalLiveRoom(state.roomCode);
+    if (localSnap && localSnap.updatedAt > state.lastUpdatedAt) {
+      applyLivePayload(localSnap, 'Local instantáneo');
+    }
+    if (!window.RDEV_CLOUD || !window.RDEV_CLOUD.isConfigured() || typeof fetch !== 'function') {
+      if (manual && !localSnap) showToast('Sin conexión remota disponible.');
+      return Boolean(localSnap);
+    }
+    try {
+      const url = `${window.RDEV_CLOUD.CLOUD_URL}?action=room_get&room=${encodeURIComponent(state.roomCode)}&t=${Date.now()}`;
+      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      if (!res.ok) return false;
+      const json = await res.json();
+      if (json && json.ok && !json.empty && json.data) {
+        applyLivePayload(json.data, 'Google Sheets');
+        if (manual) showToast('Sala actualizada.');
+        return true;
+      }
+      if (manual && !localSnap && el.liveStageStatus) {
+        el.liveStageStatus.textContent = 'Sala aún sin transmisión activa';
+      }
+    } catch (_) {
+      if (el.liveConnDot && !state.lastUpdatedAt) el.liveConnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+    }
+    return false;
+  }
+
+  function joinRoom(rawCode) {
+    const code = STORAGE.sanitizeRoomCode(rawCode);
+    if (!code) {
+      showToast('Código inválido (4 a 12 letras o números).');
+      return false;
+    }
+    state.roomCode = code;
+    if (el.liveJoinCard) el.liveJoinCard.classList.add('hidden');
+    if (el.liveStageGrid) el.liveStageGrid.classList.remove('hidden');
+    if (el.liveRoomBadge) {
+      el.liveRoomBadge.textContent = `Sala: ${code}`;
+      el.liveRoomBadge.classList.remove('hidden');
+    }
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        if (channel) channel.close();
+        channel = new BroadcastChannel('rdev_ruleta_live_' + code);
+        channel.onmessage = (ev) => {
+          if (ev && ev.data) applyLivePayload(ev.data, 'En vivo local');
+        };
+      } catch (_) {}
+    }
+    pollCloudRoom(false);
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      pollCloudRoom(false);
+    }, POLL_MS);
+    return true;
+  }
+
+  function init() {
+    const slots = buildMultiCards();
+    WHEEL.init({
+      state,
+      stage: el.wheelStage,
+      pointerWrap: el.pointerWrap,
+      canvasWrapper: el.canvasWrapper,
+      canvas: el.canvas,
+      pointer: el.pointer,
+      confettiCanvas: el.confettiCanvas,
+      multiSlots: slots,
+      getWheelName,
+      isAutoAssignReady,
+      canSpinWithRemaining,
+    });
+    AUDIO.configure({ enabled: false, volume: state.volume, theme: state.soundTheme });
+
+    if (el.liveSoundBtn) {
+      el.liveSoundBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        AUDIO.configure({ enabled: state.soundEnabled, volume: state.volume, theme: state.soundTheme });
+        if (state.soundEnabled) AUDIO.unlock();
+        if (el.liveSoundOffIco) el.liveSoundOffIco.classList.toggle('hidden', state.soundEnabled);
+        if (el.liveSoundOnIco) el.liveSoundOnIco.classList.toggle('hidden', !state.soundEnabled);
+        el.liveSoundBtn.setAttribute('aria-pressed', String(state.soundEnabled));
+      });
+    }
+    if (el.liveRefreshBtn) el.liveRefreshBtn.addEventListener('click', () => pollCloudRoom(true));
+    if (el.liveCopyBtn) {
+      el.liveCopyBtn.addEventListener('click', async () => {
+        const ok = await STORAGE.copyTextReliable(window.location.href);
+        showToast(ok ? 'Enlace de sala copiado.' : 'No se pudo copiar el enlace.');
+      });
+    }
+    if (el.liveJoinForm) {
+      el.liveJoinForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const code = STORAGE.sanitizeRoomCode(el.liveJoinInput ? el.liveJoinInput.value : '');
+        if (code && joinRoom(code) && window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', window.location.pathname + '?room=' + encodeURIComponent(code));
+        }
+      });
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (state.roomCode && e.key === 'ruleta_live_room_' + state.roomCode && e.newValue) {
+        try { applyLivePayload(JSON.parse(e.newValue), 'En vivo local'); } catch (_) {}
+      }
+    });
+
+    if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
+      window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, () => {}, { variant: 'header' });
+    }
+
+    let initialCode = '';
+    try {
+      const sp = new URLSearchParams(window.location.search || '');
+      initialCode = sp.get('room') || '';
+    } catch (_) {}
+    if (!initialCode && window.location.hash && window.location.hash.startsWith('#room=')) {
+      initialCode = window.location.hash.slice(6);
+    }
+    if (STORAGE.sanitizeRoomCode(initialCode)) {
+      joinRoom(initialCode);
+    } else {
+      if (el.liveStageGrid) el.liveStageGrid.classList.add('hidden');
+      if (el.liveJoinCard) el.liveJoinCard.classList.remove('hidden');
+    }
+  }
+
+  window.RULETA_LIVE_API = {
+    getState: () => state,
+    joinRoom,
+    applyLivePayload,
+    pollCloudRoom,
+  };
+
+  init();
+})();

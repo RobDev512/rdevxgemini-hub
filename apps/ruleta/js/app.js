@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * RULETA UNIVERSAL v3.5 · CONTROLADOR PRINCIPAL DE APLICACIÓN
+ * RULETA UNIVERSAL v4.0 · CONTROLADOR PRINCIPAL DE APLICACIÓN
  * - De 1 a 6 ruletas simultáneas:
  *   • 1 Ruleta: Escenario individual grande
  *   • 2 Ruletas: Escenario concéntrico clásico (Exterior ↻ + Interior ↺)
@@ -30,7 +30,7 @@
     suspense: { baseMin: 7400, baseJitter: 900, stagger: 680, minSpins: 10, maxSpins: 14 },
   };
 
-  // Estado global v3.5
+  // Estado global v4.0
   const state = {
     appTitle: 'Ruleta Universal',
     wheelCount: 1, // 1..6
@@ -46,8 +46,8 @@
     statsScope: 'current', // 'current' | 'history' | 'sim'
     statsWheelIdx: 0,
     simStats: null,
-    customAudio: { tick: null, win: null, complete: null },
-    pendingAudioSlot: null,
+    audioBankState: { bank: [], assigned: { tick: null, win: null, complete: null } },
+    liveRoom: { active: false, code: '', lastSyncAt: 0, lastError: '', channel: null, pushTimer: null },
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
     editingWheelIdx: 0, // 0..5
@@ -103,6 +103,8 @@
     wheelCountSelector: document.getElementById('wheel-count-selector'),
     speedSelect: document.getElementById('speed-select'),
     openThemeBtn: document.getElementById('open-theme-btn'),
+    openLiveBtn: document.getElementById('open-live-btn'),
+    liveHostDot: document.getElementById('live-host-dot'),
     shareLinkBtn: document.getElementById('share-link-btn'),
     shareLinkLabel: document.getElementById('share-link-label'),
     presentationBtn: document.getElementById('presentation-btn'),
@@ -305,7 +307,27 @@
     customAudioDoneBtn: document.getElementById('custom-audio-done-btn'),
     customAudioFile: document.getElementById('custom-audio-file'),
     customAudioSlotsList: document.getElementById('custom-audio-slots-list'),
+    audioUploadAssign: document.getElementById('audio-upload-assign'),
+    audioBankUploadBtn: document.getElementById('audio-bank-upload-btn'),
+    audioBankCount: document.getElementById('audio-bank-count'),
+    customAudioBankList: document.getElementById('custom-audio-bank-list'),
+    audioBankEmpty: document.getElementById('audio-bank-empty'),
     customAudioResetAllBtn: document.getElementById('custom-audio-reset-all-btn'),
+
+    liveRoomModal: document.getElementById('live-room-modal'),
+    liveRoomCloseX: document.getElementById('live-room-close-x'),
+    liveRoomDoneBtn: document.getElementById('live-room-done-btn'),
+    liveRoomStatusPill: document.getElementById('live-room-status-pill'),
+    liveRoomSyncNote: document.getElementById('live-room-sync-note'),
+    liveRoomCodeInput: document.getElementById('live-room-code-input'),
+    liveRoomGenBtn: document.getElementById('live-room-gen-btn'),
+    liveRoomToggleBtn: document.getElementById('live-room-toggle-btn'),
+    liveRoomShareBox: document.getElementById('live-room-share-box'),
+    liveRoomUrlInput: document.getElementById('live-room-url-input'),
+    liveRoomCopyBtn: document.getElementById('live-room-copy-btn'),
+    liveRoomOpenLink: document.getElementById('live-room-open-link'),
+    liveRoomAuthHint: document.getElementById('live-room-auth-hint'),
+    liveRoomLoginBtn: document.getElementById('live-room-login-btn'),
 
     confettiCanvas: document.getElementById('confetti-canvas'),
     toastContainer: document.getElementById('toast-container'),
@@ -352,6 +374,9 @@
   function saveState() {
     STORAGE.saveState(state);
     triggerRuletaAutoSave();
+    if (state.liveRoom && state.liveRoom.active) {
+      broadcastLiveRoom(null, false);
+    }
   }
 
   function getWheelName(idx) {
@@ -1089,6 +1114,17 @@
     }
 
     updateUI();
+    if (state.liveRoom && state.liveRoom.active) {
+      broadcastLiveRoom({
+        id: 'spin_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        startedAt: Date.now(),
+        spinTarget,
+        spinSpeed: state.spinSpeed,
+        durations: state.anims.slice(0, state.wheelCount).map((a) => (a.active ? a.duration : 0)),
+        startAngles: state.anims.slice(0, state.wheelCount).map((a) => a.start),
+        targetAngles: state.anims.slice(0, state.wheelCount).map((a) => a.target),
+      }, true);
+    }
     requestAnimationFrame(animateSpin);
   }
 
@@ -1283,6 +1319,9 @@
     saveState();
     renderResults();
     if (state.activeTab === 'stats') renderStatsPanel();
+    if (state.liveRoom && state.liveRoom.active) {
+      broadcastLiveRoom(null, true);
+    }
     AUDIO.playWin();
     WHEEL.launchConfetti(false);
 
@@ -2870,62 +2909,302 @@
     el.customAudioDot.classList.toggle('hidden', info.count === 0);
   }
 
+  function syncAudioEngineFromBank() {
+    state.audioBankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    STORAGE.saveCustomAudio(state.audioBankState);
+    if (AUDIO.loadCustomAudioMap) {
+      AUDIO.loadCustomAudioMap(STORAGE.resolveAssignedAudioMap(state.audioBankState));
+    }
+    updateCustomAudioDotUI();
+    if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) {
+      renderCustomAudioModal();
+    }
+  }
+
+  function addSoundToBank(name, dataUrl, assignSlot) {
+    const clean = STORAGE.sanitizeAudioDataUrl(dataUrl);
+    if (!clean) return { ok: false, reason: 'invalid' };
+    state.audioBankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    if (state.audioBankState.bank.length >= (STORAGE.MAX_AUDIO_BANK_ITEMS || 16)) {
+      return { ok: false, reason: 'limit' };
+    }
+    const item = {
+      id: 'snd_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+      name: String(name || 'Audio personalizado').trim().slice(0, 48) || 'Audio personalizado',
+      dataUrl: clean,
+      createdAt: Date.now(),
+    };
+    state.audioBankState.bank.unshift(item);
+    if (assignSlot && ['tick', 'win', 'complete'].includes(assignSlot)) {
+      state.audioBankState.assigned[assignSlot] = item.id;
+    }
+    syncAudioEngineFromBank();
+    return { ok: true, item };
+  }
+
+  function assignBankSound(slot, soundId) {
+    if (!['tick', 'win', 'complete'].includes(slot)) return false;
+    state.audioBankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    if (!soundId) {
+      state.audioBankState.assigned[slot] = null;
+    } else if (state.audioBankState.bank.some((b) => b.id === soundId)) {
+      state.audioBankState.assigned[slot] = soundId;
+    } else {
+      return false;
+    }
+    syncAudioEngineFromBank();
+    return true;
+  }
+
+  function deleteBankSound(soundId) {
+    state.audioBankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    const idx = state.audioBankState.bank.findIndex((b) => b.id === soundId);
+    if (idx === -1) return false;
+    state.audioBankState.bank.splice(idx, 1);
+    ['tick', 'win', 'complete'].forEach((s) => {
+      if (state.audioBankState.assigned[s] === soundId) {
+        state.audioBankState.assigned[s] = null;
+      }
+    });
+    syncAudioEngineFromBank();
+    return true;
+  }
+
   function setCustomAudioSlot(slot, name, dataUrl) {
     if (!['tick', 'win', 'complete'].includes(slot)) return false;
-    const clean = STORAGE.sanitizeAudioDataUrl(dataUrl);
-    if (!clean) return false;
-    const entry = { name: String(name || 'Audio personalizado').slice(0, 48), dataUrl: clean };
-    state.customAudio[slot] = entry;
-    STORAGE.saveCustomAudio(state.customAudio);
-    if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(slot, entry);
-    updateCustomAudioDotUI();
-    if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) renderCustomAudioModal();
-    return true;
+    return addSoundToBank(name, dataUrl, slot).ok;
   }
 
   function clearCustomAudioSlot(slot) {
-    if (!['tick', 'win', 'complete'].includes(slot)) return false;
-    state.customAudio[slot] = null;
-    STORAGE.saveCustomAudio(state.customAudio);
-    if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(slot, null);
-    updateCustomAudioDotUI();
-    if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) renderCustomAudioModal();
-    return true;
+    return assignBankSound(slot, null);
   }
 
   function clearAllCustomAudio() {
-    ['tick', 'win', 'complete'].forEach((s) => {
-      state.customAudio[s] = null;
-      if (AUDIO.setCustomAudio) AUDIO.setCustomAudio(s, null);
-    });
-    STORAGE.saveCustomAudio(state.customAudio);
-    updateCustomAudioDotUI();
-    renderCustomAudioModal();
-    showToast('Audios restaurados al sintetizador.');
+    state.audioBankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    state.audioBankState.assigned = { tick: null, win: null, complete: null };
+    syncAudioEngineFromBank();
+    showToast('Todos los eventos usan ahora el sintetizador (tu banco sigue intacto).');
   }
 
   function renderCustomAudioModal() {
-    if (!el.customAudioSlotsList) return;
-    const meta = [
-      { id: 'tick', title: 'Clic de pivote (tick)', desc: 'Sonido corto al cruzar cada opción (máx. 0.35s).' },
-      { id: 'win', title: 'Ganador de giro', desc: 'Se reproduce cuando sale una opción (máx. 6s).' },
-      { id: 'complete', title: 'Fanfarria final', desc: 'Se reproduce al terminar el sorteo completo (máx. 8s).' },
-    ];
-    el.customAudioSlotsList.innerHTML = meta.map((m) => {
-      const entry = state.customAudio && state.customAudio[m.id];
-      const active = Boolean(entry && entry.dataUrl);
-      return `<div class="ruleta-audio-slot">
-        <div class="min-w-0 flex-1">
-          <p class="text-xs font-extrabold text-white">${escapeHtml(m.title)}</p>
-          <p class="text-[11px] ${active ? 'text-cyan-300 font-semibold' : 'text-slate-400'} truncate">${active ? 'Activo: ' + escapeHtml(entry.name) : escapeHtml(m.desc)}</p>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" data-audio-upload="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-100 text-[11px] font-bold transition">Subir</button>
-          <button type="button" data-audio-test="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold transition">Probar</button>
-          ${active ? `<button type="button" data-audio-clear="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-200 text-[11px] font-bold transition">Restaurar</button>` : ''}
-        </div>
-      </div>`;
-    }).join('');
+    const bankState = STORAGE.normalizeAudioBankState(state.audioBankState);
+    const bank = bankState.bank;
+    const assigned = bankState.assigned;
+
+    if (el.customAudioSlotsList) {
+      const meta = [
+        { id: 'tick', title: 'Clic de pivote (tick)' },
+        { id: 'win', title: 'Ganador de giro' },
+        { id: 'complete', title: 'Fanfarria final' },
+      ];
+      el.customAudioSlotsList.innerHTML = meta.map((m) => {
+        const curId = assigned[m.id] || '';
+        const options = ['<option value="">Sintetizador predeterminado</option>']
+          .concat(bank.map((b) => `<option value="${escapeHtml(b.id)}"${b.id === curId ? ' selected' : ''}>${escapeHtml(b.name)}</option>`))
+          .join('');
+        return `<div class="ruleta-audio-slot">
+          <div class="min-w-[140px] flex-1">
+            <p class="text-xs font-extrabold text-white mb-1">${escapeHtml(m.title)}</p>
+            <select data-slot-select="${m.id}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-[11px] font-semibold text-cyan-100 cursor-pointer">${options}</select>
+          </div>
+          <button type="button" data-audio-test="${m.id}" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold transition shrink-0">Probar</button>
+        </div>`;
+      }).join('');
+    }
+
+    if (el.audioBankCount) {
+      el.audioBankCount.textContent = `${bank.length} / ${STORAGE.MAX_AUDIO_BANK_ITEMS || 16}`;
+    }
+    if (el.audioBankEmpty) {
+      el.audioBankEmpty.classList.toggle('hidden', bank.length > 0);
+    }
+    if (el.customAudioBankList) {
+      el.customAudioBankList.innerHTML = bank.map((b) => {
+        const onTick = assigned.tick === b.id;
+        const onWin = assigned.win === b.id;
+        const onComp = assigned.complete === b.id;
+        return `<div class="ruleta-bank-item">
+          <span class="text-xs font-bold text-slate-100 truncate flex-1 min-w-[120px]">${escapeHtml(b.name)}</span>
+          <div class="flex flex-wrap items-center gap-1 shrink-0">
+            <button type="button" data-bank-assign="tick:${escapeHtml(b.id)}" class="ruleta-slot-chip${onTick ? ' is-on' : ''}">Clic</button>
+            <button type="button" data-bank-assign="win:${escapeHtml(b.id)}" class="ruleta-slot-chip${onWin ? ' is-on' : ''}">Ganador</button>
+            <button type="button" data-bank-assign="complete:${escapeHtml(b.id)}" class="ruleta-slot-chip${onComp ? ' is-on' : ''}">Final</button>
+            <button type="button" data-bank-play="${escapeHtml(b.id)}" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 text-[10px] font-bold transition">Probar</button>
+            <button type="button" data-bank-del="${escapeHtml(b.id)}" class="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-200 text-[10px] font-bold transition">Borrar</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  // =========================================================================
+  // 9D. SALAS EN VIVO SINCRONIZADAS PARA ESPECTADORES (v4.0)
+  // =========================================================================
+
+  function getLiveSpectatorUrl(code) {
+    const clean = STORAGE.sanitizeRoomCode(code);
+    if (!clean) return '';
+    try {
+      const base = new URL('./live.html', window.location.href);
+      base.searchParams.set('room', clean);
+      return base.toString();
+    } catch (_) {
+      return `./live.html?room=${encodeURIComponent(clean)}`;
+    }
+  }
+
+  function updateLiveHostIndicator() {
+    if (el.liveHostDot) {
+      el.liveHostDot.classList.toggle('hidden', !state.liveRoom.active);
+    }
+  }
+
+  async function pushLiveRoomToCloud(code, payload) {
+    if (!isAdminMode() || !window.RDEV_CLOUD || !window.RDEV_CLOUD.isConfigured() || typeof fetch !== 'function') {
+      return { ok: false, skipped: true };
+    }
+    try {
+      const res = await fetch(window.RDEV_CLOUD.CLOUD_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'room_save',
+          roomCode: code,
+          user: window.RDEV_CLOUD.getAdminUser(),
+          password: window.RDEV_CLOUD.getSavedPassword(),
+          data: payload,
+        }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (json && json.ok) {
+        state.liveRoom.lastSyncAt = Date.now();
+        state.liveRoom.lastError = '';
+        if (el.liveRoomSyncNote) el.liveRoomSyncNote.textContent = 'Sincronizado en Google Sheets · ' + getTimeStr();
+        return { ok: true };
+      }
+      state.liveRoom.lastError = (json && json.error) || 'Error al sincronizar';
+      if (el.liveRoomSyncNote) el.liveRoomSyncNote.textContent = state.liveRoom.lastError;
+      return { ok: false, error: state.liveRoom.lastError };
+    } catch (err) {
+      state.liveRoom.lastError = String((err && err.message) || err);
+      if (el.liveRoomSyncNote) el.liveRoomSyncNote.textContent = 'Solo local (error de red)';
+      return { ok: false, error: state.liveRoom.lastError };
+    }
+  }
+
+  function broadcastLiveRoom(spinEvent, immediate = false) {
+    if (!state.liveRoom.active || !state.liveRoom.code) return false;
+    const code = state.liveRoom.code;
+    const payload = STORAGE.buildLiveRoomPayload(state, code, spinEvent);
+    STORAGE.saveLocalLiveRoom(code, payload);
+    if (state.liveRoom.channel) {
+      try { state.liveRoom.channel.postMessage(payload); } catch (_) {}
+    }
+    if (isAdminMode()) {
+      if (state.liveRoom.pushTimer) {
+        clearTimeout(state.liveRoom.pushTimer);
+        state.liveRoom.pushTimer = null;
+      }
+      if (immediate) {
+        pushLiveRoomToCloud(code, payload);
+      } else {
+        state.liveRoom.pushTimer = setTimeout(() => {
+          state.liveRoom.pushTimer = null;
+          if (state.liveRoom.active && state.liveRoom.code === code) {
+            pushLiveRoomToCloud(code, STORAGE.buildLiveRoomPayload(state, code, null));
+          }
+        }, 550);
+      }
+    } else if (el.liveRoomSyncNote) {
+      el.liveRoomSyncNote.textContent = 'Sincronizado local · ' + getTimeStr();
+    }
+    return true;
+  }
+
+  function startLiveRoom(rawCode) {
+    const code = STORAGE.sanitizeRoomCode(rawCode || state.liveRoom.code || STORAGE.generateRoomCode());
+    if (!code) return { ok: false, reason: 'invalid' };
+    if (state.liveRoom.channel) {
+      try { state.liveRoom.channel.close(); } catch (_) {}
+      state.liveRoom.channel = null;
+    }
+    state.liveRoom.code = code;
+    state.liveRoom.active = true;
+    state.liveRoom.lastError = '';
+    if (typeof BroadcastChannel === 'function') {
+      try { state.liveRoom.channel = new BroadcastChannel('rdev_ruleta_live_' + code); } catch (_) {}
+    }
+    updateLiveHostIndicator();
+    broadcastLiveRoom(null, true);
+    renderLiveRoomModal();
+    return { ok: true, code, url: getLiveSpectatorUrl(code) };
+  }
+
+  function stopLiveRoom() {
+    if (state.liveRoom.pushTimer) {
+      clearTimeout(state.liveRoom.pushTimer);
+      state.liveRoom.pushTimer = null;
+    }
+    if (state.liveRoom.channel) {
+      try { state.liveRoom.channel.close(); } catch (_) {}
+      state.liveRoom.channel = null;
+    }
+    state.liveRoom.active = false;
+    updateLiveHostIndicator();
+    renderLiveRoomModal();
+    return true;
+  }
+
+  function renderLiveRoomModal() {
+    const active = state.liveRoom.active;
+    const code = state.liveRoom.code || (el.liveRoomCodeInput && el.liveRoomCodeInput.value) || '';
+    if (el.liveRoomCodeInput && code && el.liveRoomCodeInput.value !== code) {
+      el.liveRoomCodeInput.value = code;
+    }
+    if (el.liveRoomStatusPill) {
+      if (active) {
+        el.liveRoomStatusPill.innerHTML = `<span class="ruleta-live-dot animate-pulse"></span><span>EN VIVO · Sala ${escapeHtml(state.liveRoom.code)}</span>`;
+        el.liveRoomStatusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[11px] font-extrabold';
+      } else {
+        el.liveRoomStatusPill.textContent = 'Transmisión inactiva';
+        el.liveRoomStatusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[11px] font-extrabold';
+      }
+    }
+    if (el.liveRoomToggleBtn) {
+      el.liveRoomToggleBtn.textContent = active ? 'Detener transmisión' : 'Iniciar sala en vivo';
+      el.liveRoomToggleBtn.className = active
+        ? 'w-full py-2.5 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-100 text-xs sm:text-sm font-black transition active:scale-[0.98]'
+        : 'w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 text-xs sm:text-sm font-black transition active:scale-[0.98]';
+    }
+    if (el.liveRoomShareBox) {
+      const showShare = Boolean(active && state.liveRoom.code);
+      el.liveRoomShareBox.classList.toggle('hidden', !showShare);
+      if (showShare) {
+        const url = getLiveSpectatorUrl(state.liveRoom.code);
+        if (el.liveRoomUrlInput) el.liveRoomUrlInput.value = url;
+        if (el.liveRoomOpenLink) el.liveRoomOpenLink.setAttribute('href', url);
+      }
+    }
+    if (el.liveRoomAuthHint) {
+      el.liveRoomAuthHint.classList.toggle('hidden', isAdminMode());
+    }
+  }
+
+  function openLiveRoomModal() {
+    if (!el.liveRoomModal) return;
+    if (!state.liveRoom.code) {
+      state.liveRoom.code = STORAGE.generateRoomCode();
+    }
+    renderLiveRoomModal();
+    el.liveRoomModal.classList.remove('hidden');
+    el.liveRoomModal.classList.add('flex');
+  }
+
+  function closeLiveRoomModal() {
+    if (!el.liveRoomModal) return;
+    el.liveRoomModal.classList.add('hidden');
+    el.liveRoomModal.classList.remove('flex');
   }
 
   function openCustomAudioModal() {
@@ -3757,52 +4036,118 @@
       });
     }
 
-    // Audios personalizados
+    // Banco de sonidos y eventos (v4.0)
     if (el.openAudioCustomBtn) el.openAudioCustomBtn.addEventListener('click', openCustomAudioModal);
     if (el.customAudioCloseX) el.customAudioCloseX.addEventListener('click', closeCustomAudioModal);
     if (el.customAudioDoneBtn) el.customAudioDoneBtn.addEventListener('click', closeCustomAudioModal);
     if (el.customAudioResetAllBtn) el.customAudioResetAllBtn.addEventListener('click', clearAllCustomAudio);
+    if (el.audioBankUploadBtn && el.customAudioFile) {
+      el.audioBankUploadBtn.addEventListener('click', () => {
+        el.customAudioFile.value = '';
+        el.customAudioFile.click();
+      });
+    }
     if (el.customAudioSlotsList) {
+      el.customAudioSlotsList.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-slot-select]');
+        if (!sel) return;
+        assignBankSound(sel.getAttribute('data-slot-select'), sel.value || null);
+      });
       el.customAudioSlotsList.addEventListener('click', (e) => {
-        const up = e.target.closest('[data-audio-upload]');
-        if (up && el.customAudioFile) {
-          state.pendingAudioSlot = up.getAttribute('data-audio-upload');
-          el.customAudioFile.value = '';
-          el.customAudioFile.click();
-          return;
-        }
         const tst = e.target.closest('[data-audio-test]');
-        if (tst && AUDIO.previewSlot) {
-          AUDIO.previewSlot(tst.getAttribute('data-audio-test'));
+        if (tst && AUDIO.previewSlot) AUDIO.previewSlot(tst.getAttribute('data-audio-test'));
+      });
+    }
+    if (el.customAudioBankList) {
+      el.customAudioBankList.addEventListener('click', (e) => {
+        const asg = e.target.closest('[data-bank-assign]');
+        if (asg) {
+          const [slot, id] = asg.getAttribute('data-bank-assign').split(':');
+          const cur = state.audioBankState.assigned[slot];
+          assignBankSound(slot, cur === id ? null : id);
           return;
         }
-        const clr = e.target.closest('[data-audio-clear]');
-        if (clr) {
-          clearCustomAudioSlot(clr.getAttribute('data-audio-clear'));
-          showToast('Audio restaurado al sintetizador.');
+        const ply = e.target.closest('[data-bank-play]');
+        if (ply && AUDIO.previewDataUrl) {
+          const found = state.audioBankState.bank.find((b) => b.id === ply.getAttribute('data-bank-play'));
+          if (found) AUDIO.previewDataUrl(found.dataUrl, 5);
+          return;
+        }
+        const del = e.target.closest('[data-bank-del]');
+        if (del) {
+          deleteBankSound(del.getAttribute('data-bank-del'));
+          showToast('Audio eliminado del banco.');
         }
       });
     }
     if (el.customAudioFile) {
       el.customAudioFile.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        const slot = state.pendingAudioSlot;
-        state.pendingAudioSlot = null;
-        if (!file || !slot) return;
-        if (file.size > 650 * 1024) {
-          showToast('El audio supera el límite de 650 KB.');
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (setCustomAudioSlot(slot, file.name, reader.result)) {
-            AUDIO.previewSlot && AUDIO.previewSlot(slot);
-            showToast(`Audio cargado: ${file.name}`);
-          } else {
-            showToast('Formato de audio no compatible.');
+        const files = Array.from((e.target.files || []));
+        if (!files.length) return;
+        const assignSlot = (el.audioUploadAssign && el.audioUploadAssign.value) || '';
+        files.forEach((file, idx) => {
+          if (file.size > 650 * 1024) {
+            showToast(`"${file.name}" supera el límite de 650 KB.`);
+            return;
           }
-        };
-        reader.readAsDataURL(file);
+          const reader = new FileReader();
+          reader.onload = () => {
+            const res = addSoundToBank(file.name, reader.result, idx === 0 ? assignSlot : '');
+            if (res.ok) {
+              if (idx === 0 && assignSlot && AUDIO.previewSlot) AUDIO.previewSlot(assignSlot);
+              showToast(`Guardado en banco: ${file.name}`);
+            } else if (res.reason === 'limit') {
+              showToast(`Banco lleno (máx. ${STORAGE.MAX_AUDIO_BANK_ITEMS || 16} clips).`);
+            } else {
+              showToast(`Formato no compatible: ${file.name}`);
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+    }
+
+    // Sala en vivo (v4.0)
+    if (el.openLiveBtn) el.openLiveBtn.addEventListener('click', openLiveRoomModal);
+    if (el.liveRoomCloseX) el.liveRoomCloseX.addEventListener('click', closeLiveRoomModal);
+    if (el.liveRoomDoneBtn) el.liveRoomDoneBtn.addEventListener('click', closeLiveRoomModal);
+    if (el.liveRoomGenBtn) {
+      el.liveRoomGenBtn.addEventListener('click', () => {
+        const next = STORAGE.generateRoomCode();
+        state.liveRoom.code = next;
+        if (el.liveRoomCodeInput) el.liveRoomCodeInput.value = next;
+        if (state.liveRoom.active) startLiveRoom(next);
+        else renderLiveRoomModal();
+      });
+    }
+    if (el.liveRoomToggleBtn) {
+      el.liveRoomToggleBtn.addEventListener('click', () => {
+        if (state.liveRoom.active) {
+          stopLiveRoom();
+          showToast('Transmisión detenida.');
+        } else {
+          const raw = el.liveRoomCodeInput ? el.liveRoomCodeInput.value : '';
+          const res = startLiveRoom(raw || STORAGE.generateRoomCode());
+          if (res.ok) showToast(`Sala en vivo iniciada: ${res.code}`);
+          else showToast('Código inválido (4 a 12 letras o números).');
+        }
+      });
+    }
+    if (el.liveRoomCopyBtn) {
+      el.liveRoomCopyBtn.addEventListener('click', async () => {
+        const url = getLiveSpectatorUrl(state.liveRoom.code);
+        const ok = await STORAGE.copyTextReliable(url);
+        showToast(ok ? 'Enlace de sala en vivo copiado.' : 'No se pudo copiar el enlace.');
+      });
+    }
+    if (el.liveRoomLoginBtn) {
+      el.liveRoomLoginBtn.addEventListener('click', () => {
+        if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.openAuthModal === 'function') {
+          window.RDEV_CLOUD.openAuthModal(() => {
+            renderLiveRoomModal();
+            if (state.liveRoom.active) broadcastLiveRoom(null, true);
+          });
+        }
       });
     }
 
@@ -4080,7 +4425,8 @@
           el.completeModal.classList.contains('hidden') &&
           el.presetsModal.classList.contains('hidden') &&
           (!el.themeModal || el.themeModal.classList.contains('hidden')) &&
-          (!el.customAudioModal || el.customAudioModal.classList.contains('hidden'))
+          (!el.customAudioModal || el.customAudioModal.classList.contains('hidden')) &&
+          (!el.liveRoomModal || el.liveRoomModal.classList.contains('hidden'))
         ) {
           e.preventDefault();
           startSpin('all');
@@ -4088,6 +4434,8 @@
       } else if (e.key === 'Escape') {
         if (!el.preSpinModal.classList.contains('hidden')) {
           closePreSpinModal();
+        } else if (el.liveRoomModal && !el.liveRoomModal.classList.contains('hidden')) {
+          closeLiveRoomModal();
         } else if (el.customAudioModal && !el.customAudioModal.classList.contains('hidden')) {
           closeCustomAudioModal();
         } else if (el.themeModal && !el.themeModal.classList.contains('hidden')) {
@@ -4135,8 +4483,8 @@
 
   function init() {
     STORAGE.loadStateInto(state, AUDIO.VALID_SOUND_THEMES);
-    state.customAudio = STORAGE.loadCustomAudio ? STORAGE.loadCustomAudio() : { tick: null, win: null, complete: null };
-    if (AUDIO.loadCustomAudioMap) AUDIO.loadCustomAudioMap(state.customAudio);
+    state.audioBankState = STORAGE.loadCustomAudio ? STORAGE.loadCustomAudio() : STORAGE.normalizeAudioBankState(null);
+    if (AUDIO.loadCustomAudioMap) AUDIO.loadCustomAudioMap(STORAGE.resolveAssignedAudioMap(state.audioBankState));
 
     // Si la URL trae un enlace directo compartido (#rdev=...), aplicarlo al instante
     const sharedCfg = STORAGE.readShareHash();
@@ -4225,6 +4573,12 @@
     runMonteCarloSim,
     setCustomAudioSlot,
     clearCustomAudioSlot,
+    addSoundToBank,
+    assignBankSound,
+    deleteBankSound,
+    startLiveRoom,
+    stopLiveRoom,
+    broadcastLiveRoom,
     switchTab,
     addCustomColor,
     removeCustomColor,
