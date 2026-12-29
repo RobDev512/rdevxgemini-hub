@@ -2558,7 +2558,7 @@
       const dadoDef = Array.isArray(DEFAULT_PROJECTS)
         ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_dado3d')
         : null;
-      if (dadoDef && (!dado3d.version || dado3d.version === 'v0.1' || dado3d.version === 'v1.0')) {
+      if (dadoDef && (!dado3d.version || dado3d.version === 'v0.1' || dado3d.version === 'v1.0' || dado3d.version === 'v1.1')) {
         dado3d.version = dadoDef.version;
         dado3d.description = dadoDef.description;
         dado3d.tags = cloneDeep(dadoDef.tags);
@@ -2566,7 +2566,7 @@
         changed = true;
       }
       if (Array.isArray(dado3d.versions)) {
-        ['v1.1'].forEach((verTag) => {
+        ['v1.1', 'v1.2'].forEach((verTag) => {
           const vNode = dado3d.versions.find((v) => v && v.ver === verTag);
           if (vNode && vNode.status !== 'done') {
             vNode.status = 'done';

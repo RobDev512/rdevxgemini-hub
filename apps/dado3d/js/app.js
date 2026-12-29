@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.1 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
- * - Dados 3D interactivos (D4..D20, hasta 12, modificador, ventaja/desventaja)
+ * DADO 3D & RETOS v1.2 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * - Dados 3D interactivos (D4..D20, hasta 12, modificador -99..+99)
+ * - Macros RPG: parser de fórmulas, ventaja/desventaja, kh/kl, críticos y CD
  * - 6 materiales/skins PBR (madera, cristal, metal, neón, mármol, clásico) y 6 tapetes 3D
  * - Gestión de turnos, puntajes, iniciativa automática y packs de retos
  * - Historial con estadísticas, WhatsApp, JSON y Auto-Sync Admin (App_dado3d)
@@ -12,6 +13,7 @@
 
   const AUDIO = window.DADO_AUDIO;
   const SKINS = window.DADO_SKINS;
+  const MACROS = window.DADO_MACROS;
   const ENGINE = window.DADO_ENGINE;
   const STORAGE = window.DADO_STORAGE;
   const MAX_DICE = 12;
@@ -22,6 +24,13 @@
   let lastRollEntry = null;
   let lastTurnRollContext = null;
   let isBusy = false;
+  let macroCatFilter = 'all';
+  let macroDraft = {
+    cat: 'ataque',
+    mode: 'normal',
+    critThreshold: 20,
+    critRule: 'standard',
+  };
 
   const el = {
     editableTitle: document.getElementById('editable-title'),
@@ -54,8 +63,13 @@
     trayFormulaLabel: document.getElementById('tray-formula-label'),
     dicePickerGrid: document.getElementById('dice-picker-grid'),
     trayPillsWrap: document.getElementById('tray-pills-wrap'),
+    quickMacrosBar: document.getElementById('quick-macros-bar'),
+    quickNewMacroBtn: document.getElementById('quick-new-macro-btn'),
+    quickOpenMacrosBtn: document.getElementById('quick-open-macros-btn'),
+    modDec5Btn: document.getElementById('mod-dec5-btn'),
     modDecBtn: document.getElementById('mod-dec-btn'),
     modIncBtn: document.getElementById('mod-inc-btn'),
+    modInc5Btn: document.getElementById('mod-inc5-btn'),
     modValue: document.getElementById('mod-value'),
     d20ModeWrap: document.getElementById('d20-mode-wrap'),
     clearTrayBtn: document.getElementById('clear-tray-btn'),
@@ -63,11 +77,47 @@
     rollBtn: document.getElementById('roll-btn'),
 
     tabTurnsBtn: document.getElementById('tab-turns-btn'),
+    tabMacrosBtn: document.getElementById('tab-macros-btn'),
     tabChallengesBtn: document.getElementById('tab-challenges-btn'),
     tabHistoryBtn: document.getElementById('tab-history-btn'),
     panelTurns: document.getElementById('panel-turns'),
+    panelMacros: document.getElementById('panel-macros'),
     panelChallenges: document.getElementById('panel-challenges'),
     panelHistory: document.getElementById('panel-history'),
+
+    formulaForm: document.getElementById('formula-form'),
+    formulaInput: document.getElementById('formula-input'),
+    formulaSaveBtn: document.getElementById('formula-save-btn'),
+    formulaPreview: document.getElementById('formula-preview'),
+    rpgCritThresholdRow: document.getElementById('rpg-crit-threshold-row'),
+    rpgCritRuleRow: document.getElementById('rpg-crit-rule-row'),
+    dcDecBtn: document.getElementById('dc-dec-btn'),
+    dcValue: document.getElementById('dc-value'),
+    dcIncBtn: document.getElementById('dc-inc-btn'),
+    dcClearBtn: document.getElementById('dc-clear-btn'),
+    resetMacrosBtn: document.getElementById('reset-macros-btn'),
+    newMacroBtn: document.getElementById('new-macro-btn'),
+    macroCatFilterRow: document.getElementById('macro-cat-filter-row'),
+    macrosList: document.getElementById('macros-list'),
+    macrosEmpty: document.getElementById('macros-empty'),
+
+    macroModal: document.getElementById('macro-modal'),
+    macroModalTitle: document.getElementById('macro-modal-title'),
+    macroCloseX: document.getElementById('macro-close-x'),
+    macroCancelBtn: document.getElementById('macro-cancel-btn'),
+    macroForm: document.getElementById('macro-form'),
+    macroIdInput: document.getElementById('macro-id-input'),
+    macroNameInput: document.getElementById('macro-name-input'),
+    macroFormulaInput: document.getElementById('macro-formula-input'),
+    macroFormulaFeedback: document.getElementById('macro-formula-feedback'),
+    macroModalCatRow: document.getElementById('macro-modal-cat-row'),
+    macroModalModeRow: document.getElementById('macro-modal-mode-row'),
+    macroKeepCountWrap: document.getElementById('macro-keep-count-wrap'),
+    macroKeepCountInput: document.getElementById('macro-keep-count-input'),
+    macroModalCritRow: document.getElementById('macro-modal-crit-row'),
+    macroModalRuleRow: document.getElementById('macro-modal-rule-row'),
+    macroDcInput: document.getElementById('macro-dc-input'),
+    macroPinnedToggle: document.getElementById('macro-pinned-toggle'),
 
     currentPlayerName: document.getElementById('current-player-name'),
     nextTurnBtn: document.getElementById('next-turn-btn'),
@@ -175,11 +225,17 @@
       .sort(function (a, b) { return a - b; })
       .map(function (s) { return counts[s] + '× ' + s + ' caras'; });
     let txt = parts.join(' + ') || '1× 6 caras';
-    if (state.tray.length === 1 && state.tray[0] === 20 && state.d20Mode !== 'normal') {
-      txt = state.d20Mode === 'adv' ? '2× 20 caras (Ventaja)' : '2× 20 caras (Desventaja)';
+    if (state.tray.length === 1 && (state.d20Mode === 'adv' || state.d20Mode === 'dis')) {
+      txt = '2× ' + state.tray[0] + ' caras (' + (state.d20Mode === 'adv' ? 'Ventaja' : 'Desventaja') + ')';
+    } else if (state.d20Mode === 'kh' && state.tray.length >= 2) {
+      txt += ' (Mejores ' + (state.keepCount || 1) + ')';
+    } else if (state.d20Mode === 'kl' && state.tray.length >= 2) {
+      txt += ' (Menores ' + (state.keepCount || 1) + ')';
     }
     if (state.modifier > 0) txt += ' +' + state.modifier;
     else if (state.modifier < 0) txt += ' ' + state.modifier;
+    if (state.critThreshold && state.critThreshold < 20) txt += ' · Crit ' + state.critThreshold + '+';
+    if (state.targetDC) txt += ' · CD ' + state.targetDC;
     return txt;
   }
 
@@ -203,15 +259,17 @@
     activeTab = tab;
     const map = [
       { id: 'turns', btn: el.tabTurnsBtn, panel: el.panelTurns },
+      { id: 'macros', btn: el.tabMacrosBtn, panel: el.panelMacros },
       { id: 'challenges', btn: el.tabChallengesBtn, panel: el.panelChallenges },
       { id: 'history', btn: el.tabHistoryBtn, panel: el.panelHistory },
     ];
     map.forEach(function (t) {
+      if (!t.btn || !t.panel) return;
       const on = t.id === tab;
       t.panel.classList.toggle('hidden', !on);
       t.btn.className = on
-        ? 'py-2 rounded-xl text-xs font-extrabold transition bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow'
-        : 'py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white';
+        ? 'py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow'
+        : 'py-2 rounded-xl text-[11px] sm:text-xs font-bold transition text-slate-400 hover:text-white';
     });
   }
 
@@ -219,13 +277,21 @@
     el.trayFormulaLabel.textContent = formatFormula();
     el.modValue.textContent = state.modifier > 0 ? '+' + state.modifier : String(state.modifier);
 
-    const isSingleD20 = state.tray.length === 1 && state.tray[0] === 20;
-    el.d20ModeWrap.classList.toggle('hidden', !isSingleD20);
+    const isSingleDie = state.tray.length === 1;
+    const isKeepMode = (state.d20Mode === 'kh' || state.d20Mode === 'kl') && state.tray.length >= 2;
+    el.d20ModeWrap.classList.toggle('hidden', !isSingleDie && !isKeepMode);
     el.d20ModeWrap.querySelectorAll('[data-d20-mode]').forEach(function (btn) {
-      const active = btn.getAttribute('data-d20-mode') === state.d20Mode;
-      btn.className = active
+      const m = btn.getAttribute('data-d20-mode');
+      if (m === 'adv' || m === 'dis') btn.classList.toggle('hidden', !isSingleDie);
+      if (m === 'kh' || m === 'kl') {
+        btn.classList.toggle('hidden', !isKeepMode || state.d20Mode !== m);
+        if (m === 'kh') btn.textContent = 'Mejores ' + (state.keepCount || 1);
+        if (m === 'kl') btn.textContent = 'Menores ' + (state.keepCount || 1);
+      }
+      const active = m === state.d20Mode;
+      btn.className = (btn.classList.contains('hidden') ? 'hidden ' : '') + (active
         ? 'px-2 py-1 rounded-lg text-[10px] font-extrabold transition bg-rose-500/25 border border-rose-400/45 text-rose-200'
-        : 'px-2 py-1 rounded-lg text-[10px] font-bold transition text-slate-400 hover:text-white';
+        : 'px-2 py-1 rounded-lg text-[10px] font-bold transition text-slate-400 hover:text-white');
     });
 
     const counts = {};
@@ -337,28 +403,310 @@
     el.statCrits.textContent = String(crits);
 
     el.historyList.innerHTML = h.map(function (e) {
-      const diceStr = (e.dice || []).map(function (d) { return 'D' + d.sides + ':' + d.value; }).join(' · ');
+      const diceStr = (e.dice || []).map(function (d) {
+        return d.dropped ? ('~D' + d.sides + ':' + d.value + '~') : ('D' + d.sides + ':' + d.value);
+      }).join(' · ');
       const modStr = e.modifier ? (e.modifier > 0 ? ' +' + e.modifier : ' ' + e.modifier) : '';
+      const bonusStr = e.critBonus > 0 ? (' [+' + e.critBonus + ' Crit]') : '';
+      const hasBadges = e.player || e.macroName || e.crit || e.fumble || e.dc || e.challenge;
       return (
         '<div class="p-2.5 rounded-xl bg-slate-900/85 border border-slate-800 space-y-1">' +
           '<div class="flex items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2 min-w-0">' +
               '<span class="text-sm font-black tabular-nums ' + (e.crit ? 'text-emerald-300' : (e.fumble ? 'text-rose-300' : 'text-white')) + '">' + e.total + '</span>' +
-              '<span class="text-[11px] font-semibold text-slate-400 truncate">' + escapeHtml(diceStr + modStr) + '</span>' +
+              '<span class="text-[11px] font-semibold text-slate-400 truncate">' + escapeHtml(diceStr + modStr + bonusStr) + '</span>' +
             '</div>' +
             '<span class="text-[10px] text-slate-500 shrink-0">' + escapeHtml(e.time || '') + '</span>' +
           '</div>' +
-          (e.player || e.challenge
+          (hasBadges
             ? '<div class="flex flex-wrap items-center gap-1.5">' +
                 (e.player ? '<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 text-[9px] font-bold">' + escapeHtml(e.player) + '</span>' : '') +
+                (e.macroName ? '<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[9px] font-bold">' + escapeHtml(e.macroName) + '</span>' : '') +
                 (e.crit ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[9px] font-black uppercase">Crítico</span>' : '') +
                 (e.fumble ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[9px] font-black uppercase">Pifia</span>' : '') +
+                (e.dc ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ' + (e.dcPassed ? 'dc-badge-pass' : 'dc-badge-fail') + '">CD ' + e.dc + ' · ' + escapeHtml(e.dcLabel || (e.dcPassed ? 'ÉXITO' : 'FALLO')) + '</span>' : '') +
                 (e.challenge ? '<span class="text-[10px] text-slate-300 truncate max-w-full">' + escapeHtml(e.challenge) + '</span>' : '') +
               '</div>'
             : '') +
         '</div>'
       );
     }).join('');
+  }
+
+  function renderQuickMacros() {
+    if (!el.quickMacrosBar || !MACROS) return;
+    const pinned = (state.macros || []).filter(function (m) { return m && m.pinned !== false; }).slice(0, 8);
+    if (!pinned.length) {
+      el.quickMacrosBar.innerHTML = '<span class="text-[10px] text-slate-500">Sin macros fijadas. Crea una en la pestaña Macros.</span>';
+      return;
+    }
+    el.quickMacrosBar.innerHTML = pinned.map(function (m) {
+      const cat = MACROS.getCategory(m.cat);
+      const badge = m.mode === 'adv' ? ' · V' : (m.mode === 'dis' ? ' · D' : (m.dc ? (' · CD' + m.dc) : ''));
+      return (
+        '<button type="button" class="quick-macro-chip" data-run-macro="' + escapeHtml(m.id) + '" style="--macro-color:' + cat.color + ';" title="Lanzar ' + escapeHtml(m.name) + ' (' + escapeHtml(m.formula) + ')">' +
+          '<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:' + cat.color + ';"></span>' +
+          '<span>' + escapeHtml(m.name) + '</span>' +
+          '<span class="text-[10px] text-slate-400 font-bold">' + escapeHtml(m.formula + badge) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  function renderRpgRules() {
+    if (!MACROS) return;
+    if (el.rpgCritThresholdRow) {
+      el.rpgCritThresholdRow.innerHTML = MACROS.CRIT_THRESHOLDS.map(function (t) {
+        const active = (state.critThreshold || 20) === t;
+        const label = t === 20 ? '20' : (t + '–20');
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-crit-th="' + t + '">' + label + '</button>';
+      }).join('');
+    }
+    if (el.rpgCritRuleRow) {
+      el.rpgCritRuleRow.innerHTML = MACROS.CRIT_RULES.map(function (r) {
+        const active = (state.critRule || 'standard') === r.id;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-set-crit-rule="' + escapeHtml(r.id) + '" title="' + escapeHtml(r.desc) + '">' + escapeHtml(r.label) + '</button>';
+      }).join('');
+    }
+    if (el.dcValue) {
+      el.dcValue.textContent = state.targetDC ? ('CD ' + state.targetDC) : 'Off';
+    }
+  }
+
+  function renderMacros() {
+    if (!MACROS) return;
+    renderQuickMacros();
+    renderRpgRules();
+
+    if (el.macroCatFilterRow) {
+      const filters = [{ id: 'all', label: 'Todas' }].concat(MACROS.CATEGORIES);
+      el.macroCatFilterRow.innerHTML = filters.map(function (c) {
+        const active = macroCatFilter === c.id;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-filter-macro-cat="' + escapeHtml(c.id) + '">' + escapeHtml(c.label) + '</button>';
+      }).join('');
+    }
+
+    if (!el.macrosList) return;
+    const list = (state.macros || []).filter(function (m) {
+      return macroCatFilter === 'all' || m.cat === macroCatFilter;
+    });
+    if (el.macrosEmpty) el.macrosEmpty.classList.toggle('hidden', list.length > 0);
+    if (!list.length) {
+      el.macrosList.innerHTML = '';
+      return;
+    }
+
+    el.macrosList.innerHTML = list.map(function (m) {
+      const cat = MACROS.getCategory(m.cat);
+      const rule = MACROS.getCritRule(m.critRule);
+      const meta = [m.formula];
+      if (m.mode === 'adv') meta.push('Ventaja');
+      else if (m.mode === 'dis') meta.push('Desventaja');
+      else if (m.mode === 'kh') meta.push('Mejores ' + (m.keepCount || 1));
+      else if (m.mode === 'kl') meta.push('Menores ' + (m.keepCount || 1));
+      if (m.critThreshold && m.critThreshold < 20) meta.push('Crit ' + m.critThreshold + '+');
+      if (m.critRule && m.critRule !== 'standard') meta.push(rule.label);
+      if (m.dc) meta.push('CD ' + m.dc);
+
+      return (
+        '<div class="macro-card space-y-2" style="--macro-color:' + cat.color + ';">' +
+          '<div class="flex items-start justify-between gap-2">' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-center gap-1.5">' +
+                '<span class="w-2 h-2 rounded-full shrink-0" style="background:' + cat.color + ';"></span>' +
+                '<p class="text-xs font-black text-white truncate">' + escapeHtml(m.name) + '</p>' +
+                '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">' + escapeHtml(cat.label) + '</span>' +
+              '</div>' +
+              '<p class="text-[10px] font-semibold text-cyan-200/90 mt-1 truncate">' + escapeHtml(meta.join(' · ')) + '</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-1 shrink-0">' +
+              '<button type="button" data-pin-macro="' + escapeHtml(m.id) + '" class="p-1.5 rounded-lg border text-[10px] font-bold transition ' + (m.pinned ? 'bg-amber-500/20 border-amber-400/45 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-200') + '" title="' + (m.pinned ? 'Quitar de barra rápida' : 'Fijar en barra rápida') + '" aria-label="Fijar macro">' +
+                '<svg class="w-3 h-3 pointer-events-none" viewBox="0 0 24 24" fill="' + (m.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
+              '</button>' +
+              '<button type="button" data-edit-macro="' + escapeHtml(m.id) + '" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition" title="Editar macro" aria-label="Editar macro">' +
+                '<svg class="w-3 h-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+              '</button>' +
+              '<button type="button" data-rm-macro="' + escapeHtml(m.id) + '" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 border border-slate-700 hover:border-rose-400/40 text-slate-400 hover:text-rose-200 transition" title="Eliminar macro" aria-label="Eliminar macro">' +
+                '<svg class="w-3 h-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-1.5">' +
+            '<button type="button" data-run-macro="' + escapeHtml(m.id) + '" class="flex-1 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500/85 to-cyan-500/85 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-[11px] font-black transition active:scale-95">Lanzar</button>' +
+            '<button type="button" data-load-macro="' + escapeHtml(m.id) + '" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold transition">Cargar</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function renderMacroModalPills() {
+    if (!MACROS) return;
+    if (el.macroModalCatRow) {
+      el.macroModalCatRow.innerHTML = MACROS.CATEGORIES.map(function (c) {
+        const active = macroDraft.cat === c.id;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-draft-cat="' + escapeHtml(c.id) + '">' + escapeHtml(c.label) + '</button>';
+      }).join('');
+    }
+    if (el.macroModalModeRow) {
+      el.macroModalModeRow.innerHTML = MACROS.ROLL_MODES.map(function (m) {
+        const active = macroDraft.mode === m.id;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-draft-mode="' + escapeHtml(m.id) + '">' + escapeHtml(m.label) + '</button>';
+      }).join('');
+    }
+    if (el.macroKeepCountWrap) {
+      el.macroKeepCountWrap.classList.toggle('hidden', macroDraft.mode !== 'kh' && macroDraft.mode !== 'kl');
+    }
+    if (el.macroModalCritRow) {
+      el.macroModalCritRow.innerHTML = MACROS.CRIT_THRESHOLDS.map(function (t) {
+        const active = macroDraft.critThreshold === t;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-draft-crit="' + t + '">' + (t === 20 ? '20' : (t + '–20')) + '</button>';
+      }).join('');
+    }
+    if (el.macroModalRuleRow) {
+      el.macroModalRuleRow.innerHTML = MACROS.CRIT_RULES.map(function (r) {
+        const active = macroDraft.critRule === r.id;
+        return '<button type="button" class="rpg-pill-btn' + (active ? ' is-active' : '') + '" data-draft-rule="' + escapeHtml(r.id) + '" title="' + escapeHtml(r.desc) + '">' + escapeHtml(r.label) + '</button>';
+      }).join('');
+    }
+  }
+
+  function updateFormulaFeedback(inputEl, feedbackEl) {
+    if (!inputEl || !feedbackEl || !MACROS) return;
+    const val = inputEl.value.trim();
+    if (!val) {
+      feedbackEl.className = 'text-[10px] font-semibold text-slate-400';
+      feedbackEl.textContent = 'Soporta d4, d6, d8, d10, d12, d20, kh, kl y modificadores (-99 a +99).';
+      return;
+    }
+    const parsed = MACROS.parseFormula(val);
+    if (parsed.ok) {
+      feedbackEl.className = 'text-[10px] font-semibold text-emerald-300';
+      const modeLbl = parsed.mode === 'adv' ? ' · Ventaja' : (parsed.mode === 'dis' ? ' · Desventaja' : ((parsed.mode === 'kh' || parsed.mode === 'kl') ? (' · ' + parsed.mode + parsed.keepCount) : ''));
+      feedbackEl.textContent = 'Válida: ' + parsed.normalized + ' (' + parsed.tray.length + ' dado' + (parsed.tray.length === 1 ? '' : 's') + modeLbl + ')';
+    } else {
+      feedbackEl.className = 'text-[10px] font-semibold text-rose-300';
+      feedbackEl.textContent = parsed.error;
+    }
+  }
+
+  function openMacroModal(macroToEdit, prefillFormula) {
+    if (!el.macroModal || !MACROS) return;
+    const isEdit = Boolean(macroToEdit && macroToEdit.id);
+    if (el.macroModalTitle) el.macroModalTitle.textContent = isEdit ? 'Editar macro RPG' : 'Nueva macro RPG';
+    if (el.macroIdInput) el.macroIdInput.value = isEdit ? macroToEdit.id : '';
+    if (el.macroNameInput) el.macroNameInput.value = isEdit ? macroToEdit.name : '';
+    if (el.macroFormulaInput) {
+      el.macroFormulaInput.value = isEdit ? macroToEdit.formula : (prefillFormula || '1d20+5');
+    }
+    if (el.macroKeepCountInput) {
+      el.macroKeepCountInput.value = String(isEdit ? (macroToEdit.keepCount || 1) : 1);
+    }
+    if (el.macroDcInput) {
+      el.macroDcInput.value = isEdit && macroToEdit.dc ? String(macroToEdit.dc) : '';
+    }
+    if (el.macroPinnedToggle) {
+      el.macroPinnedToggle.checked = isEdit ? (macroToEdit.pinned !== false) : true;
+    }
+    macroDraft = {
+      cat: isEdit ? MACROS.sanitizeCategory(macroToEdit.cat) : 'ataque',
+      mode: isEdit ? MACROS.sanitizeMode(macroToEdit.mode) : 'normal',
+      critThreshold: isEdit ? MACROS.sanitizeCritThreshold(macroToEdit.critThreshold) : (state.critThreshold || 20),
+      critRule: isEdit ? MACROS.sanitizeCritRule(macroToEdit.critRule) : (state.critRule || 'standard'),
+    };
+    if (!isEdit && prefillFormula) {
+      const p = MACROS.parseFormula(prefillFormula);
+      if (p.ok) {
+        macroDraft.mode = p.mode;
+        if (el.macroKeepCountInput) el.macroKeepCountInput.value = String(p.keepCount || 1);
+      }
+    }
+    renderMacroModalPills();
+    updateFormulaFeedback(el.macroFormulaInput, el.macroFormulaFeedback);
+    el.macroModal.classList.remove('hidden');
+    el.macroModal.classList.add('flex');
+    if (el.macroNameInput) setTimeout(function () { el.macroNameInput.focus(); }, 40);
+  }
+
+  function closeMacroModal() {
+    if (!el.macroModal) return;
+    el.macroModal.classList.add('hidden');
+    el.macroModal.classList.remove('flex');
+  }
+
+  function loadMacroToTray(macro) {
+    if (!macro || !MACROS) return;
+    const parsed = MACROS.parseFormula(macro.formula);
+    if (!parsed.ok) {
+      showToast(parsed.error);
+      return;
+    }
+    state.tray = parsed.tray.slice();
+    state.modifier = parsed.modifier;
+    state.d20Mode = macro.mode || parsed.mode || 'normal';
+    state.keepCount = macro.keepCount || parsed.keepCount || 1;
+    state.critThreshold = MACROS.sanitizeCritThreshold(macro.critThreshold);
+    state.critRule = MACROS.sanitizeCritRule(macro.critRule);
+    state.targetDC = MACROS.sanitizeDC(macro.dc);
+    saveState();
+    renderTray();
+    renderMacros();
+    ENGINE.setPreviewDice(state.tray);
+    AUDIO.playClick();
+    showToast('Macro cargada: ' + macro.name);
+  }
+
+  function runMacro(macro) {
+    if (!macro || !MACROS || isBusy) return;
+    const parsed = MACROS.parseFormula(macro.formula);
+    if (!parsed.ok) {
+      showToast(parsed.error);
+      return;
+    }
+    const mode = macro.mode || parsed.mode || 'normal';
+    const keepCount = macro.keepCount || parsed.keepCount || 1;
+    state.tray = parsed.tray.slice();
+    state.modifier = parsed.modifier;
+    state.d20Mode = mode;
+    state.keepCount = keepCount;
+    renderTray();
+    executeRoll({
+      tray: parsed.tray,
+      modifier: parsed.modifier,
+      mode: mode,
+      keepCount: keepCount,
+      critThreshold: MACROS.sanitizeCritThreshold(macro.critThreshold),
+      critRule: MACROS.sanitizeCritRule(macro.critRule),
+      dc: MACROS.sanitizeDC(macro.dc),
+      macroName: macro.name,
+      formula: macro.formula,
+    });
+  }
+
+  function rollFromFormula(expr) {
+    if (!MACROS || isBusy) return;
+    const parsed = MACROS.parseFormula(expr);
+    if (!parsed.ok) {
+      updateFormulaFeedback(el.formulaInput, el.formulaPreview);
+      showToast(parsed.error);
+      return;
+    }
+    state.tray = parsed.tray.slice();
+    state.modifier = parsed.modifier;
+    state.d20Mode = parsed.mode;
+    state.keepCount = parsed.keepCount;
+    renderTray();
+    executeRoll({
+      tray: parsed.tray,
+      modifier: parsed.modifier,
+      mode: parsed.mode,
+      keepCount: parsed.keepCount,
+      critThreshold: state.critThreshold || 20,
+      critRule: state.critRule || 'standard',
+      dc: state.targetDC,
+      macroName: parsed.normalized,
+      formula: parsed.normalized,
+    });
   }
 
   function showChallengeBanner(text) {
@@ -396,53 +744,88 @@
     if (entry.modifier) {
       chips.push('<span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-extrabold text-slate-200 tabular-nums">' + (entry.modifier > 0 ? '+' : '') + entry.modifier + '</span>');
     }
+    if (entry.critBonus > 0) {
+      chips.push('<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 text-[11px] font-black text-emerald-200 tabular-nums">+' + entry.critBonus + ' Crítico</span>');
+    }
     el.hudDiceBreakdown.innerHTML = chips.join('');
 
-    if (entry.crit) {
+    const badges = [];
+    if (entry.macroName) {
+      badges.push(entry.macroName);
+    }
+    if (entry.dc) {
+      const dcCls = entry.dcPassed ? 'dc-badge-pass' : 'dc-badge-fail';
+      el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ' + dcCls;
+      el.hudSpecialBadge.textContent = 'CD ' + entry.dc + ' · ' + (entry.dcLabel || (entry.dcPassed ? 'ÉXITO' : 'FALLO'));
+    } else if (entry.crit) {
       el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 border border-emerald-400/50 text-emerald-200';
-      el.hudSpecialBadge.textContent = '¡Crítico!';
+      el.hudSpecialBadge.textContent = entry.critBonus > 0 ? ('¡Crítico! +' + entry.critBonus) : '¡Crítico!';
     } else if (entry.fumble) {
       el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/20 border border-rose-400/50 text-rose-200';
       el.hudSpecialBadge.textContent = '¡Pifia!';
+    } else if (badges.length) {
+      el.hudSpecialBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 border border-indigo-400/40 text-indigo-200';
+      el.hudSpecialBadge.textContent = badges[0];
     } else {
       el.hudSpecialBadge.className = 'hidden';
     }
   }
 
-  async function executeRoll() {
+  async function executeRoll(overrideSpec) {
     if (isBusy || ENGINE.isRolling()) return;
     AUDIO.unlock();
     isBusy = true;
     el.rollBtn.disabled = true;
     AUDIO.playShake();
 
-    const isD20AdvDis = state.tray.length === 1 && state.tray[0] === 20 && state.d20Mode !== 'normal';
-    const launchSpecs = isD20AdvDis ? [20, 20] : state.tray.slice();
+    const spec = overrideSpec && typeof overrideSpec === 'object' ? {
+      tray: Array.isArray(overrideSpec.tray) && overrideSpec.tray.length ? overrideSpec.tray.slice() : state.tray.slice(),
+      modifier: Number.isFinite(Number(overrideSpec.modifier)) ? Number(overrideSpec.modifier) : state.modifier,
+      mode: overrideSpec.mode || 'normal',
+      keepCount: overrideSpec.keepCount || 1,
+      critThreshold: overrideSpec.critThreshold || state.critThreshold || 20,
+      critRule: overrideSpec.critRule || state.critRule || 'standard',
+      dc: overrideSpec.dc !== undefined ? overrideSpec.dc : state.targetDC,
+      macroName: overrideSpec.macroName || '',
+    } : {
+      tray: state.tray.slice(),
+      modifier: state.modifier,
+      mode: state.d20Mode || 'normal',
+      keepCount: state.keepCount || 1,
+      critThreshold: state.critThreshold || 20,
+      critRule: state.critRule || 'standard',
+      dc: state.targetDC,
+      macroName: '',
+    };
+
+    const launchSpecs = MACROS
+      ? MACROS.buildLaunchSpecs(spec.tray, spec.mode)
+      : ((spec.tray.length === 1 && (spec.mode === 'adv' || spec.mode === 'dis')) ? [spec.tray[0], spec.tray[0]] : spec.tray.slice());
 
     const outcome = await ENGINE.roll(launchSpecs);
     isBusy = false;
     el.rollBtn.disabled = false;
     if (!outcome) return;
 
-    let diceOut = outcome.results.slice();
-    let baseSum = outcome.total;
+    const evaluated = MACROS ? MACROS.evaluateRoll(outcome.results, spec) : {
+      dice: outcome.results.slice(),
+      modifier: spec.modifier,
+      critBonus: 0,
+      total: outcome.total + spec.modifier,
+      crit: false,
+      fumble: false,
+      critRule: 'standard',
+      critThreshold: 20,
+      mode: spec.mode,
+      keepCount: spec.keepCount,
+      dc: null,
+      dcPassed: null,
+      dcLabel: '',
+    };
 
-    if (isD20AdvDis && diceOut.length === 2) {
-      const pickHigh = state.d20Mode === 'adv';
-      const a = diceOut[0].value;
-      const b = diceOut[1].value;
-      const keepIdx = pickHigh ? (a >= b ? 0 : 1) : (a <= b ? 0 : 1);
-      diceOut[keepIdx === 0 ? 1 : 0].dropped = true;
-      baseSum = diceOut[keepIdx].value;
-    }
-
-    const total = baseSum + state.modifier;
-    const keptDice = diceOut.filter(function (d) { return !d.dropped; });
-    const hasD20Nat20 = keptDice.some(function (d) { return d.sides === 20 && d.value === 20; });
-    const hasD20Nat1 = keptDice.some(function (d) { return d.sides === 20 && d.value === 1; });
-    const allMax = keptDice.length >= 2 && keptDice.every(function (d) { return d.value === d.sides; });
-    const crit = hasD20Nat20 || allMax;
-    const fumble = !crit && hasD20Nat1 && keptDice.length === 1;
+    const total = evaluated.total;
+    const crit = evaluated.crit;
+    const fumble = evaluated.fumble;
 
     const playerIdx = state.turnIdx;
     const player = getActivePlayer();
@@ -457,8 +840,17 @@
     const entry = {
       id: 'r_' + Date.now(),
       time: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      dice: diceOut,
-      modifier: state.modifier,
+      dice: evaluated.dice,
+      modifier: evaluated.modifier,
+      critBonus: evaluated.critBonus,
+      critRule: evaluated.critRule,
+      critThreshold: evaluated.critThreshold,
+      mode: evaluated.mode,
+      keepCount: evaluated.keepCount,
+      dc: evaluated.dc,
+      dcPassed: evaluated.dcPassed,
+      dcLabel: evaluated.dcLabel,
+      macroName: spec.macroName,
       total: total,
       player: player ? player.name : '',
       challenge: challengeTxt || '',
@@ -661,6 +1053,7 @@
     updateSoundUI();
     applyAppearanceUI();
     renderTray();
+    renderMacros();
     renderPlayers();
     renderChallenges();
     renderHistory();
@@ -726,18 +1119,34 @@
       AUDIO.playRemove();
     });
 
+    if (el.modDec5Btn) {
+      el.modDec5Btn.addEventListener('click', function () {
+        state.modifier = Math.max(-99, state.modifier - 5);
+        saveState();
+        renderTray();
+        AUDIO.playClick();
+      });
+    }
     el.modDecBtn.addEventListener('click', function () {
-      state.modifier = Math.max(-20, state.modifier - 1);
+      state.modifier = Math.max(-99, state.modifier - 1);
       saveState();
       renderTray();
       AUDIO.playClick();
     });
     el.modIncBtn.addEventListener('click', function () {
-      state.modifier = Math.min(20, state.modifier + 1);
+      state.modifier = Math.min(99, state.modifier + 1);
       saveState();
       renderTray();
       AUDIO.playClick();
     });
+    if (el.modInc5Btn) {
+      el.modInc5Btn.addEventListener('click', function () {
+        state.modifier = Math.min(99, state.modifier + 5);
+        saveState();
+        renderTray();
+        AUDIO.playClick();
+      });
+    }
 
     el.d20ModeWrap.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-d20-mode]');
@@ -753,6 +1162,7 @@
       state.tray = [6];
       state.modifier = 0;
       state.d20Mode = 'normal';
+      state.keepCount = 1;
       saveState();
       renderTray();
       ENGINE.setPreviewDice(state.tray);
@@ -767,7 +1177,7 @@
       });
     });
 
-    el.rollBtn.addEventListener('click', executeRoll);
+    el.rollBtn.addEventListener('click', function () { executeRoll(); });
     el.dismissChallengeBtn.addEventListener('click', function () {
       activeChallenge = null;
       el.arenaChallengeBanner.classList.add('hidden');
@@ -803,8 +1213,231 @@
 
     // Pestañas
     el.tabTurnsBtn.addEventListener('click', function () { setTab('turns'); AUDIO.playClick(); });
+    if (el.tabMacrosBtn) el.tabMacrosBtn.addEventListener('click', function () { setTab('macros'); AUDIO.playClick(); });
     el.tabChallengesBtn.addEventListener('click', function () { setTab('challenges'); AUDIO.playClick(); });
     el.tabHistoryBtn.addEventListener('click', function () { setTab('history'); AUDIO.playClick(); });
+
+    // Barra rápida y panel Macros RPG
+    if (el.quickNewMacroBtn) el.quickNewMacroBtn.addEventListener('click', function () { openMacroModal(null); });
+    if (el.quickOpenMacrosBtn) el.quickOpenMacrosBtn.addEventListener('click', function () { setTab('macros'); AUDIO.playClick(); });
+    if (el.quickMacrosBar) {
+      el.quickMacrosBar.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-run-macro]');
+        if (!btn) return;
+        const m = (state.macros || []).find(function (x) { return x.id === btn.getAttribute('data-run-macro'); });
+        if (m) runMacro(m);
+      });
+    }
+    if (el.formulaInput) {
+      el.formulaInput.addEventListener('input', function () {
+        updateFormulaFeedback(el.formulaInput, el.formulaPreview);
+      });
+    }
+    if (el.formulaForm) {
+      el.formulaForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        rollFromFormula(el.formulaInput ? el.formulaInput.value : '');
+      });
+    }
+    if (el.formulaSaveBtn) {
+      el.formulaSaveBtn.addEventListener('click', function () {
+        openMacroModal(null, el.formulaInput ? el.formulaInput.value.trim() : '');
+      });
+    }
+    if (el.rpgCritThresholdRow) {
+      el.rpgCritThresholdRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-set-crit-th]');
+        if (!btn) return;
+        state.critThreshold = MACROS.sanitizeCritThreshold(btn.getAttribute('data-set-crit-th'));
+        saveState();
+        renderTray();
+        renderRpgRules();
+        AUDIO.playClick();
+      });
+    }
+    if (el.rpgCritRuleRow) {
+      el.rpgCritRuleRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-set-crit-rule]');
+        if (!btn) return;
+        state.critRule = MACROS.sanitizeCritRule(btn.getAttribute('data-set-crit-rule'));
+        saveState();
+        renderRpgRules();
+        AUDIO.playClick();
+      });
+    }
+    if (el.dcDecBtn) {
+      el.dcDecBtn.addEventListener('click', function () {
+        const cur = state.targetDC || 10;
+        state.targetDC = cur <= 1 ? null : cur - 1;
+        saveState();
+        renderTray();
+        renderRpgRules();
+        AUDIO.playClick();
+      });
+    }
+    if (el.dcIncBtn) {
+      el.dcIncBtn.addEventListener('click', function () {
+        const cur = state.targetDC || 9;
+        state.targetDC = Math.min(99, cur + 1);
+        saveState();
+        renderTray();
+        renderRpgRules();
+        AUDIO.playClick();
+      });
+    }
+    if (el.dcClearBtn) {
+      el.dcClearBtn.addEventListener('click', function () {
+        state.targetDC = null;
+        saveState();
+        renderTray();
+        renderRpgRules();
+        AUDIO.playRemove();
+      });
+    }
+    if (el.newMacroBtn) el.newMacroBtn.addEventListener('click', function () { openMacroModal(null); });
+    if (el.resetMacrosBtn) {
+      el.resetMacrosBtn.addEventListener('click', function () {
+        if (!MACROS) return;
+        state.macros = MACROS.getStarterMacros();
+        macroCatFilter = 'all';
+        saveState();
+        renderMacros();
+        AUDIO.playAdd();
+        showToast('Presets RPG restaurados.');
+      });
+    }
+    if (el.macroCatFilterRow) {
+      el.macroCatFilterRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-filter-macro-cat]');
+        if (!btn) return;
+        macroCatFilter = btn.getAttribute('data-filter-macro-cat') || 'all';
+        renderMacros();
+        AUDIO.playClick();
+      });
+    }
+    if (el.macrosList) {
+      el.macrosList.addEventListener('click', function (e) {
+        const runBtn = e.target.closest('[data-run-macro]');
+        if (runBtn) {
+          const m = (state.macros || []).find(function (x) { return x.id === runBtn.getAttribute('data-run-macro'); });
+          if (m) runMacro(m);
+          return;
+        }
+        const loadBtn = e.target.closest('[data-load-macro]');
+        if (loadBtn) {
+          const m = (state.macros || []).find(function (x) { return x.id === loadBtn.getAttribute('data-load-macro'); });
+          if (m) loadMacroToTray(m);
+          return;
+        }
+        const pinBtn = e.target.closest('[data-pin-macro]');
+        if (pinBtn) {
+          const m = (state.macros || []).find(function (x) { return x.id === pinBtn.getAttribute('data-pin-macro'); });
+          if (m) { m.pinned = !m.pinned; saveState(); renderMacros(); AUDIO.playClick(); }
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-macro]');
+        if (editBtn) {
+          const m = (state.macros || []).find(function (x) { return x.id === editBtn.getAttribute('data-edit-macro'); });
+          if (m) openMacroModal(m);
+          return;
+        }
+        const rmBtn = e.target.closest('[data-rm-macro]');
+        if (rmBtn) {
+          const id = rmBtn.getAttribute('data-rm-macro');
+          state.macros = (state.macros || []).filter(function (x) { return x.id !== id; });
+          saveState();
+          renderMacros();
+          AUDIO.playRemove();
+          showToast('Macro eliminada.');
+        }
+      });
+    }
+
+    // Modal crear / editar macro RPG (SIN cierre al clic afuera)
+    if (el.macroCloseX) el.macroCloseX.addEventListener('click', closeMacroModal);
+    if (el.macroCancelBtn) el.macroCancelBtn.addEventListener('click', closeMacroModal);
+    if (el.macroFormulaInput) {
+      el.macroFormulaInput.addEventListener('input', function () {
+        updateFormulaFeedback(el.macroFormulaInput, el.macroFormulaFeedback);
+      });
+    }
+    if (el.macroModalCatRow) {
+      el.macroModalCatRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-draft-cat]');
+        if (!btn) return;
+        macroDraft.cat = btn.getAttribute('data-draft-cat');
+        renderMacroModalPills();
+        AUDIO.playClick();
+      });
+    }
+    if (el.macroModalModeRow) {
+      el.macroModalModeRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-draft-mode]');
+        if (!btn) return;
+        macroDraft.mode = btn.getAttribute('data-draft-mode');
+        renderMacroModalPills();
+        AUDIO.playClick();
+      });
+    }
+    if (el.macroModalCritRow) {
+      el.macroModalCritRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-draft-crit]');
+        if (!btn) return;
+        macroDraft.critThreshold = MACROS.sanitizeCritThreshold(btn.getAttribute('data-draft-crit'));
+        renderMacroModalPills();
+        AUDIO.playClick();
+      });
+    }
+    if (el.macroModalRuleRow) {
+      el.macroModalRuleRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-draft-rule]');
+        if (!btn) return;
+        macroDraft.critRule = MACROS.sanitizeCritRule(btn.getAttribute('data-draft-rule'));
+        renderMacroModalPills();
+        AUDIO.playClick();
+      });
+    }
+    if (el.macroForm) {
+      el.macroForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!MACROS) return;
+        const name = (el.macroNameInput ? el.macroNameInput.value.trim() : '').slice(0, 32);
+        const rawFormula = el.macroFormulaInput ? el.macroFormulaInput.value.trim() : '';
+        const parsed = MACROS.parseFormula(rawFormula);
+        if (!parsed.ok) {
+          updateFormulaFeedback(el.macroFormulaInput, el.macroFormulaFeedback);
+          showToast(parsed.error);
+          return;
+        }
+        const editId = el.macroIdInput ? el.macroIdInput.value : '';
+        const newMacro = MACROS.sanitizeMacro({
+          id: editId || ('m_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
+          name: name || parsed.normalized,
+          cat: macroDraft.cat,
+          formula: parsed.normalized,
+          mode: macroDraft.mode,
+          keepCount: el.macroKeepCountInput ? parseInt(el.macroKeepCountInput.value, 10) || parsed.keepCount : parsed.keepCount,
+          critThreshold: macroDraft.critThreshold,
+          critRule: macroDraft.critRule,
+          dc: el.macroDcInput ? el.macroDcInput.value : null,
+          pinned: el.macroPinnedToggle ? el.macroPinnedToggle.checked : true,
+        });
+        if (!Array.isArray(state.macros)) state.macros = [];
+        if (editId) {
+          const idx = state.macros.findIndex(function (x) { return x.id === editId; });
+          if (idx !== -1) state.macros[idx] = newMacro;
+          else state.macros.unshift(newMacro);
+          showToast('Macro actualizada.');
+        } else {
+          state.macros.unshift(newMacro);
+          showToast('Macro creada: ' + newMacro.name);
+        }
+        saveState();
+        renderMacros();
+        closeMacroModal();
+        AUDIO.playAdd();
+      });
+    }
 
     // Turnos
     el.nextTurnBtn.addEventListener('click', function () {
@@ -1026,6 +1659,10 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
       if (e.key === 'Escape') {
+        if (el.macroModal && !el.macroModal.classList.contains('hidden')) {
+          closeMacroModal();
+          return;
+        }
         if (el.styleModal && !el.styleModal.classList.contains('hidden')) {
           closeStyleModal();
           return;
@@ -1035,7 +1672,9 @@
           return;
         }
       }
-      const noModal = el.dataModal.classList.contains('hidden') && (!el.styleModal || el.styleModal.classList.contains('hidden'));
+      const noModal = el.dataModal.classList.contains('hidden')
+        && (!el.styleModal || el.styleModal.classList.contains('hidden'))
+        && (!el.macroModal || el.macroModal.classList.contains('hidden'));
       if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         executeRoll();
@@ -1047,8 +1686,8 @@
     state = STORAGE.loadState();
     const ok3d = ENGINE.init(el.diceCanvas, {
       onBounce: function (intensity) { AUDIO.playBounce(intensity); },
-      onFlick: executeRoll,
-      onTap: executeRoll,
+      onFlick: function () { executeRoll(); },
+      onTap: function () { executeRoll(); },
     });
     if (!ok3d) el.webglFallback.classList.remove('hidden');
 

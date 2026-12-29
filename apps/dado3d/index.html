@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Dado 3D &amp; Retos v1.1 · RDev × Gemini • Hub</title>
+  <title>Dado 3D &amp; Retos v1.2 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -52,12 +52,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[180px] sm:max-w-[280px]"
             >Dado 3D · Mesa de Retos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.1</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
+              <span>v1.2</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· RPG</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Dados poliédricos 3D (D4–D20) · Materiales, skins, tapetes y retos
+            Dados poliédricos 3D (D4–D20) · Macros RPG, materiales PBR, tapetes y retos
           </p>
         </div>
       </div>
@@ -232,19 +232,36 @@
           <!-- Bandeja actual (clic en chip para quitar 1) -->
           <div id="tray-pills-wrap" class="flex flex-wrap items-center gap-1.5 min-h-[30px] p-2 rounded-2xl bg-slate-950/65 border border-slate-800/90"></div>
 
+          <!-- Barra rápida de Macros RPG fijadas -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Macros rápidas</span>
+              <div class="flex items-center gap-1.5">
+                <button id="quick-new-macro-btn" type="button" class="text-[10px] font-bold text-cyan-300 hover:text-cyan-200 transition">+ Macro</button>
+                <span class="text-slate-700 text-[10px]">|</span>
+                <button id="quick-open-macros-btn" type="button" class="text-[10px] font-bold text-slate-400 hover:text-white transition">Ver Macros</button>
+              </div>
+            </div>
+            <div id="quick-macros-bar" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
           <!-- Modificador, Ventaja/Desventaja y Lanzar -->
           <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
             <div class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800">
-              <span class="text-[10px] font-bold text-slate-400 mr-1">Mod:</span>
+              <span class="text-[10px] font-bold text-slate-400 mr-0.5">Mod:</span>
+              <button id="mod-dec5-btn" type="button" class="px-1.5 h-6 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-[10px] transition" title="Restar 5">-5</button>
               <button id="mod-dec-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">-</button>
-              <span id="mod-value" class="w-8 text-center text-xs font-black text-cyan-200 tabular-nums">0</span>
+              <span id="mod-value" class="w-9 text-center text-xs font-black text-cyan-200 tabular-nums">0</span>
               <button id="mod-inc-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">+</button>
+              <button id="mod-inc5-btn" type="button" class="px-1.5 h-6 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-[10px] transition" title="Sumar 5">+5</button>
             </div>
 
             <div id="d20-mode-wrap" class="hidden inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
               <button type="button" data-d20-mode="normal" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition">Normal</button>
-              <button type="button" data-d20-mode="adv" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 D20 y toma el mayor">Ventaja</button>
-              <button type="button" data-d20-mode="dis" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 D20 y toma el menor">Desventaja</button>
+              <button type="button" data-d20-mode="adv" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 dados y toma el mayor">Ventaja</button>
+              <button type="button" data-d20-mode="dis" class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Tira 2 dados y toma el menor">Desventaja</button>
+              <button type="button" data-d20-mode="kh" class="hidden px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Conservar los N dados mayores">Mejores</button>
+              <button type="button" data-d20-mode="kl" class="hidden px-2 py-1 rounded-lg text-[10px] font-extrabold transition" title="Conservar los N dados menores">Menores</button>
             </div>
 
             <div class="flex items-center gap-2 ml-auto w-full sm:w-auto">
@@ -281,13 +298,14 @@
         </div>
       </section>
 
-      <!-- COLUMNA DERECHA (5 cols): TURNOS / RETOS / HISTORIAL -->
+      <!-- COLUMNA DERECHA (5 cols): TURNOS / MACROS / RETOS / HISTORIAL -->
       <aside class="lg:col-span-5 glass-card rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xl min-w-0">
         <!-- Pestañas -->
-        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-950/85 border border-slate-800/90" role="tablist">
-          <button id="tab-turns-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Turnos</button>
-          <button id="tab-challenges-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Retos</button>
-          <button id="tab-history-btn" type="button" role="tab" class="py-2 rounded-xl text-xs font-extrabold transition">Historial</button>
+        <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-950/85 border border-slate-800/90" role="tablist">
+          <button id="tab-turns-btn" type="button" role="tab" class="py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition">Turnos</button>
+          <button id="tab-macros-btn" type="button" role="tab" class="py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition">Macros</button>
+          <button id="tab-challenges-btn" type="button" role="tab" class="py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition">Retos</button>
+          <button id="tab-history-btn" type="button" role="tab" class="py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition">Historial</button>
         </div>
 
         <!-- TAB 1: TURNOS -->
@@ -327,6 +345,71 @@
 
           <div id="players-list" class="max-h-[340px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
           <p id="players-empty" class="hidden py-8 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Añade jugadores para llevar el orden de turnos y sus puntajes.</p>
+        </div>
+
+        <!-- TAB 2: MACROS RPG -->
+        <div id="panel-macros" class="hidden space-y-3.5">
+          <!-- Lanzador rápido de fórmula -->
+          <div class="p-3 rounded-2xl bg-cyan-500/8 border border-cyan-400/30 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-extrabold text-cyan-200">Lanzador de fórmula RPG</p>
+              <span class="text-[10px] font-semibold text-slate-400">kh / kl / +/- mod</span>
+            </div>
+            <form id="formula-form" class="flex gap-1.5">
+              <input
+                id="formula-input"
+                type="text"
+                maxlength="48"
+                placeholder="Ej: 2d20kh1+5, 4d6kh3, 2d8+4"
+                autocomplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-bold text-white placeholder:text-slate-500"
+              />
+              <button id="formula-roll-btn" type="submit" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 text-xs font-black transition active:scale-95 shrink-0">Lanzar</button>
+              <button id="formula-save-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-200 text-xs font-bold transition active:scale-95 shrink-0" title="Guardar fórmula como macro">Guardar</button>
+            </form>
+            <p id="formula-preview" class="text-[10px] font-semibold text-slate-400 min-h-[14px]">Soporta d4, d6, d8, d10, d12, d20, kh, kl y modificadores (-99 a +99).</p>
+          </div>
+
+          <!-- Reglas RPG de la mesa -->
+          <div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Reglas RPG de la mesa</p>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-slate-300">Crítico D20</span>
+              <div id="rpg-crit-threshold-row" class="flex items-center gap-1"></div>
+            </div>
+
+            <div class="space-y-1">
+              <span class="text-[11px] font-bold text-slate-300">Regla de crítico</span>
+              <div id="rpg-crit-rule-row" class="flex flex-wrap gap-1"></div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-slate-300">CD objetivo</span>
+              <div class="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900/95 border border-slate-800">
+                <button id="dc-dec-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">-</button>
+                <span id="dc-value" class="min-w-[46px] text-center text-[11px] font-black text-amber-200 tabular-nums">Off</span>
+                <button id="dc-inc-btn" type="button" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs transition">+</button>
+                <button id="dc-clear-btn" type="button" class="px-1.5 h-6 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-200 text-[10px] font-bold transition" title="Desactivar CD">Off</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Biblioteca de macros -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-extrabold text-slate-200">Biblioteca de Macros</p>
+              <div class="flex items-center gap-1.5">
+                <button id="reset-macros-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold transition" title="Restaurar presets RPG">Presets</button>
+                <button id="new-macro-btn" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-black transition active:scale-95">+ Nueva</button>
+              </div>
+            </div>
+            <div id="macro-cat-filter-row" class="flex flex-wrap gap-1"></div>
+            <div id="macros-list" class="max-h-[260px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
+            <p id="macros-empty" class="hidden py-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-800">Sin macros en esta categoría. Pulsa <strong>+ Nueva</strong> o <strong>Presets</strong>.</p>
+          </div>
         </div>
 
         <!-- TAB 2: RETOS -->
@@ -482,9 +565,83 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL: CREAR / EDITAR MACRO RPG (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="macro-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="macro-modal-title">
+    <div class="glass-card animate-pop-in w-full max-w-lg rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-cyan-400/40 max-h-[92dvh] flex flex-col">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
+
+      <button id="macro-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="mb-3 pr-8">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Macros RPG</p>
+        <h2 id="macro-modal-title" class="text-lg font-black text-white">Nueva macro RPG</h2>
+      </div>
+
+      <form id="macro-form" class="flex-1 overflow-y-auto custom-scroll space-y-3.5 pr-0.5">
+        <input id="macro-id-input" type="hidden" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="block space-y-1">
+            <span class="text-[11px] font-bold text-slate-300">Nombre</span>
+            <input id="macro-name-input" type="text" maxlength="32" required placeholder="Ej: Espada Larga" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-[11px] font-bold text-slate-300">Fórmula</span>
+            <input id="macro-formula-input" type="text" maxlength="48" required placeholder="Ej: 1d20+5" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-bold text-cyan-100 placeholder:text-slate-500" />
+          </label>
+        </div>
+        <p id="macro-formula-feedback" class="text-[10px] font-semibold text-slate-400 -mt-2"></p>
+
+        <div class="space-y-1.5">
+          <span class="text-[11px] font-bold text-slate-300">Categoría</span>
+          <div id="macro-modal-cat-row" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="text-[11px] font-bold text-slate-300">Modo de tirada</span>
+          <div id="macro-modal-mode-row" class="flex flex-wrap gap-1.5"></div>
+          <label id="macro-keep-count-wrap" class="hidden inline-flex items-center gap-2 mt-1">
+            <span class="text-[11px] font-semibold text-slate-400">Conservar N dados:</span>
+            <input id="macro-keep-count-input" type="number" min="1" max="11" value="1" class="w-16 px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs font-black text-center text-white" />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <span class="text-[11px] font-bold text-slate-300">Umbral crítico (D20)</span>
+            <div id="macro-modal-crit-row" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <label class="block space-y-1">
+            <span class="text-[11px] font-bold text-slate-300">CD objetivo (opcional)</span>
+            <input id="macro-dc-input" type="number" min="1" max="99" placeholder="Vacío = sin CD" class="w-full px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder:text-slate-500" />
+          </label>
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="text-[11px] font-bold text-slate-300">Regla de crítico</span>
+          <div id="macro-modal-rule-row" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer select-none">
+          <span class="text-xs font-semibold text-slate-300">Mostrar en barra rápida</span>
+          <input id="macro-pinned-toggle" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded cursor-pointer" />
+        </label>
+
+        <div class="pt-3 border-t border-slate-800/80 flex items-center justify-end gap-2">
+          <button id="macro-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">Cancelar</button>
+          <button id="macro-save-btn" type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 font-black text-xs transition">Guardar macro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.1 Edición Estudio</span> · RDev × Gemini • Hub · Materiales PBR, Tapetes 3D &amp; Web Audio API
+    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.2 Edición RPG</span> · RDev × Gemini • Hub · Macros RPG, Materiales PBR, Tapetes 3D &amp; Web Audio API
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -494,6 +651,7 @@
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/audio.js"></script>
   <script src="./js/skins.js"></script>
+  <script src="./js/macros.js"></script>
   <script src="./js/engine.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>

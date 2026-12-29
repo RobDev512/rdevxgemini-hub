@@ -1,9 +1,10 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.1 · PERSISTENCIA, RETOS Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v1.2 · PERSISTENCIA, RETOS Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
  * - Packs de retos en español (Fiesta, Verdad o Reto, RPG) + retos propios
  * - Apariencia persistida: diceSkin, tableMat, diceAccent
+ * - Reglas y Macros RPG: critThreshold, critRule, targetDC, keepCount, macros
  * =========================================================================
  */
 window.DADO_STORAGE = (function () {
@@ -94,6 +95,8 @@ window.DADO_STORAGE = (function () {
   const VALID_SKINS = ['classic', 'wood', 'crystal', 'metal', 'neon', 'marble'];
   const VALID_MATS = ['studio', 'casino', 'tavern', 'neon', 'royal', 'slate'];
   const VALID_ACCENTS = ['by_type', 'ivory', 'gold', 'cyan', 'emerald', 'ruby'];
+  const VALID_MODES = ['normal', 'adv', 'dis', 'kh', 'kl'];
+  const VALID_CRIT_RULES = ['standard', 'double_dice', 'double_total', 'max_bonus'];
 
   function cleanSkin(id) {
     if (window.DADO_SKINS && typeof window.DADO_SKINS.sanitizeSkin === 'function') return window.DADO_SKINS.sanitizeSkin(id);
@@ -107,6 +110,45 @@ window.DADO_STORAGE = (function () {
     if (window.DADO_SKINS && typeof window.DADO_SKINS.sanitizeAccent === 'function') return window.DADO_SKINS.sanitizeAccent(id);
     return VALID_ACCENTS.indexOf(id) !== -1 ? id : 'by_type';
   }
+  function cleanMode(id) {
+    if (window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeMode === 'function') return window.DADO_MACROS.sanitizeMode(id);
+    return VALID_MODES.indexOf(id) !== -1 ? id : 'normal';
+  }
+  function cleanCritThreshold(val) {
+    if (window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeCritThreshold === 'function') return window.DADO_MACROS.sanitizeCritThreshold(val);
+    const n = parseInt(val, 10);
+    return (n === 18 || n === 19 || n === 20) ? n : 20;
+  }
+  function cleanCritRule(id) {
+    if (window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeCritRule === 'function') return window.DADO_MACROS.sanitizeCritRule(id);
+    return VALID_CRIT_RULES.indexOf(id) !== -1 ? id : 'standard';
+  }
+  function cleanDC(val) {
+    if (window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeDC === 'function') return window.DADO_MACROS.sanitizeDC(val);
+    if (val === null || val === undefined || val === '') return null;
+    const n = parseInt(val, 10);
+    return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(99, n)) : null;
+  }
+  function cleanKeepCount(val) {
+    if (window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeKeepCount === 'function') return window.DADO_MACROS.sanitizeKeepCount(val);
+    const n = parseInt(val, 10);
+    return Number.isFinite(n) && n >= 1 ? Math.max(1, Math.min(11, n)) : 1;
+  }
+  function cleanMacros(list) {
+    if (!Array.isArray(list)) {
+      return window.DADO_MACROS && typeof window.DADO_MACROS.getStarterMacros === 'function'
+        ? window.DADO_MACROS.getStarterMacros()
+        : [];
+    }
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 40; i++) {
+      const m = window.DADO_MACROS && typeof window.DADO_MACROS.sanitizeMacro === 'function'
+        ? window.DADO_MACROS.sanitizeMacro(list[i], i)
+        : (list[i] && typeof list[i] === 'object' ? Object.assign({}, list[i]) : null);
+      if (m) out.push(m);
+    }
+    return out;
+  }
 
   function getDefaultState() {
     return {
@@ -114,6 +156,13 @@ window.DADO_STORAGE = (function () {
       tray: [6, 6],
       modifier: 0,
       d20Mode: 'normal',
+      keepCount: 1,
+      critThreshold: 20,
+      critRule: 'standard',
+      targetDC: null,
+      macros: window.DADO_MACROS && typeof window.DADO_MACROS.getStarterMacros === 'function'
+        ? window.DADO_MACROS.getStarterMacros()
+        : [],
       diceSkin: 'classic',
       tableMat: 'studio',
       diceAccent: 'by_type',
@@ -139,8 +188,13 @@ window.DADO_STORAGE = (function () {
         tray: Array.isArray(parsed.tray) && parsed.tray.length
           ? parsed.tray.filter(function (s) { return [4, 6, 8, 10, 12, 20].indexOf(Number(s)) !== -1; }).map(Number).slice(0, 12)
           : base.tray,
-        modifier: Number.isFinite(Number(parsed.modifier)) ? Math.max(-20, Math.min(20, Math.round(Number(parsed.modifier)))) : 0,
-        d20Mode: ['normal', 'adv', 'dis'].indexOf(parsed.d20Mode) !== -1 ? parsed.d20Mode : 'normal',
+        modifier: Number.isFinite(Number(parsed.modifier)) ? Math.max(-99, Math.min(99, Math.round(Number(parsed.modifier)))) : 0,
+        d20Mode: cleanMode(parsed.d20Mode),
+        keepCount: cleanKeepCount(parsed.keepCount),
+        critThreshold: cleanCritThreshold(parsed.critThreshold),
+        critRule: cleanCritRule(parsed.critRule),
+        targetDC: cleanDC(parsed.targetDC),
+        macros: parsed.macros === undefined ? base.macros : cleanMacros(parsed.macros),
         diceSkin: cleanSkin(parsed.diceSkin),
         tableMat: cleanMat(parsed.tableMat),
         diceAccent: cleanAccent(parsed.diceAccent),
@@ -162,8 +216,13 @@ window.DADO_STORAGE = (function () {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         title: state.title,
         tray: state.tray,
-        modifier: state.modifier,
-        d20Mode: state.d20Mode,
+        modifier: Number.isFinite(Number(state.modifier)) ? Math.max(-99, Math.min(99, Math.round(Number(state.modifier)))) : 0,
+        d20Mode: cleanMode(state.d20Mode),
+        keepCount: cleanKeepCount(state.keepCount),
+        critThreshold: cleanCritThreshold(state.critThreshold),
+        critRule: cleanCritRule(state.critRule),
+        targetDC: cleanDC(state.targetDC),
+        macros: cleanMacros(state.macros),
         diceSkin: cleanSkin(state.diceSkin),
         tableMat: cleanMat(state.tableMat),
         diceAccent: cleanAccent(state.diceAccent),
@@ -185,7 +244,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.1',
+      version: 'v1.2',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });
@@ -210,13 +269,18 @@ window.DADO_STORAGE = (function () {
 
   function formatRollWhatsApp(entry, title) {
     if (!entry) return '';
-    const diceStr = (entry.dice || []).map(function (d) { return 'D' + d.sides + ': ' + d.value; }).join(' | ');
+    const diceStr = (entry.dice || []).map(function (d) {
+      return 'D' + d.sides + ': ' + (d.dropped ? ('~' + d.value + '~') : d.value);
+    }).join(' | ');
     const modStr = entry.modifier ? (entry.modifier > 0 ? ' (+' + entry.modifier + ')' : ' (' + entry.modifier + ')') : '';
+    const bonusStr = entry.critBonus > 0 ? (' [+' + entry.critBonus + ' Crítico]') : '';
     const lines = [
       '*' + (title || 'Dado 3D') + '*',
+      entry.macroName ? ('Macro: ' + entry.macroName) : null,
       entry.player ? ('Turno: ' + entry.player) : null,
-      'Tirada: ' + diceStr + modStr,
+      'Tirada: ' + diceStr + modStr + bonusStr,
       'Total: *' + entry.total + '*' + (entry.crit ? ' (CRITICO)' : (entry.fumble ? ' (PIFIA)' : '')),
+      entry.dc ? ('CD ' + entry.dc + ': ' + (entry.dcLabel || (entry.dcPassed ? 'ÉXITO' : 'FALLO'))) : null,
       entry.challenge ? ('Reto: ' + entry.challenge) : null,
     ].filter(Boolean);
     return lines.join('\n');
