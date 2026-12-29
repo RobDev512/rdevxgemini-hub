@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.0 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
+ * DADO 3D & RETOS v1.1 · LÓGICA PRINCIPAL (RDev × Gemini • Hub)
  * - Dados 3D interactivos (D4..D20, hasta 12, modificador, ventaja/desventaja)
+ * - 6 materiales/skins PBR (madera, cristal, metal, neón, mármol, clásico) y 6 tapetes 3D
  * - Gestión de turnos, puntajes, iniciativa automática y packs de retos
  * - Historial con estadísticas, WhatsApp, JSON y Auto-Sync Admin (App_dado3d)
  * =========================================================================
@@ -10,6 +11,7 @@
   'use strict';
 
   const AUDIO = window.DADO_AUDIO;
+  const SKINS = window.DADO_SKINS;
   const ENGINE = window.DADO_ENGINE;
   const STORAGE = window.DADO_STORAGE;
   const MAX_DICE = 12;
@@ -24,6 +26,7 @@
   const el = {
     editableTitle: document.getElementById('editable-title'),
     clearHistoryBtn: document.getElementById('clear-history-btn'),
+    openStyleBtn: document.getElementById('open-style-btn'),
     openDataBtn: document.getElementById('open-data-btn'),
     soundToggleBtn: document.getElementById('sound-toggle-btn'),
     soundIconOn: document.getElementById('sound-icon-on'),
@@ -31,6 +34,8 @@
     rdevAuthBtn: document.getElementById('rdev-auth-btn'),
 
     activeTurnPill: document.getElementById('active-turn-pill'),
+    arenaStylePill: document.getElementById('arena-style-pill'),
+    diceArenaWrap: document.getElementById('dice-arena-wrap'),
     diceCanvas: document.getElementById('dice-canvas'),
     webglFallback: document.getElementById('webgl-fallback'),
     resultHud: document.getElementById('result-hud'),
@@ -99,6 +104,13 @@
     exportJsonBtn: document.getElementById('export-json-btn'),
     importJsonBtn: document.getElementById('import-json-btn'),
     importJsonFile: document.getElementById('import-json-file'),
+
+    styleModal: document.getElementById('style-modal'),
+    styleCloseX: document.getElementById('style-close-x'),
+    styleDoneBtn: document.getElementById('style-done-btn'),
+    diceSkinsGrid: document.getElementById('dice-skins-grid'),
+    diceAccentsRow: document.getElementById('dice-accents-row'),
+    tableMatsGrid: document.getElementById('table-mats-grid'),
 
     toastContainer: document.getElementById('toast-container'),
   };
@@ -562,9 +574,92 @@
     el.dataModal.classList.remove('flex');
   }
 
+  function applyAppearanceUI() {
+    if (!SKINS) return;
+    const skin = SKINS.getSkin(state.diceSkin);
+    const mat = SKINS.getMat(state.tableMat);
+    const accent = SKINS.getAccent(state.diceAccent);
+    state.diceSkin = skin.id;
+    state.tableMat = mat.id;
+    state.diceAccent = accent.id;
+
+    if (ENGINE && typeof ENGINE.setAppearance === 'function') {
+      ENGINE.setAppearance({ diceSkin: skin.id, tableMat: mat.id, diceAccent: accent.id });
+    }
+    if (AUDIO && typeof AUDIO.setMaterial === 'function') {
+      AUDIO.setMaterial(skin.id);
+    }
+    if (el.diceArenaWrap) {
+      el.diceArenaWrap.setAttribute('data-mat', mat.id);
+    }
+    if (el.arenaStylePill) {
+      el.arenaStylePill.textContent = skin.name.split(' · ')[0] + ' · ' + mat.name;
+    }
+    renderStyleModal();
+  }
+
+  function renderStyleModal() {
+    if (!SKINS) return;
+    if (el.diceSkinsGrid) {
+      el.diceSkinsGrid.innerHTML = SKINS.DICE_SKINS.map(function (s) {
+        const active = s.id === state.diceSkin;
+        return (
+          '<button type="button" class="style-swatch-card' + (active ? ' is-active' : '') + '" data-pick-skin="' + escapeHtml(s.id) + '">' +
+            '<div class="style-swatch-preview" style="background:' + s.swatch + ';"></div>' +
+            '<div>' +
+              '<p class="text-xs font-black text-white leading-tight">' + escapeHtml(s.name) + '</p>' +
+              '<p class="text-[10px] text-slate-400 leading-snug mt-0.5">' + escapeHtml(s.desc) + '</p>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+    }
+    if (el.diceAccentsRow) {
+      el.diceAccentsRow.innerHTML = SKINS.DICE_ACCENTS.map(function (a) {
+        const active = a.id === state.diceAccent;
+        return (
+          '<button type="button" class="style-accent-pill' + (active ? ' is-active' : '') + '" data-pick-accent="' + escapeHtml(a.id) + '">' +
+            '<span class="w-3 h-3 rounded-full border border-white/25" style="background:' + a.hex + ';"></span>' +
+            '<span>' + escapeHtml(a.name) + '</span>' +
+          '</button>'
+        );
+      }).join('');
+    }
+    if (el.tableMatsGrid) {
+      el.tableMatsGrid.innerHTML = SKINS.TABLE_MATS.map(function (m) {
+        const active = m.id === state.tableMat;
+        return (
+          '<button type="button" class="style-swatch-card' + (active ? ' is-active' : '') + '" data-pick-mat="' + escapeHtml(m.id) + '">' +
+            '<div class="style-swatch-preview" style="background:' + m.swatch + ';"></div>' +
+            '<div>' +
+              '<p class="text-xs font-black text-white leading-tight">' + escapeHtml(m.name) + '</p>' +
+              '<p class="text-[10px] text-slate-400 leading-snug mt-0.5">' + escapeHtml(m.desc) + '</p>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+    }
+  }
+
+  function openStyleModal() {
+    renderStyleModal();
+    if (el.styleModal) {
+      el.styleModal.classList.remove('hidden');
+      el.styleModal.classList.add('flex');
+    }
+  }
+
+  function closeStyleModal() {
+    if (el.styleModal) {
+      el.styleModal.classList.add('hidden');
+      el.styleModal.classList.remove('flex');
+    }
+  }
+
   function applyAllUI() {
     el.editableTitle.textContent = state.title;
     updateSoundUI();
+    applyAppearanceUI();
     renderTray();
     renderPlayers();
     renderChallenges();
@@ -856,6 +951,42 @@
       AUDIO.playRemove();
     });
 
+    // Modal materiales / skins / tapetes (SIN cierre al clic afuera)
+    if (el.openStyleBtn) el.openStyleBtn.addEventListener('click', openStyleModal);
+    if (el.arenaStylePill) el.arenaStylePill.addEventListener('click', openStyleModal);
+    if (el.styleCloseX) el.styleCloseX.addEventListener('click', closeStyleModal);
+    if (el.styleDoneBtn) el.styleDoneBtn.addEventListener('click', closeStyleModal);
+    if (el.diceSkinsGrid) {
+      el.diceSkinsGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-pick-skin]');
+        if (!btn) return;
+        state.diceSkin = btn.getAttribute('data-pick-skin');
+        applyAppearanceUI();
+        saveState();
+        AUDIO.playBounce(0.65);
+      });
+    }
+    if (el.diceAccentsRow) {
+      el.diceAccentsRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-pick-accent]');
+        if (!btn) return;
+        state.diceAccent = btn.getAttribute('data-pick-accent');
+        applyAppearanceUI();
+        saveState();
+        AUDIO.playClick();
+      });
+    }
+    if (el.tableMatsGrid) {
+      el.tableMatsGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-pick-mat]');
+        if (!btn) return;
+        state.tableMat = btn.getAttribute('data-pick-mat');
+        applyAppearanceUI();
+        saveState();
+        AUDIO.playClick();
+      });
+    }
+
     // Modal datos / nube (SIN cierre al clic afuera)
     el.openDataBtn.addEventListener('click', openDataModal);
     el.dataCloseX.addEventListener('click', closeDataModal);
@@ -894,11 +1025,18 @@
     document.addEventListener('keydown', function (e) {
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
-      if (e.key === 'Escape' && !el.dataModal.classList.contains('hidden')) {
-        closeDataModal();
-        return;
+      if (e.key === 'Escape') {
+        if (el.styleModal && !el.styleModal.classList.contains('hidden')) {
+          closeStyleModal();
+          return;
+        }
+        if (!el.dataModal.classList.contains('hidden')) {
+          closeDataModal();
+          return;
+        }
       }
-      if (e.code === 'Space' && !editing && el.dataModal.classList.contains('hidden')) {
+      const noModal = el.dataModal.classList.contains('hidden') && (!el.styleModal || el.styleModal.classList.contains('hidden'));
+      if (e.code === 'Space' && !editing && noModal) {
         e.preventDefault();
         executeRoll();
       }

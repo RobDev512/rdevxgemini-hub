@@ -2553,6 +2553,29 @@
       }
     }
 
+    const dado3d = projects.find((p) => p && p.id === 'proj_dado3d');
+    if (dado3d) {
+      const dadoDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_dado3d')
+        : null;
+      if (dadoDef && (!dado3d.version || dado3d.version === 'v0.1' || dado3d.version === 'v1.0')) {
+        dado3d.version = dadoDef.version;
+        dado3d.description = dadoDef.description;
+        dado3d.tags = cloneDeep(dadoDef.tags);
+        dado3d.tasks = cloneDeep(dadoDef.tasks);
+        changed = true;
+      }
+      if (Array.isArray(dado3d.versions)) {
+        ['v1.1'].forEach((verTag) => {
+          const vNode = dado3d.versions.find((v) => v && v.ver === verTag);
+          if (vNode && vNode.status !== 'done') {
+            vNode.status = 'done';
+            changed = true;
+          }
+        });
+      }
+    }
+
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];

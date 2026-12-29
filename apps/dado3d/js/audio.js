@@ -1,7 +1,7 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.0 · AUDIO PROCEDURAL WEB AUDIO (window.DADO_AUDIO)
- * - Sacudida de dados, rebotes dependientes de intensidad, crítico y pifia
+ * DADO 3D & RETOS v1.1 · AUDIO PROCEDURAL WEB AUDIO (window.DADO_AUDIO)
+ * - Sacudida de dados, rebotes dependientes de intensidad y material, crítico y pifia
  * =========================================================================
  */
 window.DADO_AUDIO = (function () {
@@ -10,6 +10,7 @@ window.DADO_AUDIO = (function () {
   let ctx = null;
   let enabled = true;
   let lastBounceAt = 0;
+  let currentMaterial = 'classic';
 
   function ensureContext() {
     if (!enabled) return null;
@@ -30,6 +31,10 @@ window.DADO_AUDIO = (function () {
 
   function setEnabled(val) {
     enabled = Boolean(val);
+  }
+
+  function setMaterial(skinId) {
+    currentMaterial = String(skinId || 'classic');
   }
 
   function tone(freq, endFreq, dur, type, gainVal, delay) {
@@ -93,8 +98,23 @@ window.DADO_AUDIO = (function () {
     lastBounceAt = nowMs;
 
     const k = Math.max(0.12, Math.min(1, Number(intensity) || 0.4));
-    const baseFreq = 165 + k * 210 + Math.random() * 65;
-    tone(baseFreq, baseFreq * 0.45, 0.055 + k * 0.03, 'triangle', 0.035 + k * 0.075);
+    if (currentMaterial === 'wood') {
+      const f = 135 + k * 125 + Math.random() * 35;
+      tone(f, f * 0.42, 0.048 + k * 0.02, 'triangle', 0.045 + k * 0.08);
+    } else if (currentMaterial === 'crystal') {
+      const f = 680 + k * 470 + Math.random() * 90;
+      tone(f, f * 0.82, 0.065 + k * 0.03, 'sine', 0.03 + k * 0.06);
+    } else if (currentMaterial === 'metal') {
+      const f = 440 + k * 320 + Math.random() * 60;
+      tone(f, f * 0.72, 0.07 + k * 0.03, 'triangle', 0.03 + k * 0.055);
+      tone(f * 1.6, f * 1.25, 0.055, 'sine', 0.02 + k * 0.03);
+    } else if (currentMaterial === 'neon') {
+      const f = 320 + k * 220 + Math.random() * 50;
+      tone(f, f * 0.65, 0.05 + k * 0.025, 'sine', 0.03 + k * 0.055);
+    } else {
+      const baseFreq = 165 + k * 210 + Math.random() * 65;
+      tone(baseFreq, baseFreq * 0.45, 0.055 + k * 0.03, 'triangle', 0.035 + k * 0.075);
+    }
   }
 
   function playResult() {
@@ -117,6 +137,7 @@ window.DADO_AUDIO = (function () {
   return {
     unlock,
     setEnabled,
+    setMaterial,
     playClick,
     playAdd,
     playRemove,

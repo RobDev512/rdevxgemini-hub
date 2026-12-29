@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Dado 3D &amp; Retos v1.0 · RDev × Gemini • Hub</title>
+  <title>Dado 3D &amp; Retos v1.1 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -52,12 +52,12 @@
               class="text-sm sm:text-lg font-black tracking-tight text-white truncate outline-none focus:ring-1 focus:ring-cyan-400/60 rounded px-1 -ml-1 max-w-[180px] sm:max-w-[280px]"
             >Dado 3D · Mesa de Retos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.0</span>
+              <span>v1.1</span>
               <span class="hidden sm:inline text-slate-300 font-semibold">· Estudio</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Dados poliédricos 3D (D4–D20) · Turnos, iniciativa y lanzador de retos
+            Dados poliédricos 3D (D4–D20) · Materiales, skins, tapetes y retos
           </p>
         </div>
       </div>
@@ -71,6 +71,16 @@
           aria-label="Limpiar historial"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+
+        <button
+          id="open-style-btn"
+          type="button"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 transition active:scale-95 shrink-0"
+          title="Materiales, skins de dados y tapetes 3D"
+          aria-label="Materiales y tapetes"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
         </button>
 
         <button
@@ -123,6 +133,7 @@
             <div class="flex items-center gap-2 min-w-0">
               <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
               <span id="active-turn-pill" class="text-xs font-extrabold text-cyan-200 truncate">Listo para lanzar</span>
+              <button id="arena-style-pill" type="button" class="px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[10px] font-bold text-slate-300 hover:text-cyan-200 transition truncate max-w-[190px]" title="Cambiar material de dados o tapete">Clásico · Estudio Azul</button>
             </div>
             <span class="text-[11px] font-semibold text-slate-400">Toca, arrastra o pulsa <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-slate-200">Espacio</kbd></span>
           </div>
@@ -431,9 +442,49 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL: MATERIALES, SKINS Y TAPETES 3D (NO CIERRA AL CLIC AFUERA)
+       ========================================================================= -->
+  <div id="style-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
+    <div class="glass-card animate-pop-in w-full max-w-2xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-amber-400/40 max-h-[92dvh] flex flex-col">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-cyan-400 to-purple-500"></div>
+
+      <button id="style-close-x" type="button" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="mb-4 pr-8">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Estudio Visual 3D</p>
+        <h2 id="style-modal-title" class="text-lg sm:text-xl font-black text-white">Materiales, Skins y Tapetes</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Personaliza los dados en tiempo real; cada material también cambia el sonido y cada tapete la física de rebote.</p>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll space-y-5 pr-0.5">
+        <div class="space-y-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Material / Skin de dados</p>
+          <div id="dice-skins-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-purple-300">Color de dados</p>
+          <div id="dice-accents-row" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Tapete de mesa 3D</p>
+          <div id="table-mats-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-800/80 flex justify-end">
+        <button id="style-done-btn" type="button" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 font-black text-xs transition">Listo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pie de página unificado -->
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.0 Edición Estudio</span> · RDev × Gemini • Hub · Three.js &amp; Web Audio API
+    <strong>Dado 3D &amp; Retos</strong> · <span class="text-cyan-400/90 font-semibold">v1.1 Edición Estudio</span> · RDev × Gemini • Hub · Materiales PBR, Tapetes 3D &amp; Web Audio API
   </footer>
 
   <!-- Botón flotante de regreso al portal -->
@@ -442,6 +493,7 @@
   <script src="../../js/rdev-icons.js"></script>
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/audio.js"></script>
+  <script src="./js/skins.js"></script>
   <script src="./js/engine.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/app.js"></script>

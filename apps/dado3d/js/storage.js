@@ -1,8 +1,9 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.0 · PERSISTENCIA, RETOS Y EXPORTACIÓN (window.DADO_STORAGE)
+ * DADO 3D & RETOS v1.1 · PERSISTENCIA, RETOS Y EXPORTACIÓN (window.DADO_STORAGE)
  * - localStorage key: rdev_dado3d_v1
  * - Packs de retos en español (Fiesta, Verdad o Reto, RPG) + retos propios
+ * - Apariencia persistida: diceSkin, tableMat, diceAccent
  * =========================================================================
  */
 window.DADO_STORAGE = (function () {
@@ -90,12 +91,32 @@ window.DADO_STORAGE = (function () {
     custom: 'Propios',
   };
 
+  const VALID_SKINS = ['classic', 'wood', 'crystal', 'metal', 'neon', 'marble'];
+  const VALID_MATS = ['studio', 'casino', 'tavern', 'neon', 'royal', 'slate'];
+  const VALID_ACCENTS = ['by_type', 'ivory', 'gold', 'cyan', 'emerald', 'ruby'];
+
+  function cleanSkin(id) {
+    if (window.DADO_SKINS && typeof window.DADO_SKINS.sanitizeSkin === 'function') return window.DADO_SKINS.sanitizeSkin(id);
+    return VALID_SKINS.indexOf(id) !== -1 ? id : 'classic';
+  }
+  function cleanMat(id) {
+    if (window.DADO_SKINS && typeof window.DADO_SKINS.sanitizeMat === 'function') return window.DADO_SKINS.sanitizeMat(id);
+    return VALID_MATS.indexOf(id) !== -1 ? id : 'studio';
+  }
+  function cleanAccent(id) {
+    if (window.DADO_SKINS && typeof window.DADO_SKINS.sanitizeAccent === 'function') return window.DADO_SKINS.sanitizeAccent(id);
+    return VALID_ACCENTS.indexOf(id) !== -1 ? id : 'by_type';
+  }
+
   function getDefaultState() {
     return {
       title: 'Dado 3D · Mesa de Retos',
       tray: [6, 6],
       modifier: 0,
       d20Mode: 'normal',
+      diceSkin: 'classic',
+      tableMat: 'studio',
+      diceAccent: 'by_type',
       autoChallenge: false,
       challengePack: 'all',
       soundEnabled: true,
@@ -120,6 +141,9 @@ window.DADO_STORAGE = (function () {
           : base.tray,
         modifier: Number.isFinite(Number(parsed.modifier)) ? Math.max(-20, Math.min(20, Math.round(Number(parsed.modifier)))) : 0,
         d20Mode: ['normal', 'adv', 'dis'].indexOf(parsed.d20Mode) !== -1 ? parsed.d20Mode : 'normal',
+        diceSkin: cleanSkin(parsed.diceSkin),
+        tableMat: cleanMat(parsed.tableMat),
+        diceAccent: cleanAccent(parsed.diceAccent),
         autoChallenge: Boolean(parsed.autoChallenge),
         challengePack: PACK_LABELS[parsed.challengePack] ? parsed.challengePack : 'all',
         soundEnabled: parsed.soundEnabled !== false,
@@ -140,6 +164,9 @@ window.DADO_STORAGE = (function () {
         tray: state.tray,
         modifier: state.modifier,
         d20Mode: state.d20Mode,
+        diceSkin: cleanSkin(state.diceSkin),
+        tableMat: cleanMat(state.tableMat),
+        diceAccent: cleanAccent(state.diceAccent),
         autoChallenge: state.autoChallenge,
         challengePack: state.challengePack,
         soundEnabled: state.soundEnabled,
@@ -158,7 +185,7 @@ window.DADO_STORAGE = (function () {
     const filename = 'dado3d_respaldo_' + new Date().toISOString().slice(0, 10) + '.json';
     const blob = new Blob([JSON.stringify({
       app: 'dado3d',
-      version: 'v1.0',
+      version: 'v1.1',
       exportedAt: new Date().toISOString(),
       state: state,
     }, null, 2)], { type: 'application/json' });

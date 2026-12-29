@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * DADO 3D & RETOS v1.0 · MOTOR 3D THREE.JS + FÍSICA REALISTA CANNON.JS
+ * DADO 3D & RETOS v1.1 · MOTOR 3D THREE.JS + FÍSICA REALISTA CANNON.JS
  * - Cuerpos rígidos poliédricos reales (Box para D6, ConvexPolyhedron para D4..D20)
+ * - 6 materiales/skins PBR (madera, cristal, metal, neón, mármol, clásico) + 6 tapetes 3D
  * - Rebotan sobre vértices, aristas y caras reales con fricción y colisiones entre sí
  * - CERO slerp ni auto-acomodo artificial: se lee la cara superior real al detenerse
  * =========================================================================
@@ -18,6 +19,9 @@ window.DADO_ENGINE = (function () {
     20: { body: '#881337', edge: '#fb7185', text: '#fff1f2', glow: '#fb7185' },
   };
 
+  const SKINS = window.DADO_SKINS;
+  let appearance = { diceSkin: 'classic', tableMat: 'studio', diceAccent: 'by_type' };
+
   let THREE = null;
   let CANNON = null;
   let canvas = null;
@@ -26,7 +30,14 @@ window.DADO_ENGINE = (function () {
   let camera = null;
   let world = null;
   let diceMat = null;
+  let feltContactMat = null;
   let wallBodies = null;
+  let hemiLight = null;
+  let rimLeftLight = null;
+  let rimRightLight = null;
+  let floorMesh = null;
+  let floorMat3d = null;
+  let ringMesh = null;
   let activeDice = [];
   let geometryCache = {};
   let rafId = null;
@@ -79,6 +90,9 @@ window.DADO_ENGINE = (function () {
   }
 
   function getDieColor(sides) {
+    if (SKINS && typeof SKINS.resolveDiePalette === 'function') {
+      return SKINS.resolveDiePalette(sides, appearance.diceSkin, appearance.diceAccent);
+    }
     return DIE_COLORS[sides] || DIE_COLORS[6];
   }
 
@@ -256,8 +270,79 @@ window.DADO_ENGINE = (function () {
     return g;
   }
 
+  function makeStandardFaceMaterial(texBundle, skinMeta) {
+    const mapTex = new THREE.CanvasTexture(texBundle.mapCanvas);
+    mapTex.anisotropy = 4;
+    mapTex.needsUpdate = true;
+
+    const opts = {
+      map: mapTex,
+      roughness: skinMeta ? skinMeta.roughness : 0.22,
+      metalness: skinMeta ? skinMeta.metalness : 0.06,
+      transparent: Boolean(skinMeta && skinMeta.transparent),
+      opacity: skinMeta ? skinMeta.opacity : 1.0,
+    };
+
+    if (skinMeta && skinMeta.emissive && texBundle.emissiveCanvas) {
+      const emTex = new THREE.CanvasTexture(texBundle.emissiveCanvas);
+      emTex.anisotropy = 4;
+      emTex.needsUpdate = true;
+      opts.emissive = new THREE.Color('#ffffff');
+      opts.emissiveMap = emTex;
+      opts.emissiveIntensity = 1.45;
+    }
+
+    return new THREE.MeshStandardMaterial(opts);
+  }
+
+  function disposeGeometryCache() {
+    Object.keys(geometryCache).forEach(function (k) {
+      const entry = geometryCache[k];
+      if (!entry) return;
+      if (Array.isArray(entry.materials)) {
+        entry.materials.forEach(function (mat) {
+          if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
+          if (mat.emissiveMap && typeof mat.emissiveMap.dispose === 'function') mat.emissiveMap.dispose();
+          if (typeof mat.dispose === 'function') mat.dispose();
+        });
+      }
+      if (entry.geometry && typeof entry.geometry.dispose === 'function') entry.geometry.dispose();
+      if (entry.edgeGeom && typeof entry.edgeGeom.dispose === 'function') entry.edgeGeom.dispose();
+    });
+    geometryCache = {};
+  }
+
+  function applyTableMat(matId) {
+    if (!SKINS) return;
+    const mat = SKINS.getMat(matId);
+    if (floorMat3d) {
+      if (floorMat3d.map && typeof floorMat3d.map.dispose === 'function') floorMat3d.map.dispose();
+      const tex = new THREE.CanvasTexture(SKINS.drawMatFloorCanvas(mat.id));
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      floorMat3d.map = tex;
+      floorMat3d.needsUpdate = true;
+    }
+    if (ringMesh && ringMesh.material) {
+      ringMesh.material.color.set(mat.ringColor);
+      ringMesh.material.opacity = mat.ringOpacity;
+    }
+    if (hemiLight) {
+      hemiLight.color.set(mat.hemiSky);
+      hemiLight.groundColor.set(mat.hemiGround);
+    }
+    if (rimLeftLight) rimLeftLight.color.set(mat.rimLeft);
+    if (rimRightLight) rimRightLight.color.set(mat.rimRight);
+    if (feltContactMat) {
+      feltContactMat.friction = mat.friction;
+      feltContactMat.restitution = mat.restitution;
+    }
+  }
+
   function buildPolyhedronData(sides) {
-    if (geometryCache[sides]) return geometryCache[sides];
+    const cacheKey = appearance.diceSkin + ':' + appearance.diceAccent + ':' + sides;
+    if (geometryCache[cacheKey]) return geometryCache[cacheKey];
+    const skinMeta = SKINS ? SKINS.getSkin(appearance.diceSkin) : null;
     const palette = getDieColor(sides);
     const radius = getDieRadius(sides);
 
@@ -275,6 +360,9 @@ window.DADO_ENGINE = (function () {
         new THREE.Vector3(0, 0, -1),
       ];
       const materials = values.map(function (v) {
+        if (SKINS && typeof SKINS.drawD6FaceCanvas === 'function') {
+          return makeStandardFaceMaterial(SKINS.drawD6FaceCanvas(v, appearance.diceSkin, appearance.diceAccent), skinMeta);
+        }
         return new THREE.MeshStandardMaterial({
           map: makeD6PipTexture(v),
           roughness: 0.18,
@@ -282,8 +370,14 @@ window.DADO_ENGINE = (function () {
         });
       });
       const cannonShape = CANNON ? new CANNON.Box(new CANNON.Vec3(half, half, half)) : null;
+      const edgeGeom = (skinMeta && (skinMeta.id === 'neon' || skinMeta.id === 'crystal'))
+        ? new THREE.EdgesGeometry(new THREE.BoxGeometry(boxSize, boxSize, boxSize), 15)
+        : null;
       const entry = {
         geometry: geom,
+        edgeGeom: edgeGeom,
+        edgeColor: palette.edge,
+        edgeOpacity: skinMeta ? skinMeta.edgeOpacity : 0.72,
         materials: materials,
         faceValues: values,
         faceNormals: normals,
@@ -291,7 +385,7 @@ window.DADO_ENGINE = (function () {
         restHeight: half,
         cannonShape: cannonShape,
       };
-      geometryCache[sides] = entry;
+      geometryCache[cacheKey] = entry;
       return entry;
     }
 
@@ -425,11 +519,15 @@ window.DADO_ENGINE = (function () {
       outGeom.addGroup(start, vCursor - start, f);
       faceValues.push(val);
       faceNormals.push(n);
-      materials.push(new THREE.MeshStandardMaterial({
-        map: makeFaceTexture(val, palette, sides),
-        roughness: 0.26,
-        metalness: 0.16,
-      }));
+      if (SKINS && typeof SKINS.drawPolyFaceCanvas === 'function') {
+        materials.push(makeStandardFaceMaterial(SKINS.drawPolyFaceCanvas(val, sides, appearance.diceSkin, appearance.diceAccent), skinMeta));
+      } else {
+        materials.push(new THREE.MeshStandardMaterial({
+          map: makeFaceTexture(val, palette, sides),
+          roughness: 0.26,
+          metalness: 0.16,
+        }));
+      }
     }
 
     outGeom.setAttribute('position', new THREE.Float32BufferAttribute(newPositions, 3));
@@ -451,9 +549,10 @@ window.DADO_ENGINE = (function () {
       radius: radius,
       restHeight: radius * 0.92,
       edgeColor: palette.edge,
+      edgeOpacity: skinMeta ? skinMeta.edgeOpacity : 0.72,
       cannonShape: cannonShape,
     };
-    geometryCache[sides] = entry;
+    geometryCache[cacheKey] = entry;
     return entry;
   }
 
@@ -508,7 +607,7 @@ window.DADO_ENGINE = (function () {
       if (data.edgeGeom) {
         const line = new THREE.LineSegments(
           data.edgeGeom,
-          new THREE.LineBasicMaterial({ color: data.edgeColor, transparent: true, opacity: 0.72 })
+          new THREE.LineBasicMaterial({ color: data.edgeColor, transparent: true, opacity: data.edgeOpacity || 0.72 })
         );
         mesh.add(line);
       }
@@ -617,7 +716,8 @@ window.DADO_ENGINE = (function () {
     const feltMat = new CANNON.Material('felt');
     const wallMat = new CANNON.Material('wall');
 
-    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, feltMat, { friction: 0.36, restitution: 0.44 }));
+    feltContactMat = new CANNON.ContactMaterial(diceMat, feltMat, { friction: 0.36, restitution: 0.44 });
+    world.addContactMaterial(feltContactMat);
     world.addContactMaterial(new CANNON.ContactMaterial(diceMat, wallMat, { friction: 0.15, restitution: 0.52 }));
     world.addContactMaterial(new CANNON.ContactMaterial(diceMat, diceMat, { friction: 0.12, restitution: 0.55 }));
 
@@ -746,11 +846,21 @@ window.DADO_ENGINE = (function () {
 
     scene = new THREE.Scene();
 
+    if (SKINS && typeof SKINS.drawStudioEnvCanvas === 'function') {
+      try {
+        const envTex = new THREE.CanvasTexture(SKINS.drawStudioEnvCanvas());
+        envTex.mapping = THREE.EquirectangularReflectionMapping;
+        envTex.needsUpdate = true;
+        scene.environment = envTex;
+      } catch (_) {}
+    }
+
     camera = new THREE.PerspectiveCamera(36, 1.6, 0.1, 100);
     camera.position.set(0, 8.6, 6.2);
     camera.lookAt(0, 0.15, 0.15);
 
-    scene.add(new THREE.HemisphereLight('#dbeafe', '#0f172a', 1.15));
+    hemiLight = new THREE.HemisphereLight('#dbeafe', '#0f172a', 1.15);
+    scene.add(hemiLight);
     const keyLight = new THREE.DirectionalLight('#ffffff', 1.15);
     keyLight.position.set(4.5, 11, 5.5);
     keyLight.castShadow = true;
@@ -763,29 +873,43 @@ window.DADO_ENGINE = (function () {
     keyLight.shadow.camera.bottom = -5;
     scene.add(keyLight);
 
-    const rimCyan = new THREE.PointLight('#22d3ee', 0.9, 18);
-    rimCyan.position.set(-5.5, 4.2, -3.2);
-    scene.add(rimCyan);
+    rimLeftLight = new THREE.PointLight('#22d3ee', 0.9, 18);
+    rimLeftLight.position.set(-5.5, 4.2, -3.2);
+    scene.add(rimLeftLight);
 
-    const rimIndigo = new THREE.PointLight('#818cf8', 0.8, 18);
-    rimIndigo.position.set(5.5, 3.8, -2.5);
-    scene.add(rimIndigo);
+    rimRightLight = new THREE.PointLight('#818cf8', 0.8, 18);
+    rimRightLight.position.set(5.5, 3.8, -2.5);
+    scene.add(rimRightLight);
+
+    floorMat3d = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 18), floorMat3d);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = 0;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 18),
       new THREE.ShadowMaterial({ opacity: 0.42 })
     );
     floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.002;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ring = new THREE.Mesh(
+    ringMesh = new THREE.Mesh(
       new THREE.RingGeometry(2.15, 2.22, 64),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.16, side: THREE.DoubleSide })
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.004;
-    scene.add(ring);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.006;
+    scene.add(ringMesh);
+
+    applyTableMat(appearance.tableMat);
 
     canvas.addEventListener('pointerdown', function (e) {
       dragStart = { x: e.clientX, y: e.clientY };
@@ -849,9 +973,55 @@ window.DADO_ENGINE = (function () {
     return rolling;
   }
 
+  function setAppearance(next) {
+    if (!next || typeof next !== 'object') return appearance;
+    const prevSkin = appearance.diceSkin;
+    const prevMat = appearance.tableMat;
+    const prevAccent = appearance.diceAccent;
+
+    appearance = {
+      diceSkin: SKINS ? SKINS.sanitizeSkin(next.diceSkin || prevSkin) : (next.diceSkin || prevSkin),
+      tableMat: SKINS ? SKINS.sanitizeMat(next.tableMat || prevMat) : (next.tableMat || prevMat),
+      diceAccent: SKINS ? SKINS.sanitizeAccent(next.diceAccent || prevAccent) : (next.diceAccent || prevAccent),
+    };
+
+    if (scene && appearance.tableMat !== prevMat) {
+      applyTableMat(appearance.tableMat);
+    }
+
+    if (scene && (appearance.diceSkin !== prevSkin || appearance.diceAccent !== prevAccent)) {
+      disposeGeometryCache();
+      if (activeDice.length && !rolling) {
+        activeDice.forEach(function (d) {
+          const data = buildPolyhedronData(d.sides);
+          d.data = data;
+          d.color = getDieColor(d.sides).edge;
+          d.mesh.material = data.materials;
+          // Reemplazar aristas
+          while (d.mesh.children.length) d.mesh.remove(d.mesh.children[0]);
+          if (data.edgeGeom) {
+            const line = new THREE.LineSegments(
+              data.edgeGeom,
+              new THREE.LineBasicMaterial({ color: data.edgeColor, transparent: true, opacity: data.edgeOpacity || 0.72 })
+            );
+            d.mesh.add(line);
+          }
+        });
+      }
+    }
+
+    return Object.assign({}, appearance);
+  }
+
+  function getAppearance() {
+    return Object.assign({}, appearance);
+  }
+
   return {
     init,
     setPreviewDice,
+    setAppearance,
+    getAppearance,
     roll,
     isRolling,
     resize,
