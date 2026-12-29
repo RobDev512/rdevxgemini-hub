@@ -687,10 +687,18 @@
           <button id="pres-order-random" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold transition" title="Orden aleatorio">Aleatorio</button>
         </div>
 
-        <button id="pres-notes-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition" title="Mostrar u ocultar notas y etiquetas">Notas</button>
-        <button id="pres-sound-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-200 transition" title="Activar o silenciar sonido">Audio</button>
-        <button id="pres-fullscreen-btn" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition" title="Pantalla completa">Pantalla</button>
-        <button id="pres-exit-btn" type="button" class="px-3 py-1 rounded-xl bg-rose-500/18 hover:bg-rose-500/30 border border-rose-400/45 text-rose-200 text-[11px] font-black transition" title="Salir del modo presentación (Esc)">Salir</button>
+        <button id="pres-notes-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-200 transition active:scale-95 shrink-0" title="Ocultar notas y etiquetas" aria-label="Alternar notas y etiquetas" aria-pressed="true">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+        </button>
+        <button id="pres-sound-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 transition active:scale-95 shrink-0" title="Silenciar audio" aria-label="Alternar audio" aria-pressed="true">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button id="pres-fullscreen-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition active:scale-95 shrink-0" title="Pantalla completa" aria-label="Pantalla completa" aria-pressed="false">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button id="pres-exit-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/18 hover:bg-rose-500/30 border border-rose-400/45 text-rose-200 transition active:scale-95 shrink-0" title="Salir del modo presentación (Esc)" aria-label="Salir del modo presentación">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
     </div>
 
@@ -704,15 +712,26 @@
     </div>
 
     <div id="pres-controls-bar" class="w-full border-t border-slate-800/80 bg-[#070c1c]/95 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button id="pres-prev-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-extrabold transition active:scale-95">Anterior</button>
-        <button id="pres-next-btn" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-violet-500 via-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 text-xs font-black transition active:scale-95">Siguiente</button>
-        <button id="pres-autoplay-btn" type="button" class="px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">Auto-play</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="pres-prev-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition active:scale-95 shrink-0 disabled:opacity-40" title="Anterior (Flecha izquierda)" aria-label="Anterior">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button id="pres-next-btn" type="button" class="h-9 px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 via-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 text-xs font-black transition active:scale-95 shrink-0 disabled:opacity-45" title="Siguiente (Espacio o Flecha derecha)" aria-label="Siguiente">
+          <span>Siguiente</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button id="pres-autoplay-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 transition active:scale-95 shrink-0" title="Auto-play (3.5s)" aria-label="Auto-play" aria-pressed="false">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        </button>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button id="pres-reveal-all-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition">Revelar todo</button>
-        <button id="pres-reset-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold transition">Reiniciar</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="pres-reveal-all-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition active:scale-95 shrink-0" title="Revelar todo" aria-label="Revelar todo">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button id="pres-reset-btn" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition active:scale-95 shrink-0" title="Reiniciar presentación" aria-label="Reiniciar presentación">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+        </button>
       </div>
     </div>
   </div>
@@ -722,8 +741,10 @@
     <strong>Tier List Maker</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 Edición Presentación</span> · RDev × Gemini • Hub · Presentación Paso a Paso, Packs, Comparación A vs B y Export Pro PNG HD
   </footer>
 
-  <!-- Botón flotante de regreso al portal -->
-  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub">← RDev Hub</a>
+  <!-- Botón flotante circular de regreso al portal -->
+  <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub">
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+  </a>
 
   <script src="../../js/rdev-icons.js"></script>
   <script src="../../js/rdev-cloud.js"></script>

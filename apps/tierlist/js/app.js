@@ -1666,20 +1666,45 @@
     setOrderBtn(el.presOrderRandom, presentState.order === 'random');
 
     if (el.presNotesBtn) {
-      el.presNotesBtn.textContent = presentState.showNotes ? 'Notas: Sí' : 'Notas: No';
-      el.presNotesBtn.classList.toggle('text-amber-200', presentState.showNotes);
-      el.presNotesBtn.classList.toggle('border-amber-400/40', presentState.showNotes);
+      const notesOn = Boolean(presentState.showNotes);
+      el.presNotesBtn.title = notesOn ? 'Ocultar notas y etiquetas' : 'Mostrar notas y etiquetas';
+      el.presNotesBtn.setAttribute('aria-pressed', String(notesOn));
+      el.presNotesBtn.className = notesOn
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/45 text-amber-200 transition active:scale-95 shrink-0'
+        : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-500 transition active:scale-95 shrink-0';
     }
     if (el.presSoundBtn) {
-      el.presSoundBtn.textContent = presentState.soundEnabled ? 'Audio: Sí' : 'Audio: No';
-      el.presSoundBtn.classList.toggle('text-cyan-200', presentState.soundEnabled);
-      el.presSoundBtn.classList.toggle('text-slate-500', !presentState.soundEnabled);
+      const soundOn = Boolean(presentState.soundEnabled);
+      el.presSoundBtn.title = soundOn ? 'Silenciar audio' : 'Activar audio';
+      el.presSoundBtn.setAttribute('aria-pressed', String(soundOn));
+      el.presSoundBtn.className = soundOn
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition active:scale-95 shrink-0'
+        : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-500 transition active:scale-95 shrink-0';
+      el.presSoundBtn.innerHTML = soundOn
+        ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+        : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+    }
+    if (el.presFullscreenBtn) {
+      const isFs = Boolean(typeof document !== 'undefined' && document.fullscreenElement);
+      el.presFullscreenBtn.title = isFs ? 'Salir de pantalla completa' : 'Pantalla completa';
+      el.presFullscreenBtn.setAttribute('aria-pressed', String(isFs));
+      el.presFullscreenBtn.className = isFs
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/45 text-cyan-200 transition active:scale-95 shrink-0'
+        : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition active:scale-95 shrink-0';
+      el.presFullscreenBtn.innerHTML = isFs
+        ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
+        : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
     }
     if (el.presAutoplayBtn) {
-      el.presAutoplayBtn.textContent = presentState.autoPlay ? 'Pausar auto' : 'Auto-play';
-      el.presAutoplayBtn.classList.toggle('bg-amber-500/25', presentState.autoPlay);
-      el.presAutoplayBtn.classList.toggle('border-amber-400/50', presentState.autoPlay);
-      el.presAutoplayBtn.classList.toggle('text-amber-100', presentState.autoPlay);
+      const autoOn = Boolean(presentState.autoPlay);
+      el.presAutoplayBtn.title = autoOn ? 'Pausar auto-play' : 'Auto-play (' + (presentState.intervalSec || 3.5) + 's)';
+      el.presAutoplayBtn.setAttribute('aria-pressed', String(autoOn));
+      el.presAutoplayBtn.className = autoOn
+        ? 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 transition active:scale-95 shrink-0'
+        : 'w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 transition active:scale-95 shrink-0';
+      el.presAutoplayBtn.innerHTML = autoOn
+        ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
+        : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
     }
     if (el.presControlsBar) {
       el.presControlsBar.classList.toggle('hidden', !isReveal);
@@ -2605,6 +2630,9 @@
       });
     }
     if (el.presFullscreenBtn) el.presFullscreenBtn.addEventListener('click', togglePresentFullscreen);
+    document.addEventListener('fullscreenchange', function () {
+      if (isPresentationOpen()) renderPresentation();
+    });
     if (el.presPrevBtn) el.presPrevBtn.addEventListener('click', handlePresentPrev);
     if (el.presNextBtn) el.presNextBtn.addEventListener('click', handlePresentNext);
     if (el.presAutoplayBtn) el.presAutoplayBtn.addEventListener('click', togglePresentAutoPlay);
