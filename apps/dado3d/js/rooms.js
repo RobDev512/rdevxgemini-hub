@@ -264,11 +264,16 @@ window.DADO_ROOMS = (function () {
 
   function sanitizeRollEvent(ev) {
     if (!ev || typeof ev !== 'object' || !ev.id) return null;
-    const phase = ev.phase === 'rolling' ? 'rolling' : 'settled';
+    const phase = ev.phase === 'rolling'
+      ? 'rolling'
+      : (ev.phase === 'scheduled' ? 'scheduled' : 'settled');
     const specs = sanitizeTray(ev.specs);
+    const startedAt = Number.isFinite(Number(ev.startedAt)) ? Number(ev.startedAt) : Date.now();
     const out = {
       id: String(ev.id).slice(0, 48),
-      startedAt: Number.isFinite(Number(ev.startedAt)) ? Number(ev.startedAt) : Date.now(),
+      startedAt: startedAt,
+      scheduledStartAt: Number.isFinite(Number(ev.scheduledStartAt)) ? Number(ev.scheduledStartAt) : startedAt,
+      duration: Number.isFinite(Number(ev.duration)) ? Number(ev.duration) : 0,
       phase: phase,
       specs: specs,
     };
@@ -468,14 +473,16 @@ window.DADO_ROOMS = (function () {
     }
 
     try {
+      const saveStart = Date.now();
       const json = await postCloud(bodyObj);
+      const saveMs = Math.max(120, Date.now() - saveStart);
       if (json && json.ok) {
         const s = readSession() || {};
         s.activeRoom = json.roomCode || clean;
         if (!isMaster && Array.isArray(json.rooms)) s.rooms = json.rooms;
         writeSession(s);
         emitChange();
-        return Object.assign({}, json, { roomCode: json.roomCode || clean, cloudSynced: true, localOnly: false, data: data });
+        return Object.assign({}, json, { roomCode: json.roomCode || clean, cloudSynced: true, localOnly: false, saveMs: saveMs, data: data });
       }
       if (json && json.authError && !isMaster && /inicia sesi/i.test(String(json.error || ''))) {
         logoutOrg();

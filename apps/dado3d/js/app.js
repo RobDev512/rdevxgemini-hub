@@ -33,6 +33,8 @@
   let liveSyncTimer = null;
   let liveLastRollEvent = null;
   let activeLiveRollId = '';
+  let liveLastSaveMs = 950;
+  let livePendingRollTimer = null;
   let liveAuthTab = 'login';
   let activeTab = 'turns';
   let activeChallenge = null;
@@ -470,8 +472,11 @@
     ROOMS.publishLocal(liveRoomCode, payload, liveChannel);
     if (pushCloud && !liveRoomClosed) {
       ROOMS.publishRoom(liveRoomCode, payload, liveChannel).then(function (res) {
+        if (res && res.cloudSynced && Number.isFinite(res.saveMs)) {
+          liveLastSaveMs = Math.round(liveLastSaveMs * 0.4 + res.saveMs * 0.6);
+        }
         if (el.liveSyncModeNote && res) {
-          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantaneo';
+          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantáneo';
         }
       }).catch(function () {});
     }
@@ -488,8 +493,11 @@
       const latest = buildCurrentLivePayload();
       if (!latest) return;
       ROOMS.publishRoom(liveRoomCode, latest, liveChannel).then(function (res) {
+        if (res && res.cloudSynced && Number.isFinite(res.saveMs)) {
+          liveLastSaveMs = Math.round(liveLastSaveMs * 0.4 + res.saveMs * 0.6);
+        }
         if (el.liveSyncModeNote && res) {
-          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantaneo';
+          el.liveSyncModeNote.textContent = res.cloudSynced ? 'Local + Nube OK' : 'Local instantáneo';
         }
       }).catch(function () {});
     }, typeof delayMs === 'number' ? delayMs : 450);
@@ -511,6 +519,9 @@
     renderLiveRoomModal();
     const payload = buildCurrentLivePayload();
     const res = await ROOMS.publishRoom(code, payload, liveChannel);
+    if (res && res.cloudSynced && Number.isFinite(res.saveMs)) {
+      liveLastSaveMs = Math.round(liveLastSaveMs * 0.4 + res.saveMs * 0.6);
+    }
     renderLiveRoomModal();
     AUDIO.playAdd();
     if (res && res.cloudSynced) {
@@ -547,6 +558,10 @@
     if (liveSyncTimer) {
       clearTimeout(liveSyncTimer);
       liveSyncTimer = null;
+    }
+    if (livePendingRollTimer) {
+      clearTimeout(livePendingRollTimer);
+      livePendingRollTimer = null;
     }
     if (liveChannel && typeof liveChannel.close === 'function') {
       liveChannel.close();
@@ -1926,7 +1941,6 @@
     AUDIO.unlock();
     isBusy = true;
     el.rollBtn.disabled = true;
-    AUDIO.playShake();
 
     const spec = overrideSpec && typeof overrideSpec === 'object' ? {
       tray: Array.isArray(overrideSpec.tray) && overrideSpec.tray.length ? overrideSpec.tray.slice() : state.tray.slice(),
@@ -1953,28 +1967,31 @@
       : ((spec.tray.length === 1 && (spec.mode === 'adv' || spec.mode === 'dis')) ? [spec.tray[0], spec.tray[0]] : spec.tray.slice());
 
     const liveRollId = 'roll_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const liveRollStartedAt = Date.now();
-    activeLiveRollId = liveRollId;
-    if (liveRoomCode && !liveRoomClosed && ROOMS) {
-      if (liveChannel && typeof liveChannel.postMessage === 'function') {
-        try {
-          liveChannel.postMessage({
-            type: 'dado3d_live_start',
-            roomCode: liveRoomCode,
-            rollId: liveRollId,
-            specs: launchSpecs,
-          });
-        } catch (_) {}
-      }
-      const startEv = { id: liveRollId, startedAt: liveRollStartedAt, phase: 'rolling', specs: launchSpecs };
-      ROOMS.publishLocal(liveRoomCode, buildCurrentLivePayload(startEv), liveChannel);
-    }
+    const useScheduledLive = Boolean(liveRoomCode && !liveRoomClosed && ROOMS && typeof ENGINE.precomputeRoll === 'function');
+    let outcome = null;
+    let preComputed = null;
 
-    const outcome = await ENGINE.roll(launchSpecs);
-    activeLiveRollId = '';
-    isBusy = false;
-    el.rollBtn.disabled = false;
-    if (!outcome) return;
+    if (useScheduledLive) {
+      if (livePendingRollTimer) {
+        clearTimeout(livePendingRollTimer);
+        livePendingRollTimer = null;
+      }
+      preComputed = ENGINE.precomputeRoll(launchSpecs);
+      if (!preComputed) {
+        isBusy = false;
+        el.rollBtn.disabled = false;
+        return;
+      }
+      outcome = { results: preComputed.results, total: preComputed.total };
+    } else {
+      AUDIO.playShake();
+      outcome = await ENGINE.roll(launchSpecs);
+      if (!outcome) {
+        isBusy = false;
+        el.rollBtn.disabled = false;
+        return;
+      }
+    }
 
     const evaluated = MACROS ? MACROS.evaluateRoll(outcome.results, spec) : {
       dice: outcome.results.slice(),
@@ -2013,7 +2030,7 @@
     }
 
     if (cfg.gamePreset === 'trivia' && !timerRunning) {
-      resetTimer(true);
+      if (!useScheduledLive) resetTimer(true);
     }
 
     const entry = {
@@ -2040,84 +2057,128 @@
     state.history.unshift(entry);
     if (state.history.length > STORAGE.MAX_HISTORY) state.history.length = STORAGE.MAX_HISTORY;
 
-    // Flujo de turno realista: permanece en el jugador actual hasta que termine su jugada (salvo autoNextTurn)
-    if (player && state.players.length >= 2) {
-      const prevRound = cfg.round || 1;
-      let turnAlreadyAdvanced = false;
-      if (cfg.autoNextTurn) {
-        state.turnIdx = (playerIdx + 1) % state.players.length;
-        if (state.turnIdx === 0) cfg.round = prevRound + 1;
-        turnAlreadyAdvanced = true;
-        if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
+    function finalizeRollUI() {
+      // Flujo de turno realista: permanece en el jugador actual hasta que termine su jugada (salvo autoNextTurn)
+      if (player && state.players.length >= 2) {
+        const prevRound = cfg.round || 1;
+        let turnAlreadyAdvanced = false;
+        if (cfg.autoNextTurn) {
+          state.turnIdx = (playerIdx + 1) % state.players.length;
+          if (state.turnIdx === 0) cfg.round = prevRound + 1;
+          turnAlreadyAdvanced = true;
+          if (cfg.timerSeconds > 0) resetTimer(Boolean(cfg.autoStartTimer));
+        }
+        const nextPlayer = state.players[turnAlreadyAdvanced ? state.turnIdx : ((playerIdx + 1) % state.players.length)];
+        lastTurnRollContext = {
+          playerIdx: playerIdx,
+          playerId: player.id,
+          rollId: entry.id,
+          addedScore: addedScore,
+          prevLastRoll: prevLastRoll,
+          prevRound: prevRound,
+          turnAlreadyAdvanced: turnAlreadyAdvanced,
+        };
+        if (el.jengaFellBtn) {
+          el.jengaFellBtn.classList.toggle('hidden', cfg.gamePreset !== 'jenga');
+        }
+        if (el.turnRepeatText && el.turnRepeatBanner) {
+          const rollSummary = isJengaOnly ? getJengaFaceInfo(evaluated.dice[0].value).name : String(total);
+          el.turnRepeatText.textContent = turnAlreadyAdvanced
+            ? ('Tirada de ' + player.name + ' (' + rollSummary + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '.')
+            : (cfg.gamePreset === 'jenga'
+                ? (player.name + ': saca bloque ' + rollSummary + '. Al terminar pulsa Terminar turno.')
+                : ('Tirada de ' + player.name + ' (' + rollSummary + '). Termina tu jugada y pasa el turno.'));
+          el.turnRepeatBanner.classList.remove('hidden');
+        }
+      } else {
+        lastTurnRollContext = null;
+        if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
       }
-      const nextPlayer = state.players[turnAlreadyAdvanced ? state.turnIdx : ((playerIdx + 1) % state.players.length)];
-      lastTurnRollContext = {
-        playerIdx: playerIdx,
-        playerId: player.id,
-        rollId: entry.id,
-        addedScore: addedScore,
-        prevLastRoll: prevLastRoll,
-        prevRound: prevRound,
-        turnAlreadyAdvanced: turnAlreadyAdvanced,
-      };
-      if (el.jengaFellBtn) {
-        el.jengaFellBtn.classList.toggle('hidden', cfg.gamePreset !== 'jenga');
+
+      if (useScheduledLive && cfg.gamePreset === 'trivia' && !timerRunning) {
+        resetTimer(true);
       }
-      if (el.turnRepeatText && el.turnRepeatBanner) {
-        const rollSummary = isJengaOnly ? getJengaFaceInfo(evaluated.dice[0].value).name : String(total);
-        el.turnRepeatText.textContent = turnAlreadyAdvanced
-          ? ('Tirada de ' + player.name + ' (' + rollSummary + '). Siguiente: ' + (nextPlayer ? nextPlayer.name : '') + '.')
-          : (cfg.gamePreset === 'jenga'
-              ? (player.name + ': saca bloque ' + rollSummary + '. Al terminar pulsa Terminar turno.')
-              : ('Tirada de ' + player.name + ' (' + rollSummary + '). Termina tu jugada y pasa el turno.'));
-        el.turnRepeatBanner.classList.remove('hidden');
+
+      if (crit) AUDIO.playCrit();
+      else if (fumble) AUDIO.playFumble();
+      else AUDIO.playResult();
+
+      showRollHud(entry);
+      renderReplayControls();
+      if (useScheduledLive) {
+        STORAGE.saveState(state);
+        if (isAdminMode() && window.RDEV_CLOUD && typeof window.RDEV_CLOUD.scheduleAutoSave === 'function') {
+          window.RDEV_CLOUD.scheduleAutoSave('dado3d', function () { return state; }, {
+            onStart: function () { setCloudStatus('syncing', 'Auto-Sync...'); },
+            onSuccess: function () { setCloudStatus('online', 'Auto-Sync OK'); },
+            onError: function () { setCloudStatus('warn', 'Error Sync'); },
+          }, 2400);
+        }
+      } else {
+        saveState();
       }
-    } else {
-      lastTurnRollContext = null;
-      if (el.turnRepeatBanner) el.turnRepeatBanner.classList.add('hidden');
+      renderPlayers();
+      renderHistory();
+
+      if ((crit || fumble) && !isJengaOnly && state.cinematicEnabled !== false && ENGINE.hasReplay()) {
+        let focusIdx = 0;
+        const th = spec.critThreshold || 20;
+        const hitIdx = (evaluated.dice || []).findIndex(function (d) {
+          if (d.dropped) return false;
+          if (crit) return (d.sides === 20 && d.value >= th) || d.value === d.sides;
+          return d.sides === 20 && d.value === 1;
+        });
+        if (hitIdx !== -1) focusIdx = hitIdx;
+        if (AUDIO && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
+        startCinemaReplay({
+          speed: 0.35,
+          tailSeconds: 1.5,
+          focusIndex: focusIdx,
+          kind: crit ? 'crit' : 'fumble',
+        });
+      }
     }
 
-    if (crit) AUDIO.playCrit();
-    else if (fumble) AUDIO.playFumble();
-    else AUDIO.playResult();
-
-    showRollHud(entry);
-    renderReplayControls();
-    if (liveRoomCode && !liveRoomClosed && ROOMS) {
-      const compactRec = typeof ENGINE.exportCompactRecording === 'function'
-        ? ENGINE.exportCompactRecording(36)
-        : null;
-      liveLastRollEvent = {
+    if (useScheduledLive && preComputed) {
+      const canCloudSync = Boolean(ROOMS.hasEditorSession() && ROOMS.isCloudConfigured());
+      const leadMs = canCloudSync
+        ? Math.min(3400, Math.max(2000, Math.round((liveLastSaveMs || 950) + 1150)))
+        : 80;
+      const scheduledStartAt = Date.now() + leadMs;
+      const origRollBtnHtml = el.rollBtn.innerHTML;
+      const scheduledEv = {
         id: liveRollId,
-        startedAt: liveRollStartedAt,
-        phase: 'settled',
+        phase: 'scheduled',
+        startedAt: scheduledStartAt,
+        scheduledStartAt: scheduledStartAt,
+        duration: preComputed.compactRecording ? preComputed.compactRecording.duration : 1.5,
         specs: launchSpecs,
         entry: entry,
-        recording: compactRec,
+        recording: preComputed.compactRecording,
       };
-      broadcastLiveNow(liveLastRollEvent, true);
-    }
-    saveState();
-    renderPlayers();
-    renderHistory();
+      liveLastRollEvent = scheduledEv;
+      broadcastLiveNow(scheduledEv, true);
+      el.rollBtn.textContent = 'Sincronizando...';
 
-    if ((crit || fumble) && !isJengaOnly && state.cinematicEnabled !== false && ENGINE.hasReplay()) {
-      let focusIdx = 0;
-      const th = spec.critThreshold || 20;
-      const hitIdx = (evaluated.dice || []).findIndex(function (d) {
-        if (d.dropped) return false;
-        if (crit) return (d.sides === 20 && d.value >= th) || d.value === d.sides;
-        return d.sides === 20 && d.value === 1;
-      });
-      if (hitIdx !== -1) focusIdx = hitIdx;
-      if (AUDIO && typeof AUDIO.playSlowMoWhoosh === 'function') AUDIO.playSlowMoWhoosh();
-      startCinemaReplay({
-        speed: 0.35,
-        tailSeconds: 1.5,
-        focusIndex: focusIdx,
-        kind: crit ? 'crit' : 'fumble',
-      });
+      livePendingRollTimer = setTimeout(async function () {
+        livePendingRollTimer = null;
+        el.rollBtn.innerHTML = origRollBtnHtml;
+        AUDIO.playShake();
+        if (preComputed.recording && typeof ENGINE.replayLastRoll === 'function') {
+          await ENGINE.replayLastRoll({ speed: 1, staticCamera: true });
+        } else if (preComputed.compactRecording && typeof ENGINE.playExternalRecording === 'function') {
+          await ENGINE.playExternalRecording(preComputed.compactRecording, { speed: 1, staticCamera: true });
+        }
+        isBusy = false;
+        el.rollBtn.disabled = false;
+        finalizeRollUI();
+      }, Math.max(0, scheduledStartAt - Date.now()));
+      return;
     }
+
+    isBusy = false;
+    el.rollBtn.disabled = false;
+    finalizeRollUI();
   }
 
   function rollInitiativeForAll() {

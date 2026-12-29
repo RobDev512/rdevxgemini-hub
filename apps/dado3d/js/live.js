@@ -38,8 +38,8 @@
 
   if (!ENGINE || !ROOMS) return;
 
-  const POLL_FAST_MS = 650;
-  const POLL_IDLE_MS = 1600;
+  const POLL_FAST_MS = 450;
+  const POLL_IDLE_MS = 1350;
   const POLL_LOCAL_FALLBACK_MS = 4000;
 
   let roomCode = '';
@@ -52,6 +52,9 @@
   let soundEnabled = true;
   let liveStreamedRollId = '';
   let lastTraySig = '';
+  let pendingRollStartTimer = null;
+  let pendingPostRollPayload = null;
+  let pendingPostRollSource = '';
   let channel = null;
   let pollTimer = null;
   let pollInFlight = false;
@@ -492,34 +495,11 @@
     });
   }
 
-  function handleIncomingPayload(payload, source) {
-    if (!payload || typeof payload !== 'object') return;
-    if (payload.roomCode && roomCode && ROOMS.sanitizeRoomCode(payload.roomCode) !== roomCode) return;
-
-    const incomingTs = Number(payload.updatedAt) || 0;
-    const ev = payload.rollEvent && typeof payload.rollEvent === 'object' ? payload.rollEvent : null;
-
-    if (source === 'local') lastLocalMsgAt = Date.now();
-    lastActivityAt = Date.now();
-
-    // Si es un aviso inmediato de lanzamiento en curso
-    if (ev && ev.phase === 'rolling' && ev.id && ev.id !== lastRollingEventId) {
-      lastRollingEventId = ev.id;
-      setActivityPill('rolling', 'Lanzando dados...');
-      if (soundEnabled && AUDIO) AUDIO.playShake();
-      scheduleNextPoll(POLL_FAST_MS);
-    }
-
-    const isFresh = !hasLoadedOnce || incomingTs >= lastUpdatedAt || (ev && ev.phase === 'settled' && ev.id !== lastRollEventId);
-    if (!isFresh) return;
-
+  function applyPayloadMeta(payload, source) {
     lastPayload = payload;
-    lastUpdatedAt = Math.max(lastUpdatedAt, incomingTs);
-
     if (el.liveTitle) el.liveTitle.textContent = payload.title || 'Dado 3D · Sala en Vivo';
     applyAppearance(payload);
 
-    // Banner de sala cerrada
     const isClosed = Boolean(payload.roomClosed);
     if (el.liveClosedBanner) el.liveClosedBanner.classList.toggle('hidden', !isClosed);
     if (isClosed) {
@@ -530,13 +510,12 @@
       setActivityPill('closed', 'Sala cerrada');
     } else if (source === 'local') {
       setConnStatus('local', 'En vivo · Instantáneo');
-      if (!isAnimatingRemote && !liveStreamedRollId) setActivityPill('live', 'En vivo');
+      if (!isAnimatingRemote && !pendingRollStartTimer && !liveStreamedRollId) setActivityPill('live', 'En vivo');
     } else {
       setConnStatus('cloud', 'En vivo · Nube');
-      if (!isAnimatingRemote && !liveStreamedRollId) setActivityPill('live', 'En vivo');
+      if (!isAnimatingRemote && !pendingRollStartTimer && !liveStreamedRollId) setActivityPill('live', 'En vivo');
     }
 
-    // Reto activo
     if (el.liveChallengeBanner && el.liveChallengeText) {
       if (payload.activeChallenge) {
         el.liveChallengeText.textContent = payload.activeChallenge;
@@ -550,18 +529,130 @@
     renderHistory(payload);
     updateLiveTimerUI();
     updateHostControls();
+  }
 
-    // Manejo de evento de tirada finalizada y sincronizacion de bandeja en vivo
+  function startSynchronizedRoll(ev, payload, source) {
+    if (pendingRollStartTimer) {
+      clearTimeout(pendingRollStartTimer);
+      pendingRollStartTimer = null;
+    }
+    if (ev.recording) lastRecording = ev.recording;
+    applyAppearance(payload);
+    pendingPostRollPayload = payload;
+    pendingPostRollSource = source || '';
+
+    const entry = ev.entry || payload.lastRoll;
+    const nowMs = Date.now();
+    const updatedAt = Number(payload.updatedAt) || nowMs;
+    const startedAt = Number(ev.scheduledStartAt || ev.startedAt) || nowMs;
+    const clocksSynced = Math.abs(nowMs - updatedAt) < 15000;
+    const rawWaitMs = clocksSynced ? (startedAt - nowMs) : (startedAt - updatedAt);
+
+    function finishSyncRoll() {
+      isAnimatingRemote = false;
+      const finalPayload = pendingPostRollPayload || payload;
+      const finalSource = pendingPostRollSource || source;
+      pendingPostRollPayload = null;
+      pendingPostRollSource = '';
+      applyPayloadMeta(finalPayload, finalSource);
+      setActivityPill(finalPayload.roomClosed ? 'closed' : 'live', finalPayload.roomClosed ? 'Sala cerrada' : 'En vivo');
+      showRollHud(entry);
+      playRollSound(entry);
+      runCinemaFollowUp(entry);
+    }
+
+    function beginLiveRollPlayback(offsetSec) {
+      isAnimatingRemote = true;
+      setActivityPill('rolling', 'Lanzando dados...');
+      if (soundEnabled && AUDIO && offsetSec < 0.25) AUDIO.playShake();
+      if (ok3d && ev.recording && typeof ENGINE.playExternalRecording === 'function') {
+        ENGINE.playExternalRecording(ev.recording, {
+          speed: 1,
+          staticCamera: true,
+          startAtSec: offsetSec,
+          onDone: finishSyncRoll,
+        });
+      } else {
+        if (ok3d && typeof ENGINE.setPreviewDice === 'function') {
+          ENGINE.setPreviewDice(payload.tray || [6, 6]);
+        }
+        finishSyncRoll();
+      }
+    }
+
+    if (rawWaitMs > 25 && rawWaitMs < 8000) {
+      setActivityPill('rolling', 'Sincronizando tirada...');
+      pendingRollStartTimer = setTimeout(function () {
+        pendingRollStartTimer = null;
+        beginLiveRollPlayback(0);
+      }, rawWaitMs);
+      return;
+    }
+
+    const effectiveAgeSec = clocksSynced
+      ? Math.max(0, (nowMs - startedAt) / 1000)
+      : Math.max(0, (updatedAt - startedAt) / 1000);
+    const dur = (ev.recording && Number(ev.recording.duration)) ? Number(ev.recording.duration) : (Number(ev.duration) || 1.5);
+
+    if (ev.recording && effectiveAgeSec < Math.max(0.2, dur - 0.15)) {
+      beginLiveRollPlayback(effectiveAgeSec);
+    } else {
+      if (ok3d && ev.recording && typeof ENGINE.showSettledRecording === 'function') {
+        ENGINE.showSettledRecording(ev.recording);
+      }
+      finishSyncRoll();
+    }
+  }
+
+  function handleIncomingPayload(payload, source) {
+    if (!payload || typeof payload !== 'object') return;
+    if (payload.roomCode && roomCode && ROOMS.sanitizeRoomCode(payload.roomCode) !== roomCode) return;
+
+    const incomingTs = Number(payload.updatedAt) || 0;
+    const ev = payload.rollEvent && typeof payload.rollEvent === 'object' ? payload.rollEvent : null;
+    const isNewScheduledOrSettled = Boolean(ev && (ev.phase === 'scheduled' || ev.phase === 'settled') && ev.id && ev.id !== lastRollEventId);
+
+    if (source === 'local') lastLocalMsgAt = Date.now();
+    lastActivityAt = Date.now();
+
+    // Si es un aviso inmediato de lanzamiento en curso (modo legado)
+    if (ev && ev.phase === 'rolling' && ev.id && ev.id !== lastRollingEventId) {
+      lastRollingEventId = ev.id;
+      setActivityPill('rolling', 'Lanzando dados...');
+      if (soundEnabled && AUDIO) AUDIO.playShake();
+      scheduleNextPoll(POLL_FAST_MS);
+    }
+
+    const isFresh = !hasLoadedOnce || incomingTs >= lastUpdatedAt || isNewScheduledOrSettled;
+    if (!isFresh) return;
+
+    // Evitar spoilers de marcador/historial mientras esperamos o animamos la tirada sincronizada
+    if ((isAnimatingRemote || pendingRollStartTimer) && !isNewScheduledOrSettled) {
+      pendingPostRollPayload = payload;
+      pendingPostRollSource = source || '';
+      return;
+    }
+
+    lastUpdatedAt = Math.max(lastUpdatedAt, incomingTs);
     const nextTraySig = JSON.stringify(payload.tray || [6, 6]);
-    const settledEntry = (ev && ev.phase === 'settled' && ev.entry) ? ev.entry : payload.lastRoll;
-    if (ev && ev.phase === 'settled' && ev.id && ev.id !== lastRollEventId) {
+
+    if (isNewScheduledOrSettled) {
       const wasStreamedLive = liveStreamedRollId === ev.id;
       lastRollEventId = ev.id;
       if (ev.recording) lastRecording = ev.recording;
 
-      if (wasStreamedLive) {
-        // Caso A: el invitado acaba de ver los dados moverse en vivo (30fps->60fps)
+      if (!hasLoadedOnce) {
+        // Carga inicial: mostrar el estado final quieto sin re-animar tiradas viejas
+        applyPayloadMeta(payload, source);
+        if (ok3d && ev.recording && typeof ENGINE.showSettledRecording === 'function') {
+          ENGINE.showSettledRecording(ev.recording);
+        } else if (ok3d && typeof ENGINE.setPreviewDice === 'function') {
+          ENGINE.setPreviewDice(payload.tray || [6, 6]);
+        }
+        showRollHud(ev.entry || payload.lastRoll);
+      } else if (wasStreamedLive) {
         liveStreamedRollId = '';
+        applyPayloadMeta(payload, source);
         if (ok3d && ev.recording && Array.isArray(ev.recording.frames) && ev.recording.frames.length) {
           const finalPoses = ev.recording.frames[ev.recording.frames.length - 1].poses;
           if (typeof ENGINE.endLiveFrameStream === 'function') ENGINE.endLiveFrameStream(finalPoses);
@@ -569,56 +660,33 @@
         } else if (ok3d && typeof ENGINE.endLiveFrameStream === 'function') {
           ENGINE.endLiveFrameStream();
         }
-        setActivityPill(isClosed ? 'closed' : 'live', isClosed ? 'Sala cerrada' : 'En vivo');
+        const settledEntry = ev.entry || payload.lastRoll;
+        setActivityPill(payload.roomClosed ? 'closed' : 'live', payload.roomClosed ? 'Sala cerrada' : 'En vivo');
         showRollHud(settledEntry);
         playRollSound(settledEntry);
         runCinemaFollowUp(settledEntry);
-      } else if (!hasLoadedOnce) {
-        // Carga inicial: mostrar el estado final quieto sin re-animar tiradas viejas
-        if (ok3d && ev.recording && typeof ENGINE.showSettledRecording === 'function') {
-          ENGINE.showSettledRecording(ev.recording);
-        } else if (ok3d && typeof ENGINE.setPreviewDice === 'function') {
-          ENGINE.setPreviewDice(payload.tray || [6, 6]);
-        }
-        showRollHud(settledEntry);
-      } else if (ok3d && ev.recording && typeof ENGINE.playExternalRecording === 'function') {
-        // Caso B: invitado remoto por nube (reproduccion agil para compensar latencia)
-        isAnimatingRemote = true;
-        setActivityPill('rolling', 'Reproduciendo tirada...');
-        ENGINE.playExternalRecording(ev.recording, {
-          speed: 1.35,
-          staticCamera: true,
-          onDone: function () {
-            isAnimatingRemote = false;
-            setActivityPill(isClosed ? 'closed' : 'live', isClosed ? 'Sala cerrada' : 'En vivo');
-            showRollHud(settledEntry);
-            playRollSound(settledEntry);
-            runCinemaFollowUp(settledEntry);
-          },
-        });
       } else {
+        // Sincronizacion programada estilo Ruleta v4.0 (sin retraso ni spoilers)
+        startSynchronizedRoll(ev, payload, source);
+      }
+    } else {
+      applyPayloadMeta(payload, source);
+      const settledEntry = payload.lastRoll;
+      if (!hasLoadedOnce) {
         if (ok3d && typeof ENGINE.setPreviewDice === 'function') {
           ENGINE.setPreviewDice(payload.tray || [6, 6]);
         }
-        showRollHud(settledEntry);
-        playRollSound(settledEntry);
-        setActivityPill(isClosed ? 'closed' : 'live', isClosed ? 'Sala cerrada' : 'En vivo');
-      }
-    } else if (!hasLoadedOnce) {
-      if (ok3d && typeof ENGINE.setPreviewDice === 'function') {
-        ENGINE.setPreviewDice(payload.tray || [6, 6]);
-      }
-      if (settledEntry) showRollHud(settledEntry);
-    } else {
-      if (payload.lastRoll === null && !settledEntry && el.resultHud) {
-        el.resultHud.classList.add('hidden');
-      }
-      if (ok3d && nextTraySig !== lastTraySig && !isAnimatingRemote && !liveStreamedRollId && typeof ENGINE.setPreviewDice === 'function') {
-        ENGINE.setPreviewDice(payload.tray || [6, 6]);
+        if (settledEntry) showRollHud(settledEntry);
+      } else {
+        if (payload.lastRoll === null && !settledEntry && el.resultHud) {
+          el.resultHud.classList.add('hidden');
+        }
+        if (ok3d && nextTraySig !== lastTraySig && !isAnimatingRemote && !liveStreamedRollId && typeof ENGINE.setPreviewDice === 'function') {
+          ENGINE.setPreviewDice(payload.tray || [6, 6]);
+        }
       }
     }
     lastTraySig = nextTraySig;
-
     hasLoadedOnce = true;
   }
 

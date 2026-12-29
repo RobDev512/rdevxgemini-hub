@@ -49,6 +49,7 @@ window.DADO_ENGINE = (function () {
   let rafId = null;
   let lastTime = 0;
   let rolling = false;
+  let silentSim = false;
   let rollResolver = null;
   let rollElapsed = 0;
   let rollSafetyTimer = null;
@@ -757,7 +758,7 @@ window.DADO_ENGINE = (function () {
             if (currentRecording && currentRecording.bounces.length < 80) {
               currentRecording.bounces.push({ t: rollElapsed, intensity: norm });
             }
-            if (onBounceCb) onBounceCb(norm);
+            if (onBounceCb && !silentSim) onBounceCb(norm);
           }
         });
       }
@@ -1189,7 +1190,9 @@ window.DADO_ENGINE = (function () {
 
     const frames = lastRollRecording.frames;
     const endTime = frames[frames.length - 1].t;
-    const startTime = tailSeconds > 0 ? Math.max(0, endTime - tailSeconds) : 0;
+    const startTime = Number.isFinite(Number(options.startAtSec))
+      ? Math.max(0, Math.min(endTime, Number(options.startAtSec)))
+      : (tailSeconds > 0 ? Math.max(0, endTime - tailSeconds) : 0);
     let bounceIdx = 0;
     if (Array.isArray(lastRollRecording.bounces)) {
       while (bounceIdx < lastRollRecording.bounces.length && lastRollRecording.bounces[bounceIdx].t < startTime) {
@@ -1403,6 +1406,133 @@ window.DADO_ENGINE = (function () {
     });
     const specs = activeDice.map(function (d) { return d.sides; });
     onLiveFrameCb(poses, specs, rollElapsed);
+  }
+
+  function precomputeRoll(traySpecs) {
+    const specs = (Array.isArray(traySpecs) && traySpecs.length) ? traySpecs.slice(0, 12) : [6];
+    if (!scene || !world || !CANNON) {
+      const results = specs.map(function (s) {
+        const maxFace = s === 'jenga' ? 6 : (Number(s) || 6);
+        return { sides: s, value: secureInt(maxFace) + 1, color: getDieColor(s).edge };
+      });
+      return {
+        results: results,
+        total: results.reduce(function (a, b) { return a + b.value; }, 0),
+        recording: null,
+        compactRecording: null,
+      };
+    }
+    if (rolling) return null;
+    stopReplay();
+    liveRemoteMode = false;
+    liveRemoteTargets = null;
+
+    // Preservar poses actuales en reposo si coinciden los specs
+    let prevPoses = null;
+    const prevSpecs = activeDice.map(function (d) { return d.sides; });
+    if (activeDice.length && specsEqual(prevSpecs, specs)) {
+      prevPoses = activeDice.map(function (d) {
+        const p = d.mesh.position;
+        const q = d.mesh.quaternion;
+        return [p.x, p.y, p.z, q.x, q.y, q.z, q.w];
+      });
+    }
+
+    silentSim = true;
+    rolling = true;
+    rollElapsed = 0;
+    spawnDice(specs, true);
+    currentRecording = {
+      specs: activeDice.map(function (d) { return d.sides; }),
+      frames: [],
+      bounces: [],
+      duration: 0,
+    };
+    captureRecordingFrame(0);
+
+    const dt = 1 / 60;
+    for (let step = 0; step < 360; step++) {
+      rollElapsed += dt;
+      try {
+        world.step(dt);
+      } catch (_) {
+        for (let i = 0; i < activeDice.length; i++) {
+          if (!isDieBodyFinite(activeDice[i].body)) recoverDieBody(activeDice[i]);
+        }
+      }
+      resolveDicePairCollisions();
+
+      let allStopped = true;
+      for (let i = 0; i < activeDice.length; i++) {
+        const d = activeDice[i];
+        if (!d.body) continue;
+        if (!isDieBodyFinite(d.body)) {
+          recoverDieBody(d);
+          continue;
+        }
+        const pad = 0.25;
+        if (d.body.position.x > boundsX - pad) {
+          d.body.position.x = boundsX - pad;
+          d.body.velocity.x = -Math.abs(d.body.velocity.x) * 0.5;
+        } else if (d.body.position.x < -boundsX + pad) {
+          d.body.position.x = -boundsX + pad;
+          d.body.velocity.x = Math.abs(d.body.velocity.x) * 0.5;
+        }
+        if (d.body.position.z > boundsZ - pad) {
+          d.body.position.z = boundsZ - pad;
+          d.body.velocity.z = -Math.abs(d.body.velocity.z) * 0.5;
+        } else if (d.body.position.z < -boundsZ + pad) {
+          d.body.position.z = -boundsZ + pad;
+          d.body.velocity.z = Math.abs(d.body.velocity.z) * 0.5;
+        }
+        if (d.body.position.y < 0.05) {
+          d.body.position.y = d.data.restHeight || d.radius;
+          if (d.body.velocity.y < 0) d.body.velocity.y = 0;
+        } else if (d.body.position.y > 14) {
+          d.body.position.y = 14;
+          if (d.body.velocity.y > 0) d.body.velocity.y = -2;
+        }
+        d.mesh.position.copy(d.body.position);
+        d.mesh.quaternion.copy(d.body.quaternion);
+
+        const sleeping = d.body.sleepState === CANNON.Body.SLEEPING;
+        const slowEnough = rollElapsed > 0.65 && d.body.velocity.length() < 0.08 && d.body.angularVelocity.length() < 0.14;
+        if (!sleeping && !slowEnough) allStopped = false;
+      }
+
+      captureRecordingFrame(rollElapsed);
+      if (allStopped) break;
+    }
+
+    captureRecordingFrame(rollElapsed);
+    currentRecording.duration = rollElapsed;
+    const results = activeDice.map(function (d) {
+      if (d.body && !isDieBodyFinite(d.body)) recoverDieBody(d);
+      return { sides: d.sides, value: readPhysicalTopFace(d), color: d.color };
+    });
+    const total = results.reduce(function (s, r) { return s + r.value; }, 0);
+    if (currentRecording.frames.length >= 2) {
+      lastRollRecording = currentRecording;
+    }
+    const fullRec = lastRollRecording;
+    const compactRec = exportCompactRecording(42);
+    currentRecording = null;
+    rolling = false;
+    silentSim = false;
+
+    // Dejar los dados en reposo limpio durante la breve espera de sincronizacion
+    if (prevPoses && prevPoses.length === activeDice.length) {
+      applyPoseArray(prevPoses);
+    } else {
+      spawnDice(specs, false);
+    }
+
+    return {
+      results: results,
+      total: total,
+      recording: fullRec,
+      compactRecording: compactRec,
+    };
   }
 
   function finishRoll(fallbackRandom) {
@@ -1755,6 +1885,7 @@ window.DADO_ENGINE = (function () {
     setAppearance,
     getAppearance,
     roll,
+    precomputeRoll,
     isRolling,
     hasReplay,
     isReplaying,
