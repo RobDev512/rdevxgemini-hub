@@ -16,8 +16,8 @@
   if (!AUDIO || !WHEEL || !STORAGE) return;
 
   const MAX_WHEELS = STORAGE.MAX_WHEELS || 6;
-  const POLL_FAST_MS = 850;
-  const POLL_IDLE_MS = 1800;
+  const POLL_FAST_MS = 450;
+  const POLL_IDLE_MS = 1400;
   const POLL_LOCAL_FALLBACK_MS = 4000;
 
   const state = {
@@ -43,6 +43,8 @@
     soundTheme: 'feria',
     lastUpdatedAt: 0,
     lastSpinEventId: '',
+    lastNoticeId: '',
+    dismissedNoticeId: '',
     sourceLabel: '',
     spinStartTime: 0,
     lastFrameTime: 0,
@@ -55,6 +57,8 @@
   let lastActivityAt = 0;
   let lastLocalMsgAt = 0;
   let lastLayoutKey = '';
+  let lastSidePanelSig = '';
+  let eventBannerTimer = null;
   let canvasInitialized = false;
   let channel = null;
   let multiCardDom = [];
@@ -68,11 +72,22 @@
     liveSoundOnIco: document.getElementById('live-sound-on-ico'),
     liveRefreshBtn: document.getElementById('live-refresh-btn'),
     liveCopyBtn: document.getElementById('live-copy-btn'),
+    liveEditLink: document.getElementById('live-edit-link'),
     rdevAuthBtn: document.getElementById('rdev-auth-btn'),
     liveJoinCard: document.getElementById('live-join-card'),
     liveJoinForm: document.getElementById('live-join-form'),
     liveJoinInput: document.getElementById('live-join-input'),
+    liveEventBanner: document.getElementById('live-event-banner'),
+    liveEventTitle: document.getElementById('live-event-title'),
+    liveEventSub: document.getElementById('live-event-sub'),
     liveStageGrid: document.getElementById('live-stage-grid'),
+    liveNoticeModal: document.getElementById('live-notice-modal'),
+    liveNoticeBadge: document.getElementById('live-notice-badge'),
+    liveNoticeTitle: document.getElementById('live-notice-title'),
+    liveNoticeSubtitle: document.getElementById('live-notice-subtitle'),
+    liveNoticePicks: document.getElementById('live-notice-picks'),
+    liveNoticeCloseX: document.getElementById('live-notice-close-x'),
+    liveNoticeCloseBtn: document.getElementById('live-notice-close-btn'),
     liveConnDot: document.getElementById('live-conn-dot'),
     liveStageStatus: document.getElementById('live-stage-status'),
     liveRemainingPill: document.getElementById('live-remaining-pill'),
@@ -209,8 +224,101 @@
     }
   }
 
+  function updateRoleControls() {
+    const isAdmin = Boolean(
+      window.RDEV_CLOUD &&
+      typeof window.RDEV_CLOUD.isAdmin === 'function' &&
+      window.RDEV_CLOUD.isAdmin()
+    );
+    if (el.liveEditLink) {
+      el.liveEditLink.classList.toggle('hidden', !isAdmin);
+    }
+  }
+
+  function closeLiveNoticeModal(markDismissed = false) {
+    if (markDismissed && state.lastNoticeId) {
+      state.dismissedNoticeId = state.lastNoticeId;
+    }
+    if (!el.liveNoticeModal) return;
+    el.liveNoticeModal.classList.add('hidden');
+    el.liveNoticeModal.classList.remove('flex');
+  }
+
+  function showLiveEventBanner(title, subtitle) {
+    if (!el.liveEventBanner) return;
+    if (el.liveEventTitle) el.liveEventTitle.textContent = String(title || 'Aviso');
+    if (el.liveEventSub) {
+      const sub = String(subtitle || '');
+      el.liveEventSub.textContent = sub;
+      el.liveEventSub.classList.toggle('hidden', !sub);
+    }
+    el.liveEventBanner.classList.remove('hidden');
+    if (eventBannerTimer) clearTimeout(eventBannerTimer);
+    eventBannerTimer = setTimeout(() => {
+      eventBannerTimer = null;
+      if (el.liveEventBanner) el.liveEventBanner.classList.add('hidden');
+    }, 4500);
+  }
+
+  function applyLiveNotice(rawNotice) {
+    const notice = STORAGE.sanitizeLiveNotice ? STORAGE.sanitizeLiveNotice(rawNotice) : rawNotice;
+    if (!notice) {
+      closeLiveNoticeModal(false);
+      return;
+    }
+    if (notice.kind === 'winner' || notice.kind === 'complete') {
+      if (notice.id && notice.id === state.dismissedNoticeId) {
+        closeLiveNoticeModal(false);
+        return;
+      }
+      const isNew = Boolean(notice.id && notice.id !== state.lastNoticeId);
+      if (notice.id) state.lastNoticeId = notice.id;
+      if (el.liveNoticeBadge) {
+        el.liveNoticeBadge.textContent = notice.kind === 'complete' ? 'Sorteo finalizado' : 'Ganador';
+        el.liveNoticeBadge.className = notice.kind === 'complete'
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[10px] font-extrabold uppercase tracking-wider'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[10px] font-extrabold uppercase tracking-wider';
+      }
+      if (el.liveNoticeTitle) el.liveNoticeTitle.textContent = notice.title || (notice.kind === 'complete' ? 'Sorteo completado' : 'Opción seleccionada');
+      if (el.liveNoticeSubtitle) {
+        el.liveNoticeSubtitle.textContent = notice.subtitle || '';
+        el.liveNoticeSubtitle.classList.toggle('hidden', !notice.subtitle);
+      }
+      if (el.liveNoticePicks) {
+        const picks = Array.isArray(notice.picks) ? notice.picks : [];
+        el.liveNoticePicks.innerHTML = picks.map((p) =>
+          `<div class="p-3.5 rounded-2xl bg-slate-950/85 border relative overflow-hidden text-center" style="border-color:${escapeHtml(p.color)}66">
+            <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background:${escapeHtml(p.color)}"></div>
+            <p class="text-[10px] font-bold uppercase tracking-wider" style="color:${escapeHtml(p.color)}">${escapeHtml(p.wheelName)}</p>
+            <p class="text-xl sm:text-2xl font-black text-white break-words mt-0.5">${escapeHtml(p.val)}</p>
+          </div>`
+        ).join('');
+      }
+      if (el.liveNoticeModal) {
+        el.liveNoticeModal.classList.remove('hidden');
+        el.liveNoticeModal.classList.add('flex');
+      }
+      if (isNew && notice.kind === 'complete') {
+        if (state.soundEnabled && typeof AUDIO.playCompleteFanfare === 'function') {
+          AUDIO.playCompleteFanfare();
+        }
+        WHEEL.launchConfetti(true);
+      }
+      return;
+    }
+
+    // 'eliminated' | 'info'
+    closeLiveNoticeModal(false);
+    if (notice.id && notice.id !== state.lastNoticeId) {
+      state.lastNoticeId = notice.id;
+      showLiveEventBanner(notice.title, notice.subtitle);
+      showToast(notice.title);
+    }
+  }
+
   function startSynchronizedSpin(ev, payload, source) {
     if (!ev || !ev.id || ev.id === state.lastSpinEventId) return;
+    closeLiveNoticeModal(false);
     state.lastSpinEventId = ev.id;
     const starts = Array.isArray(ev.startAngles) ? ev.startAngles : [];
     const targets = Array.isArray(ev.targetAngles) ? ev.targetAngles : [];
@@ -311,6 +419,17 @@
   }
 
   function renderSidePanel() {
+    const firstResId = (state.results[0] && state.results[0].id) || '';
+    const wheelsSig = state.wheels.slice(0, state.wheelCount).map((w) => {
+      const items = w.items || [];
+      const f = items[0] ? items[0].text : '';
+      const l = items.length > 1 ? items[items.length - 1].text : '';
+      return `${w.name}:${items.length}:${f}:${l}`;
+    }).join('|');
+    const sig = `${state.results.length}|${firstResId}|${state.gameFinished ? 1 : 0}|${state.wheelCount}|${wheelsSig}`;
+    if (sig === lastSidePanelSig) return;
+    lastSidePanelSig = sig;
+
     if (el.liveResultsCount) el.liveResultsCount.textContent = String(state.results.length);
     if (el.liveLatestCard) {
       const last = state.results[0];
@@ -401,8 +520,12 @@
     }
 
     if (document.body) {
-      document.body.dataset.theme = state.visualTheme;
-      document.body.dataset.material = state.wheelMaterial;
+      if (document.body.dataset.theme !== state.visualTheme) {
+        document.body.dataset.theme = state.visualTheme;
+      }
+      if (document.body.dataset.material !== state.wheelMaterial) {
+        document.body.dataset.material = state.wheelMaterial;
+      }
     }
     if (el.liveTitle) el.liveTitle.textContent = state.appTitle;
     if (el.liveConnDot) el.liveConnDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.85)]';
@@ -448,6 +571,9 @@
       if (!needsResize) WHEEL.drawWheel();
     }
     renderSidePanel();
+    if (!state.isSpinning) {
+      applyLiveNotice(payload.notice || null);
+    }
     return true;
   }
 
@@ -592,9 +718,22 @@
       }
     });
 
-    if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
-      window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, () => {}, { variant: 'header' });
+    if (el.liveNoticeCloseX) {
+      el.liveNoticeCloseX.addEventListener('click', () => closeLiveNoticeModal(true));
     }
+    if (el.liveNoticeCloseBtn) {
+      el.liveNoticeCloseBtn.addEventListener('click', () => closeLiveNoticeModal(true));
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && el.liveNoticeModal && !el.liveNoticeModal.classList.contains('hidden')) {
+        closeLiveNoticeModal(true);
+      }
+    });
+
+    if (window.RDEV_CLOUD && typeof window.RDEV_CLOUD.bindAdminTrigger === 'function') {
+      window.RDEV_CLOUD.bindAdminTrigger(el.rdevAuthBtn, updateRoleControls, { variant: 'header' });
+    }
+    updateRoleControls();
 
     let initialCode = '';
     try {
@@ -617,6 +756,8 @@
     joinRoom,
     applyLivePayload,
     pollCloudRoom,
+    updateRoleControls,
+    closeLiveNoticeModal,
   };
 
   init();

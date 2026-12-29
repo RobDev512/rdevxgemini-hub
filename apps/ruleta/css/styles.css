@@ -655,3 +655,16 @@ body[data-material="matte"] .mini-center-spin-btn {
   background: #fb7185;
   box-shadow: 0 0 8px rgba(251, 113, 133, 0.85);
 }
+
+/* Optimización GPU para espectadores en Sala en Vivo */
+body[data-live-view="true"] .glass-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(10, 16, 31, 0.92);
+}
+body[data-live-view="true"] .wheel-stage {
+  contain: layout paint;
+}
+body[data-live-view="true"] #wheel-canvas {
+  will-change: transform;
+}

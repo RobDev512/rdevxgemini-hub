@@ -57,6 +57,7 @@
       cloudInFlight: false,
       pendingCloudPayload: null,
       activeSpinEvent: null,
+      notice: null,
     },
     presentationMode: false,
     activeTab: 'wheels', // 'wheels' | 'results'
@@ -1124,6 +1125,7 @@
     }
 
     if (state.liveRoom && state.liveRoom.active) {
+      state.liveRoom.notice = null;
       const spinEvent = {
         id: 'spin_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
         startedAt: Date.now(),
@@ -1264,6 +1266,14 @@
     const remainingMin = getActiveWheels().reduce((min, w) => Math.min(min, w.items.length), Infinity);
     const remTxt = Number.isFinite(remainingMin) ? ` · Quedan ${remainingMin}` : '';
     showToast(`Eliminado: ${removedNames.join(' · ')}${remTxt}`);
+    setLiveNotice({
+      id: 'ntc_elim_' + Date.now(),
+      kind: 'eliminated',
+      title: `Eliminado: ${removedNames.join(' · ')}`,
+      subtitle: Number.isFinite(remainingMin) ? `Quedan ${remainingMin} en juego` : '',
+      picks: [],
+      autoAssigned: false,
+    }, true);
   }
 
   function finishSpin() {
@@ -1333,6 +1343,22 @@
     if (state.activeTab === 'stats') renderStatsPanel();
     if (state.liveRoom && state.liveRoom.active) {
       state.liveRoom.activeSpinEvent = null;
+      if (!state.fastElimination) {
+        state.liveRoom.notice = {
+          id: 'ntc_win_' + resultId,
+          kind: 'winner',
+          title: picks.length > 1 ? `Resultados combinados (${picks.length})` : 'Opción seleccionada',
+          subtitle: picks.some((p) => p.willRemove) ? 'Se retirará al aceptar el anfitrión' : 'Giro completado',
+          picks: picks.map((p) => ({
+            wheelIdx: p.wheelIdx,
+            wheelName: p.wheelName,
+            val: p.val,
+            color: p.color,
+          })),
+          autoAssigned: false,
+          createdAt: Date.now(),
+        };
+      }
       broadcastLiveRoom(null, true);
     }
     AUDIO.playWin();
@@ -1498,8 +1524,23 @@
         AUDIO.playCompleteFanfare();
         WHEEL.launchConfetti(true);
         openCompleteModal(null);
+      } else {
+        setLiveNotice({
+          kind: 'info',
+          title: 'Opción retirada de la ruleta',
+          subtitle: 'Listo para el siguiente giro',
+          picks: [],
+          autoAssigned: false,
+        }, true);
       }
     } else {
+      setLiveNotice({
+        kind: 'info',
+        title: 'Opción conservada',
+        subtitle: 'Listo para el siguiente giro',
+        picks: [],
+        autoAssigned: false,
+      }, true);
       updateUI();
     }
   }
@@ -1565,6 +1606,25 @@
     el.completeSummaryList.appendChild(frag);
     el.completeModal.classList.remove('hidden');
     el.completeModal.classList.add('flex');
+    if (state.liveRoom && state.liveRoom.active) {
+      state.liveRoom.notice = {
+        id: 'ntc_done_' + Date.now(),
+        kind: 'complete',
+        title: 'Sorteo completado',
+        subtitle: autoEntry ? 'Última combinación asignada automáticamente' : 'Todas las opciones fueron sorteadas',
+        picks: (autoEntry && Array.isArray(autoEntry.picks))
+          ? autoEntry.picks.map((p) => ({
+              wheelIdx: p.wheelIdx,
+              wheelName: p.wheelName,
+              val: p.val,
+              color: p.color,
+            }))
+          : [],
+        autoAssigned: Boolean(autoEntry),
+        createdAt: Date.now(),
+      };
+      broadcastLiveRoom(null, true);
+    }
   }
 
   function closeCompleteModal() {
@@ -1670,6 +1730,13 @@
         ? 'Modo eliminación rápida activo: sin pausa entre giros.'
         : 'Modo eliminación rápida desactivado.'
     );
+    setLiveNotice({
+      kind: 'info',
+      title: state.fastElimination ? 'Eliminación rápida activada' : 'Eliminación rápida desactivada',
+      subtitle: state.fastElimination ? 'Se eliminará al instante tras cada giro' : 'Vuelve la confirmación manual entre giros',
+      picks: [],
+      autoAssigned: false,
+    }, false);
     return true;
   }
 
@@ -2011,6 +2078,13 @@
     closePreSpinModal();
 
     saveState();
+    setLiveNotice({
+      kind: 'info',
+      title: 'Nuevo sorteo iniciado',
+      subtitle: 'Todas las opciones están listas nuevamente',
+      picks: [],
+      autoAssigned: false,
+    }, true);
     renderEditor();
     renderResults();
     WHEEL.drawWheel();
@@ -3182,6 +3256,21 @@
     return { ok: true, code, url: getLiveSpectatorUrl(code) };
   }
 
+  function setLiveNotice(noticeObj, immediate = false) {
+    state.liveRoom.notice = noticeObj
+      ? Object.assign(
+          {
+            id: 'ntc_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            createdAt: Date.now(),
+          },
+          noticeObj
+        )
+      : null;
+    if (state.liveRoom.active) {
+      broadcastLiveRoom(undefined, immediate);
+    }
+  }
+
   function stopLiveRoom() {
     if (state.liveRoom.pushTimer) {
       clearTimeout(state.liveRoom.pushTimer);
@@ -3194,6 +3283,7 @@
     state.liveRoom.active = false;
     state.liveRoom.activeSpinEvent = null;
     state.liveRoom.pendingCloudPayload = null;
+    state.liveRoom.notice = null;
     updateLiveHostIndicator();
     renderLiveRoomModal();
     return true;

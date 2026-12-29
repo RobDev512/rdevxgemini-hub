@@ -100,6 +100,31 @@
     return map;
   }
 
+  function sanitizeLiveNotice(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = String(raw.kind || '').trim();
+    if (!['winner', 'complete', 'eliminated', 'info'].includes(kind)) return null;
+    const cleanPicks = Array.isArray(raw.picks)
+      ? raw.picks.slice(0, MAX_WHEELS)
+          .filter((p) => p && typeof p.val === 'string' && p.val.trim())
+          .map((p, idx) => ({
+            wheelIdx: typeof p.wheelIdx === 'number' ? p.wheelIdx : idx,
+            wheelName: String(p.wheelName || `Ruleta ${(typeof p.wheelIdx === 'number' ? p.wheelIdx : idx) + 1}`).slice(0, 24),
+            val: String(p.val || '').slice(0, 60),
+            color: String(p.color || '#6366f1').slice(0, 24),
+          }))
+      : [];
+    return {
+      id: String(raw.id || '').slice(0, 64),
+      kind,
+      title: String(raw.title || '').slice(0, 90),
+      subtitle: String(raw.subtitle || '').slice(0, 160),
+      picks: cleanPicks,
+      autoAssigned: Boolean(raw.autoAssigned),
+      createdAt: Number(raw.createdAt) || Date.now(),
+    };
+  }
+
   function buildLiveRoomPayload(state, roomCode, spinEvent) {
     const code = sanitizeRoomCode(roomCode);
     const n = Math.max(1, Math.min(MAX_WHEELS, Number(state.wheelCount) || 1));
@@ -144,6 +169,7 @@
       angles: (state.angles || []).slice(0, n),
       highlights: (state.highlights || []).slice(0, n),
       spinEvent: spinEvent || null,
+      notice: sanitizeLiveNotice(state.liveRoom && state.liveRoom.notice),
     };
   }
 
@@ -908,6 +934,7 @@
     resolveAssignedAudioMap,
     sanitizeRoomCode,
     generateRoomCode,
+    sanitizeLiveNotice,
     buildLiveRoomPayload,
     saveLocalLiveRoom,
     loadLocalLiveRoom,

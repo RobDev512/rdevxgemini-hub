@@ -21,7 +21,7 @@
   </script>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white" data-theme="studio" data-material="classic">
+<body class="ambient-bg min-h-[100dvh] flex flex-col selection:bg-cyan-500/30 selection:text-white" data-theme="studio" data-material="classic" data-live-view="true">
   <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 w-full h-full hidden"></canvas>
   <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
 
@@ -62,7 +62,7 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         </button>
 
-        <a href="./index.html" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0" title="Abrir editor de Ruleta Universal" aria-label="Abrir editor de Ruleta Universal">
+        <a id="live-edit-link" href="./index.html" class="hidden w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition active:scale-95 shrink-0" title="Abrir editor de Ruleta Universal (Solo Admin)" aria-label="Abrir editor de Ruleta Universal">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         </a>
 
@@ -88,6 +88,17 @@
         <button type="submit" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 text-slate-950 text-xs font-black transition active:scale-95 shrink-0">Entrar</button>
       </form>
     </section>
+
+    <!-- Banner de avisos del anfitrión (eliminación rápida, nuevo sorteo, info) -->
+    <div id="live-event-banner" class="hidden max-w-3xl mx-auto mb-4 px-4 py-3 rounded-2xl bg-slate-900/95 border border-cyan-400/45 shadow-xl flex items-center gap-3">
+      <span class="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      </span>
+      <div class="min-w-0 flex-1">
+        <p id="live-event-title" class="text-xs sm:text-sm font-black text-white truncate">Aviso</p>
+        <p id="live-event-sub" class="text-[11px] text-slate-300 truncate"></p>
+      </div>
+    </div>
 
     <!-- Escenario en vivo -->
     <div id="live-stage-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
@@ -155,6 +166,29 @@
       </aside>
     </div>
   </main>
+
+  <!-- Modal seguro de avisos / ganador sincronizado (solo lectura, no cierra en backdrop) -->
+  <div id="live-notice-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-slate-950/80" role="dialog" aria-modal="true" aria-labelledby="live-notice-title">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-cyan-400/45 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800/90 flex items-center justify-between gap-3">
+        <span id="live-notice-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[10px] font-extrabold uppercase tracking-wider">Ganador</span>
+        <button id="live-notice-close-x" type="button" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 inline-flex items-center justify-center transition active:scale-95" aria-label="Cerrar aviso">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="p-5 sm:p-6 text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 flex items-center justify-center mx-auto">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </div>
+        <div class="space-y-1">
+          <h2 id="live-notice-title" class="text-xl sm:text-2xl font-black text-white">Opción seleccionada</h2>
+          <p id="live-notice-subtitle" class="text-xs text-slate-300"></p>
+        </div>
+        <div id="live-notice-picks" class="space-y-2"></div>
+        <button id="live-notice-close-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-500 text-slate-950 text-xs sm:text-sm font-black transition active:scale-[0.98]">Cerrar</button>
+      </div>
+    </div>
+  </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
     Ruleta Universal · <span class="text-cyan-400/90 font-semibold">v4.0 Live</span> · RDev × Gemini • Hub

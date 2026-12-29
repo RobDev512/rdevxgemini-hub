@@ -311,7 +311,7 @@
       sctx.setTransform(scale, 0, 0, scale, 0, 0);
       sctx.clearRect(0, 0, size, size);
       drawFn(sctx);
-      if (ringSpriteCache.size >= 12) {
+      if (ringSpriteCache.size >= 24) {
         const oldestKey = ringSpriteCache.keys().next().value;
         ringSpriteCache.delete(oldestKey);
       }
@@ -1626,100 +1626,215 @@
     const layout = getConcentricLayout(size, ringCount);
     const { cx, cy, outerRimOuter, outerR, hubR, rings } = layout;
     const outerGlowBlur = Math.min(20, Math.max(12, Math.round(getWheelOuterMargin(size) * 0.65)));
+    const canUseFullSpinCache = Boolean(
+      state.isSpinning &&
+      !state.isCelebrating &&
+      !state.gameFinished &&
+      typeof c.drawImage === 'function'
+    );
+    const spinScale = canUseFullSpinCache ? getEffectiveCanvasScale(size) : 1;
+
+    function drawStaticUnderlay(uc) {
+      uc.save();
+      uc.beginPath();
+      uc.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
+      uc.shadowColor = isNeon ? '#00f5d4' : 'rgba(0, 0, 0, 0.56)';
+      uc.shadowBlur = isNeon ? outerGlowBlur : Math.min(outerGlowBlur, compact ? 16 : 20);
+      uc.fillStyle = theme.emptyBg || '#0f172a';
+      uc.fill();
+      uc.restore();
+
+      const rimGrad = uc.createLinearGradient(0, 0, size, size);
+      if (material.id === 'metal') {
+        rimGrad.addColorStop(0, '#f8fafc');
+        rimGrad.addColorStop(0.25, '#64748b');
+        rimGrad.addColorStop(0.5, '#1e293b');
+        rimGrad.addColorStop(0.75, '#e2e8f0');
+        rimGrad.addColorStop(1, '#334155');
+      } else if (material.id === 'glass') {
+        rimGrad.addColorStop(0, 'rgba(224, 242, 254, 0.34)');
+        rimGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.52)');
+        rimGrad.addColorStop(1, 'rgba(186, 230, 253, 0.28)');
+      } else if (material.id === 'matte') {
+        rimGrad.addColorStop(0, '#1e2433');
+        rimGrad.addColorStop(1, '#0f1420');
+      } else {
+        rimGrad.addColorStop(0, isNeon ? '#070414' : theme.rim[0]);
+        rimGrad.addColorStop(0.5, isNeon ? '#0c0622' : theme.rim[1]);
+        rimGrad.addColorStop(1, isNeon ? '#04020d' : theme.rim[2]);
+      }
+      uc.save();
+      uc.beginPath();
+      uc.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
+      const woodPat = material.id === 'wood' ? getWoodBasePattern(uc) : null;
+      uc.fillStyle = woodPat || rimGrad;
+      uc.fill();
+      if (material.id === 'wood') {
+        uc.lineWidth = 2.4;
+        uc.strokeStyle = isNeon ? '#22d3ee' : '#d97706';
+        if (isNeon && !state.gameFinished) {
+          uc.shadowColor = '#00f5d4';
+          uc.shadowBlur = outerGlowBlur;
+        }
+        uc.stroke();
+        uc.beginPath();
+        uc.arc(cx, cy, outerR + 0.5, 0, Math.PI * 2);
+        uc.lineWidth = 1.6;
+        uc.strokeStyle = '#fde047';
+        uc.stroke();
+      } else if (isNeon && !state.gameFinished) {
+        uc.strokeStyle = '#00f5d4';
+        uc.shadowColor = '#00f5d4';
+        uc.shadowBlur = outerGlowBlur;
+        uc.lineWidth = 3.2;
+        uc.stroke();
+        uc.strokeStyle = '#ffffff';
+        uc.shadowBlur = 0;
+        uc.lineWidth = 1.0;
+        uc.stroke();
+      } else {
+        uc.lineWidth = 2;
+        uc.strokeStyle = state.gameFinished
+          ? 'rgba(52, 211, 153, 0.65)'
+          : material.id === 'glass'
+          ? 'rgba(255, 255, 255, 0.72)'
+          : material.id === 'metal'
+          ? 'rgba(241, 245, 249, 0.72)'
+          : material.id === 'matte'
+          ? 'rgba(15, 23, 42, 0.95)'
+          : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
+        uc.stroke();
+      }
+      uc.restore();
+
+      if (isNeon && !state.gameFinished) {
+        uc.save();
+        uc.beginPath();
+        uc.arc(cx, cy, outerR + 1.5, 0, Math.PI * 2);
+        uc.strokeStyle = '#e879f9';
+        uc.lineWidth = 2.0;
+        uc.shadowColor = '#e879f9';
+        uc.shadowBlur = 16;
+        uc.stroke();
+        uc.strokeStyle = '#fdf4ff';
+        uc.shadowBlur = 0;
+        uc.lineWidth = 0.75;
+        uc.stroke();
+        uc.restore();
+      }
+
+      if (material.id === 'glass' && !state.gameFinished) {
+        drawGlassBackdrop(uc, cx, cy, outerR, hubR);
+      }
+
+      if (!state.gameFinished && canUseFullSpinCache) {
+        for (let r = 1; r < ringCount; r++) {
+          const spec = rings[r];
+          const accent = getWheelAccent(wheelIndices[r]);
+          drawRingSeparator(uc, cx, cy, spec, wheelIndices[r - 1], accent);
+        }
+      }
+    }
+
+    function drawRingSeparator(sc, scx, scy, spec, prevWheelIdx, accent) {
+      sc.save();
+      sc.beginPath();
+      sc.arc(scx, scy, spec.sepOuter, 0, Math.PI * 2);
+      sc.arc(scx, scy, spec.rOuter, 0, Math.PI * 2, true);
+      const sepGrad = sc.createRadialGradient(scx, scy, spec.rOuter, scx, scy, spec.sepOuter);
+      sepGrad.addColorStop(0, theme.sep[0]);
+      sepGrad.addColorStop(0.5, theme.sep[1]);
+      sepGrad.addColorStop(1, theme.sep[2]);
+      sc.fillStyle = sepGrad;
+      sc.fill();
+
+      sc.beginPath();
+      sc.arc(scx, scy, spec.sepOuter, 0, Math.PI * 2);
+      sc.lineWidth = 1.4;
+      sc.strokeStyle = isNeon ? '#e879f9' : getWheelAccent(prevWheelIdx).border;
+      if (isNeon) {
+        sc.shadowColor = '#e879f9';
+        sc.shadowBlur = 12;
+      }
+      sc.stroke();
+
+      sc.beginPath();
+      sc.arc(scx, scy, spec.rOuter, 0, Math.PI * 2);
+      sc.lineWidth = 1.6;
+      sc.strokeStyle = isNeon ? '#00f5d4' : accent.border;
+      if (isNeon) {
+        sc.shadowColor = '#00f5d4';
+        sc.shadowBlur = 12;
+      }
+      sc.stroke();
+      sc.restore();
+    }
+
+    function drawStaticOverlay(oc) {
+      drawWheelDomeFinish(oc, cx, cy, outerRimOuter, outerR, hubR, material.id);
+
+      oc.save();
+      oc.beginPath();
+      oc.arc(cx, cy, hubR, 0, Math.PI * 2);
+      if (material.id === 'wood') {
+        oc.fillStyle = getWoodBasePattern(oc) || theme.hubFill || '#3b1d0a';
+      } else if (material.id === 'metal') {
+        const hg = oc.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
+        hg.addColorStop(0, '#475569');
+        hg.addColorStop(1, '#0f172a');
+        oc.fillStyle = hg;
+      } else {
+        oc.fillStyle = theme.hubFill || '#080d1a';
+      }
+      oc.fill();
+      oc.lineWidth = isNeon ? 2.8 : 2;
+      oc.strokeStyle = isNeon
+        ? '#00f5d4'
+        : (material.id === 'wood'
+          ? '#fde047'
+          : material.id === 'metal'
+          ? '#e2e8f0'
+          : material.id === 'glass'
+          ? 'rgba(255,255,255,0.75)'
+          : getWheelAccent(wheelIndices[ringCount - 1]).border);
+      if (isNeon) {
+        oc.shadowColor = '#00f5d4';
+        oc.shadowBlur = 18;
+      }
+      oc.stroke();
+      oc.restore();
+
+      if (ringCount >= 2) {
+        oc.save();
+        const beamGrad = oc.createLinearGradient(cx, cy - outerR, cx, cy - hubR);
+        beamGrad.addColorStop(0, theme.beamColors[0]);
+        beamGrad.addColorStop(0.5, theme.beamColors[1]);
+        beamGrad.addColorStop(1, theme.beamColors[2]);
+        oc.beginPath();
+        oc.moveTo(cx, cy - outerR - 2);
+        oc.lineTo(cx, cy - hubR - 2);
+        oc.strokeStyle = beamGrad;
+        oc.lineWidth = 1.8;
+        oc.setLineDash([4, 4]);
+        oc.stroke();
+        oc.setLineDash([]);
+        oc.restore();
+      }
+    }
 
     c.clearRect(0, 0, size, size);
 
-    c.save();
-    c.beginPath();
-    c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
-    c.shadowColor = isNeon ? '#00f5d4' : 'rgba(0, 0, 0, 0.56)';
-    c.shadowBlur = isNeon ? outerGlowBlur : Math.min(outerGlowBlur, compact ? 16 : 20);
-    c.fillStyle = theme.emptyBg || '#0f172a';
-    c.fill();
-    c.restore();
-
-    const rimGrad = c.createLinearGradient(0, 0, size, size);
-    if (material.id === 'metal') {
-      rimGrad.addColorStop(0, '#f8fafc');
-      rimGrad.addColorStop(0.25, '#64748b');
-      rimGrad.addColorStop(0.5, '#1e293b');
-      rimGrad.addColorStop(0.75, '#e2e8f0');
-      rimGrad.addColorStop(1, '#334155');
-    } else if (material.id === 'glass') {
-      rimGrad.addColorStop(0, 'rgba(224, 242, 254, 0.34)');
-      rimGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.52)');
-      rimGrad.addColorStop(1, 'rgba(186, 230, 253, 0.28)');
-    } else if (material.id === 'matte') {
-      rimGrad.addColorStop(0, '#1e2433');
-      rimGrad.addColorStop(1, '#0f1420');
-    } else {
-      rimGrad.addColorStop(0, isNeon ? '#070414' : theme.rim[0]);
-      rimGrad.addColorStop(0.5, isNeon ? '#0c0622' : theme.rim[1]);
-      rimGrad.addColorStop(1, isNeon ? '#04020d' : theme.rim[2]);
-    }
-    c.save();
-    c.beginPath();
-    c.arc(cx, cy, outerRimOuter, 0, Math.PI * 2);
-    const woodPat = material.id === 'wood' ? getWoodBasePattern(c) : null;
-    c.fillStyle = woodPat || rimGrad;
-    c.fill();
-    if (material.id === 'wood') {
-      // Polished brass inlay lip
-      c.lineWidth = 2.4;
-      c.strokeStyle = isNeon ? '#22d3ee' : '#d97706';
-      if (isNeon && !state.gameFinished) {
-        c.shadowColor = '#00f5d4';
-        c.shadowBlur = outerGlowBlur;
+    let drewUnderlaySprite = false;
+    if (canUseFullSpinCache) {
+      const underlayKey = `underlay|${size}|${Math.round(spinScale * 100)}|${wheelIndices.join(',')}|${compact ? 1 : 0}|${theme.id}|${material.id}`;
+      const underlaySprite = getOrBuildRingSprite(underlayKey, size, spinScale, drawStaticUnderlay);
+      if (underlaySprite) {
+        c.drawImage(underlaySprite, 0, 0, size, size);
+        drewUnderlaySprite = true;
       }
-      c.stroke();
-      c.beginPath();
-      c.arc(cx, cy, outerR + 0.5, 0, Math.PI * 2);
-      c.lineWidth = 1.6;
-      c.strokeStyle = '#fde047';
-      c.stroke();
-    } else if (isNeon && !state.gameFinished) {
-      c.strokeStyle = '#00f5d4';
-      c.shadowColor = '#00f5d4';
-      c.shadowBlur = outerGlowBlur;
-      c.lineWidth = 3.2;
-      c.stroke();
-      c.strokeStyle = '#ffffff';
-      c.shadowBlur = 0;
-      c.lineWidth = 1.0;
-      c.stroke();
-    } else {
-      c.lineWidth = 2;
-      c.strokeStyle = state.gameFinished
-        ? 'rgba(52, 211, 153, 0.65)'
-        : material.id === 'glass'
-        ? 'rgba(255, 255, 255, 0.72)'
-        : material.id === 'metal'
-        ? 'rgba(241, 245, 249, 0.72)'
-        : material.id === 'matte'
-        ? 'rgba(15, 23, 42, 0.95)'
-        : (theme.rimStroke || getWheelAccent(wheelIndices[0]).border);
-      c.stroke();
     }
-    c.restore();
-
-    if (isNeon && !state.gameFinished) {
-      c.save();
-      c.beginPath();
-      c.arc(cx, cy, outerR + 1.5, 0, Math.PI * 2);
-      c.strokeStyle = '#e879f9';
-      c.lineWidth = 2.0;
-      c.shadowColor = '#e879f9';
-      c.shadowBlur = 16;
-      c.stroke();
-      c.strokeStyle = '#fdf4ff';
-      c.shadowBlur = 0;
-      c.lineWidth = 0.75;
-      c.stroke();
-      c.restore();
-    }
-
-    if (material.id === 'glass' && !state.gameFinished) {
-      drawGlassBackdrop(c, cx, cy, outerR, hubR);
+    if (!drewUnderlaySprite) {
+      drawStaticUnderlay(c);
     }
 
     if (state.gameFinished) {
@@ -1743,38 +1858,8 @@
       const spec = rings[r];
       const accent = getWheelAccent(wheelIdx);
 
-      if (r > 0) {
-        c.save();
-        c.beginPath();
-        c.arc(cx, cy, spec.sepOuter, 0, Math.PI * 2);
-        c.arc(cx, cy, spec.rOuter, 0, Math.PI * 2, true);
-        const sepGrad = c.createRadialGradient(cx, cy, spec.rOuter, cx, cy, spec.sepOuter);
-        sepGrad.addColorStop(0, theme.sep[0]);
-        sepGrad.addColorStop(0.5, theme.sep[1]);
-        sepGrad.addColorStop(1, theme.sep[2]);
-        c.fillStyle = sepGrad;
-        c.fill();
-
-        c.beginPath();
-        c.arc(cx, cy, spec.sepOuter, 0, Math.PI * 2);
-        c.lineWidth = 1.4;
-        c.strokeStyle = isNeon ? '#e879f9' : getWheelAccent(wheelIndices[r - 1]).border;
-        if (isNeon) {
-          c.shadowColor = '#e879f9';
-          c.shadowBlur = 12;
-        }
-        c.stroke();
-
-        c.beginPath();
-        c.arc(cx, cy, spec.rOuter, 0, Math.PI * 2);
-        c.lineWidth = 1.6;
-        c.strokeStyle = isNeon ? '#00f5d4' : accent.border;
-        if (isNeon) {
-          c.shadowColor = '#00f5d4';
-          c.shadowBlur = 12;
-        }
-        c.stroke();
-        c.restore();
+      if (r > 0 && !drewUnderlaySprite) {
+        drawRingSeparator(c, cx, cy, spec, wheelIndices[r - 1], accent);
       }
 
       if (!wheel || wheel.items.length === 0) {
@@ -1867,50 +1952,22 @@
       }
     }
 
-    // Acabado superficial del material sobre la rueda completa
-    drawWheelDomeFinish(c, cx, cy, outerRimOuter, outerR, hubR, material.id);
-
-    // Centro (Hub)
-    c.save();
-    c.beginPath();
-    c.arc(cx, cy, hubR, 0, Math.PI * 2);
-    if (material.id === 'wood') {
-      c.fillStyle = getWoodBasePattern(c) || theme.hubFill || '#3b1d0a';
-    } else if (material.id === 'metal') {
-      const hg = c.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
-      hg.addColorStop(0, '#475569');
-      hg.addColorStop(1, '#0f172a');
-      c.fillStyle = hg;
-    } else {
-      c.fillStyle = theme.hubFill || '#080d1a';
+    // Acabado superficial del material + centro (Hub) + guía vertical (cacheados durante el giro)
+    let drewOverlaySprite = false;
+    if (canUseFullSpinCache) {
+      const overlayKey = `overlay|${size}|${Math.round(spinScale * 100)}|${wheelIndices.join(',')}|${compact ? 1 : 0}|${theme.id}|${material.id}`;
+      const overlaySprite = getOrBuildRingSprite(overlayKey, size, spinScale, drawStaticOverlay);
+      if (overlaySprite) {
+        c.drawImage(overlaySprite, 0, 0, size, size);
+        drewOverlaySprite = true;
+      }
     }
-    c.fill();
-    c.lineWidth = isNeon ? 2.8 : 2;
-    c.strokeStyle = isNeon ? '#00f5d4' : (material.id === 'wood' ? '#fde047' : material.id === 'metal' ? '#e2e8f0' : material.id === 'glass' ? 'rgba(255,255,255,0.75)' : getWheelAccent(wheelIndices[ringCount - 1]).border);
-    if (isNeon) {
-      c.shadowColor = '#00f5d4';
-      c.shadowBlur = 18;
+    if (!drewOverlaySprite) {
+      drawStaticOverlay(c);
     }
-    c.stroke();
-    c.restore();
 
-    // Guía vertical + punteros físicos para anillos interiores (medio e interior)
+    // Punteros físicos en vivo para anillos interiores (medio e interior)
     if (ringCount >= 2) {
-      c.save();
-      const beamGrad = c.createLinearGradient(cx, cy - outerR, cx, cy - hubR);
-      beamGrad.addColorStop(0, theme.beamColors[0]);
-      beamGrad.addColorStop(0.5, theme.beamColors[1]);
-      beamGrad.addColorStop(1, theme.beamColors[2]);
-      c.beginPath();
-      c.moveTo(cx, cy - outerR - 2);
-      c.lineTo(cx, cy - hubR - 2);
-      c.strokeStyle = beamGrad;
-      c.lineWidth = 1.8;
-      c.setLineDash([4, 4]);
-      c.stroke();
-      c.setLineDash([]);
-      c.restore();
-
       for (let r = 1; r < ringCount; r++) {
         drawInnerPointer(c, size, rings[r], wheelIndices[r]);
       }
