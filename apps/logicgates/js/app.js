@@ -1931,6 +1931,8 @@
         });
       }
     }
+
+    updateNodeToolbar();
   }
 
   function commitLabelEdit(cancel) {
@@ -3694,6 +3696,9 @@
         if (!n) return;
         pushHistory();
         n.mode = n.mode === 'mono' ? 'astable' : 'mono';
+        selectedWireId = null;
+        selectedIds.clear();
+        selectedIds.add(n.id);
         recomputeAndRender();
         saveState(true);
         AUDIO.click();
@@ -3731,6 +3736,9 @@
         const n = state.nodes.find((x) => x.id === toggleBtn.getAttribute('data-toggle-input'));
         if (!n) return;
         n.value = n.value ? 0 : 1;
+        selectedWireId = null;
+        selectedIds.clear();
+        selectedIds.add(n.id);
         AUDIO.toggle(Boolean(n.value));
         recomputeAndRender();
         recordScopeTick();
@@ -3750,6 +3758,9 @@
       if (!n) return;
       activeHoldId = id;
       n.value = 1;
+      selectedWireId = null;
+      selectedIds.clear();
+      selectedIds.add(n.id);
       AUDIO.toggle(true);
       recomputeAndRender();
     });

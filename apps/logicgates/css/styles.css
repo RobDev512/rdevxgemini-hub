@@ -65,8 +65,8 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  min-width: 240px;
-  max-width: 310px;
+  min-width: 210px;
+  max-width: 280px;
   padding: 0.45rem 0.85rem;
   border-radius: 0.9rem;
   background: rgba(2, 6, 23, 0.9);
@@ -1666,7 +1666,8 @@ select {
 
 @media (max-width: 639px) {
   .custom-dropdown-btn {
-    min-width: 190px;
+    min-width: 0;
+    max-width: 100%;
   }
   .logic-stage {
     height: 58vh;
