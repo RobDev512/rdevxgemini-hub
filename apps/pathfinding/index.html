@@ -533,7 +533,7 @@
        MODAL SEGURA: VISOR 3D ORBITAL, RECORRIDO Y JUEGO (v2.0)
        ========================================================================= -->
   <div id="viewer3d-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-2.5 sm:p-5 bg-slate-950/90 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="viewer3d-title">
-    <div class="glass-card animate-pop-in w-full max-w-6xl h-[88dvh] rounded-3xl p-3.5 sm:p-5 relative overflow-hidden shadow-2xl border border-cyan-400/40 flex flex-col gap-3">
+    <div id="viewer3d-card" class="glass-card animate-pop-in w-full max-w-6xl h-[88dvh] rounded-3xl p-3.5 sm:p-5 relative overflow-hidden shadow-2xl border border-cyan-400/40 flex flex-col gap-3">
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-cyan-400 via-indigo-500 to-emerald-400"></div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -557,6 +557,10 @@
           <button id="btn-3d-visited" type="button" class="px-2.5 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 text-[11px] font-bold transition" title="Mostrar u ocultar onda explorada">Onda</button>
           <button id="btn-3d-reset-cam" type="button" class="px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px] font-bold transition" title="Centrar cámara">Centrar</button>
           <button id="btn-3d-shot" type="button" class="px-2.5 py-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-[11px] font-bold transition" title="Guardar captura PNG del visor 3D">PNG 3D</button>
+          <button id="btn-3d-fullscreen" type="button" aria-pressed="false" class="w-8 h-8 inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 transition" title="Pantalla completa (tecla F)" aria-label="Pantalla completa">
+            <svg id="icon-3d-fs-enter" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <svg id="icon-3d-fs-exit" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
           <button id="viewer3d-close-x" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition" aria-label="Cerrar visor 3D">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>

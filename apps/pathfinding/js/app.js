@@ -108,6 +108,7 @@
     || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && window.innerWidth <= 1024);
   let viewer3dTouchSprint = false;
   let joyPointerId = null;
+  let viewer3dCssFullscreen = false;
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -118,6 +119,10 @@
     btnInspector: document.getElementById('btn-inspector'),
     btnViewer3d: document.getElementById('btn-viewer-3d'),
     viewer3dModal: document.getElementById('viewer3d-modal'),
+    viewer3dCard: document.getElementById('viewer3d-card'),
+    btn3dFullscreen: document.getElementById('btn-3d-fullscreen'),
+    icon3dFsEnter: document.getElementById('icon-3d-fs-enter'),
+    icon3dFsExit: document.getElementById('icon-3d-fs-exit'),
     viewer3dStage: document.getElementById('viewer3d-stage'),
     viewer3dCloseX: document.getElementById('viewer3d-close-x'),
     viewer3dCanvas: document.getElementById('viewer3d-canvas'),
@@ -2719,8 +2724,72 @@
     });
   }
 
+  function isViewer3DFullscreen() {
+    return Boolean(
+      viewer3dCssFullscreen
+      || (el.viewer3dCard && (document.fullscreenElement === el.viewer3dCard || document.webkitFullscreenElement === el.viewer3dCard))
+    );
+  }
+
+  function syncViewer3DFullscreenUI() {
+    const active = isViewer3DFullscreen();
+    if (el.viewer3dModal) el.viewer3dModal.classList.toggle('is-3d-fullscreen', active);
+    if (el.btn3dFullscreen) {
+      el.btn3dFullscreen.classList.toggle('is-active', active);
+      el.btn3dFullscreen.setAttribute('aria-pressed', String(active));
+      el.btn3dFullscreen.title = active ? 'Salir de pantalla completa (tecla F)' : 'Pantalla completa (tecla F)';
+    }
+    if (el.icon3dFsEnter) el.icon3dFsEnter.classList.toggle('hidden', active);
+    if (el.icon3dFsExit) el.icon3dFsExit.classList.toggle('hidden', !active);
+    if (viewer3dCtrl && viewer3dOpen) {
+      viewer3dCtrl.resize();
+      requestAnimationFrame(() => { if (viewer3dCtrl && viewer3dOpen) viewer3dCtrl.resize(); });
+    }
+  }
+
+  function exitViewer3DFullscreen() {
+    viewer3dCssFullscreen = false;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl && fsEl === el.viewer3dCard) {
+      const fn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof fn === 'function') {
+        try {
+          const p = fn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+    }
+    syncViewer3DFullscreenUI();
+  }
+
+  function toggleViewer3DFullscreen() {
+    if (!el.viewer3dCard) return;
+    if (isViewer3DFullscreen()) {
+      exitViewer3DFullscreen();
+      return;
+    }
+    const req = el.viewer3dCard.requestFullscreen || el.viewer3dCard.webkitRequestFullscreen;
+    if (typeof req === 'function') {
+      try {
+        const res = req.call(el.viewer3dCard);
+        if (res && typeof res.catch === 'function') {
+          res.then(() => syncViewer3DFullscreenUI()).catch(() => {
+            viewer3dCssFullscreen = true;
+            syncViewer3DFullscreenUI();
+          });
+          return;
+        }
+        syncViewer3DFullscreenUI();
+        return;
+      } catch (_) {}
+    }
+    viewer3dCssFullscreen = true;
+    syncViewer3DFullscreenUI();
+  }
+
   function closeViewer3D() {
     if (!el.viewer3dModal) return;
+    exitViewer3DFullscreen();
     viewer3dOpen = false;
     viewer3dPlaying = false;
     viewer3dLocked = false;
@@ -2832,6 +2901,14 @@
         AUDIO.click();
       });
     }
+    if (el.btn3dFullscreen) {
+      el.btn3dFullscreen.addEventListener('click', () => {
+        toggleViewer3DFullscreen();
+        AUDIO.click();
+      });
+    }
+    document.addEventListener('fullscreenchange', syncViewer3DFullscreenUI);
+    document.addEventListener('webkitfullscreenchange', syncViewer3DFullscreenUI);
     if (el.viewer3dJoyBase) {
       const updateJoyFromEvent = (e) => {
         if (!viewer3dCtrl || !el.viewer3dJoyBase || !el.viewer3dJoyKnob) return;
@@ -3429,6 +3506,10 @@
             viewer3dCtrl.resetOrbsAndReplay();
             viewer3dCtrl.setPlaying(false);
           }
+          AUDIO.click();
+        } else if (keyLower === 'f') {
+          e.preventDefault();
+          toggleViewer3DFullscreen();
           AUDIO.click();
         } else if (keyLower === 'm' && viewer3dCtrl) {
           e.preventDefault();
