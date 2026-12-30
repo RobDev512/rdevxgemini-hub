@@ -32,6 +32,158 @@ window.LOGIC_CIRCUITS = (function () {
     SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1'], outputs: [], width: 120, height: 146 },
   };
 
+  function buildQuadDip14(type, code, gateKind, mode) {
+    let pins;
+    if (mode === 'nor7402') {
+      pins = [
+        { num: 1, side: 'left', row: 0, dir: 'out', idx: 0, label: '1Y' },
+        { num: 2, side: 'left', row: 1, dir: 'in', idx: 0, label: '1A' },
+        { num: 3, side: 'left', row: 2, dir: 'in', idx: 1, label: '1B' },
+        { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
+        { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '2A' },
+        { num: 6, side: 'left', row: 5, dir: 'in', idx: 3, label: '2B' },
+        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 13, side: 'right', row: 1, dir: 'out', idx: 3, label: '4Y' },
+        { num: 12, side: 'right', row: 2, dir: 'in', idx: 7, label: '4B' },
+        { num: 11, side: 'right', row: 3, dir: 'in', idx: 6, label: '4A' },
+        { num: 10, side: 'right', row: 4, dir: 'out', idx: 2, label: '3Y' },
+        { num: 9, side: 'right', row: 5, dir: 'in', idx: 5, label: '3B' },
+        { num: 8, side: 'right', row: 6, dir: 'in', idx: 4, label: '3A' },
+      ];
+    } else if (mode === 'xnor74266') {
+      pins = [
+        { num: 1, side: 'left', row: 0, dir: 'in', idx: 0, label: '1A' },
+        { num: 2, side: 'left', row: 1, dir: 'in', idx: 1, label: '1B' },
+        { num: 3, side: 'left', row: 2, dir: 'out', idx: 0, label: '1Y' },
+        { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
+        { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '2A' },
+        { num: 6, side: 'left', row: 5, dir: 'in', idx: 3, label: '2B' },
+        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 13, side: 'right', row: 1, dir: 'in', idx: 6, label: '4A' },
+        { num: 12, side: 'right', row: 2, dir: 'in', idx: 7, label: '4B' },
+        { num: 11, side: 'right', row: 3, dir: 'out', idx: 3, label: '4Y' },
+        { num: 10, side: 'right', row: 4, dir: 'out', idx: 2, label: '3Y' },
+        { num: 9, side: 'right', row: 5, dir: 'in', idx: 4, label: '3A' },
+        { num: 8, side: 'right', row: 6, dir: 'in', idx: 5, label: '3B' },
+      ];
+    } else {
+      pins = [
+        { num: 1, side: 'left', row: 0, dir: 'in', idx: 0, label: '1A' },
+        { num: 2, side: 'left', row: 1, dir: 'in', idx: 1, label: '1B' },
+        { num: 3, side: 'left', row: 2, dir: 'out', idx: 0, label: '1Y' },
+        { num: 4, side: 'left', row: 3, dir: 'in', idx: 2, label: '2A' },
+        { num: 5, side: 'left', row: 4, dir: 'in', idx: 3, label: '2B' },
+        { num: 6, side: 'left', row: 5, dir: 'out', idx: 1, label: '2Y' },
+        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 13, side: 'right', row: 1, dir: 'in', idx: 7, label: '4B' },
+        { num: 12, side: 'right', row: 2, dir: 'in', idx: 6, label: '4A' },
+        { num: 11, side: 'right', row: 3, dir: 'out', idx: 3, label: '4Y' },
+        { num: 10, side: 'right', row: 4, dir: 'in', idx: 5, label: '3B' },
+        { num: 9, side: 'right', row: 5, dir: 'in', idx: 4, label: '3A' },
+        { num: 8, side: 'right', row: 6, dir: 'out', idx: 2, label: '3Y' },
+      ];
+    }
+    return {
+      type,
+      label: code,
+      name: `${code} (4× ${gateKind} DIP-14)`,
+      category: 'dip',
+      chipCode: code,
+      gateKind,
+      dipMode: mode || 'std',
+      pinCount: 14,
+      topPad: 26,
+      rowStep: 28,
+      width: 176,
+      height: 220,
+      inputs: ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B'],
+      outputs: ['1Y', '2Y', '3Y', '4Y'],
+      gates: [
+        { kind: gateKind, inIdxs: [0, 1], outIdx: 0 },
+        { kind: gateKind, inIdxs: [2, 3], outIdx: 1 },
+        { kind: gateKind, inIdxs: [4, 5], outIdx: 2 },
+        { kind: gateKind, inIdxs: [6, 7], outIdx: 3 },
+      ],
+      pins,
+    };
+  }
+
+  NODE_TYPES.IC_7408 = buildQuadDip14('IC_7408', '7408', 'AND', 'std');
+  NODE_TYPES.IC_7432 = buildQuadDip14('IC_7432', '7432', 'OR', 'std');
+  NODE_TYPES.IC_7400 = buildQuadDip14('IC_7400', '7400', 'NAND', 'std');
+  NODE_TYPES.IC_7486 = buildQuadDip14('IC_7486', '7486', 'XOR', 'std');
+  NODE_TYPES.IC_7402 = buildQuadDip14('IC_7402', '7402', 'NOR', 'nor7402');
+  NODE_TYPES.IC_74266 = buildQuadDip14('IC_74266', '74266', 'XNOR', 'xnor74266');
+  NODE_TYPES.IC_7404 = {
+    type: 'IC_7404',
+    label: '7404',
+    name: '7404 (6× NOT DIP-14)',
+    category: 'dip',
+    chipCode: '7404',
+    gateKind: 'NOT',
+    dipMode: 'hexnot',
+    pinCount: 14,
+    topPad: 26,
+    rowStep: 28,
+    width: 176,
+    height: 220,
+    inputs: ['1A', '2A', '3A', '4A', '5A', '6A'],
+    outputs: ['1Y', '2Y', '3Y', '4Y', '5Y', '6Y'],
+    gates: [
+      { kind: 'NOT', inIdxs: [0], outIdx: 0 },
+      { kind: 'NOT', inIdxs: [1], outIdx: 1 },
+      { kind: 'NOT', inIdxs: [2], outIdx: 2 },
+      { kind: 'NOT', inIdxs: [3], outIdx: 3 },
+      { kind: 'NOT', inIdxs: [4], outIdx: 4 },
+      { kind: 'NOT', inIdxs: [5], outIdx: 5 },
+    ],
+    pins: [
+      { num: 1, side: 'left', row: 0, dir: 'in', idx: 0, label: '1A' },
+      { num: 2, side: 'left', row: 1, dir: 'out', idx: 0, label: '1Y' },
+      { num: 3, side: 'left', row: 2, dir: 'in', idx: 1, label: '2A' },
+      { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
+      { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '3A' },
+      { num: 6, side: 'left', row: 5, dir: 'out', idx: 2, label: '3Y' },
+      { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+      { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+      { num: 13, side: 'right', row: 1, dir: 'in', idx: 5, label: '6A' },
+      { num: 12, side: 'right', row: 2, dir: 'out', idx: 5, label: '6Y' },
+      { num: 11, side: 'right', row: 3, dir: 'in', idx: 4, label: '5A' },
+      { num: 10, side: 'right', row: 4, dir: 'out', idx: 4, label: '5Y' },
+      { num: 9, side: 'right', row: 5, dir: 'in', idx: 3, label: '4A' },
+      { num: 8, side: 'right', row: 6, dir: 'out', idx: 3, label: '4Y' },
+    ],
+  };
+  NODE_TYPES.IC_555 = {
+    type: 'IC_555',
+    label: 'NE555',
+    name: 'Temporizador NE555 (DIP-8)',
+    category: 'dip',
+    chipCode: 'NE555',
+    gateKind: 'TIMER555',
+    dipMode: 'timer555',
+    pinCount: 8,
+    topPad: 24,
+    rowStep: 30,
+    width: 164,
+    height: 138,
+    inputs: ['TRIG', 'RST'],
+    outputs: ['OUT'],
+    pins: [
+      { num: 1, side: 'left', row: 0, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+      { num: 2, side: 'left', row: 1, dir: 'in', idx: 0, label: 'TRIG' },
+      { num: 3, side: 'left', row: 2, dir: 'out', idx: 0, label: 'OUT' },
+      { num: 4, side: 'left', row: 3, dir: 'in', idx: 1, label: 'RST' },
+      { num: 8, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+      { num: 7, side: 'right', row: 1, dir: 'pwr', idx: -1, label: 'DIS', role: 'aux' },
+      { num: 6, side: 'right', row: 2, dir: 'pwr', idx: -1, label: 'THR', role: 'aux' },
+      { num: 5, side: 'right', row: 3, dir: 'pwr', idx: -1, label: 'CTRL', role: 'aux' },
+    ],
+  };
+
   const DEFAULT_CHIPS = [
     {
       id: 'ic_half_adder',
@@ -340,6 +492,20 @@ window.LOGIC_CIRCUITS = (function () {
         nodeOutputs[n.id] = [n.value ? 1 : 0];
       } else if (n.type === 'CLOCK') {
         nodeOutputs[n.id] = [clockState ? 1 : 0];
+      } else if (def.category === 'dip') {
+        if (n.type === 'IC_555') {
+          const prev = prevSeqState && prevSeqState[n.id];
+          seqState[n.id] = {
+            phase: prev && prev.phase ? 1 : 0,
+            prevClk: prev && prev.prevClk ? 1 : 0,
+            prevTrig: prev && prev.prevTrig ? 1 : 0,
+            monoTicks: prev && typeof prev.monoTicks === 'number' ? prev.monoTicks : 0,
+            out: prev && prev.out ? 1 : 0,
+          };
+          nodeOutputs[n.id] = [seqState[n.id].out ? 1 : 0];
+        } else {
+          nodeOutputs[n.id] = new Array(def.outputs.length).fill(0);
+        }
       } else if (def.category === 'seq') {
         const prev = prevSeqState && prevSeqState[n.id];
         seqState[n.id] = {
@@ -438,6 +604,16 @@ window.LOGIC_CIRCUITS = (function () {
               nodeOutputs[n.id][0] = outVal;
               changed = true;
             }
+          } else if (def.category === 'dip' && Array.isArray(def.gates)) {
+            for (let gi = 0; gi < def.gates.length; gi += 1) {
+              const g = def.gates[gi];
+              const gIns = g.inIdxs.map((idx) => (ins[idx] ? 1 : 0));
+              const outVal = evalGate(g.kind, gIns);
+              if (nodeOutputs[n.id][g.outIdx] !== outVal) {
+                nodeOutputs[n.id][g.outIdx] = outVal;
+                changed = true;
+              }
+            }
           } else if (def.category === 'ic' && evalIcNode(n, def, false)) {
             changed = true;
           }
@@ -454,6 +630,41 @@ window.LOGIC_CIRCUITS = (function () {
         if (!def) return;
         if (def.category === 'ic') {
           if (evalIcNode(n, def, true)) seqChanged = true;
+          return;
+        }
+        if (n.type === 'IC_555') {
+          const st = seqState[n.id];
+          const ins = nodeInputs[n.id];
+          const prevOut = st.out;
+          const rstConnected = Boolean(inputMap[`${n.id}:1`]);
+          const rstLow = rstConnected && !ins[1];
+          const clkNow = clockState ? 1 : 0;
+          const trigNow = ins[0] ? 1 : 0;
+          const mode555 = n.mode === 'mono' ? 'mono' : 'astable';
+          const clkEdge = st.prevClk === 0 && clkNow === 1;
+
+          if (rstLow) {
+            st.out = 0;
+            st.monoTicks = 0;
+          } else if (mode555 === 'mono') {
+            if (st.prevTrig === 0 && trigNow === 1) st.monoTicks = 3;
+            else if (clkEdge && st.monoTicks > 0) st.monoTicks -= 1;
+            st.out = st.monoTicks > 0 ? 1 : 0;
+          } else {
+            const div = Number(n.div) === 2 ? 2 : 1;
+            if (div === 2) {
+              if (clkEdge) st.phase = st.phase ? 0 : 1;
+              st.out = st.phase;
+            } else {
+              st.out = clkNow;
+            }
+          }
+          st.prevClk = clkNow;
+          st.prevTrig = trigNow;
+          if (st.out !== prevOut) {
+            nodeOutputs[n.id] = [st.out];
+            seqChanged = true;
+          }
           return;
         }
         if (def.category !== 'seq') return;
@@ -544,6 +755,216 @@ window.LOGIC_CIRCUITS = (function () {
     }
 
     return { inputs, outputs, rows, truncated };
+  }
+
+  function computeKarnaughMap(truthTable, outputIdx) {
+    if (!truthTable || !Array.isArray(truthTable.inputs) || !Array.isArray(truthTable.outputs) || !Array.isArray(truthTable.rows)) {
+      return { supported: false, reason: 'Sin tabla de verdad válida.' };
+    }
+    const nVars = truthTable.inputs.length;
+    if (nVars < 2 || nVars > 4) {
+      return { supported: false, reason: 'El Mapa de Karnaugh requiere entre 2 y 4 entradas (Switch 0/1).' };
+    }
+    if (!truthTable.outputs.length) {
+      return { supported: false, reason: 'Agrega al menos una salida LED para generar el Mapa de Karnaugh.' };
+    }
+    const outIdx = Math.max(0, Math.min(truthTable.outputs.length - 1, Number(outputIdx) || 0));
+    const varNames = truthTable.inputs.map((inp, i) => String(inp.label || String.fromCharCode(65 + i)).trim() || String.fromCharCode(65 + i));
+    const outName = String(truthTable.outputs[outIdx].label || 'F');
+
+    let rowLabels;
+    let colLabels;
+    let rowVarNames;
+    let colVarNames;
+    if (nVars === 2) {
+      rowLabels = ['0', '1'];
+      colLabels = ['0', '1'];
+      rowVarNames = [varNames[0]];
+      colVarNames = [varNames[1]];
+    } else if (nVars === 3) {
+      rowLabels = ['0', '1'];
+      colLabels = ['00', '01', '11', '10'];
+      rowVarNames = [varNames[0]];
+      colVarNames = [varNames[1], varNames[2]];
+    } else {
+      rowLabels = ['00', '01', '11', '10'];
+      colLabels = ['00', '01', '11', '10'];
+      rowVarNames = [varNames[0], varNames[1]];
+      colVarNames = [varNames[2], varNames[3]];
+    }
+
+    const rowMap = Object.create(null);
+    truthTable.rows.forEach((row) => {
+      const key = row.inVals.join('');
+      rowMap[key] = row.outVals[outIdx] ? 1 : 0;
+    });
+
+    const R = rowLabels.length;
+    const C = colLabels.length;
+    const grid = [];
+    const onesSet = new Set();
+    const minterms = [];
+
+    for (let r = 0; r < R; r += 1) {
+      const gRow = [];
+      for (let c = 0; c < C; c += 1) {
+        const bits = rowLabels[r] + colLabels[c];
+        const minterm = parseInt(bits, 2);
+        const val = rowMap[bits] ? 1 : 0;
+        gRow.push({ r, c, bits, minterm, val });
+        if (val) {
+          onesSet.add(minterm);
+          minterms.push(minterm);
+        }
+      }
+      grid.push(gRow);
+    }
+    minterms.sort((a, b) => a - b);
+
+    if (minterms.length === 0) {
+      return {
+        supported: true,
+        nVars,
+        varNames,
+        outName,
+        rowVarNames,
+        colVarNames,
+        rowLabels,
+        colLabels,
+        grid,
+        minterms,
+        groups: [],
+        expression: `${outName} = 0`,
+      };
+    }
+    if (minterms.length === (1 << nVars)) {
+      const allCells = [];
+      for (let r = 0; r < R; r += 1) for (let c = 0; c < C; c += 1) allCells.push({ r, c, minterm: grid[r][c].minterm });
+      return {
+        supported: true,
+        nVars,
+        varNames,
+        outName,
+        rowVarNames,
+        colVarNames,
+        rowLabels,
+        colLabels,
+        grid,
+        minterms,
+        groups: [{ cells: allCells, term: '1', colorIdx: 0 }],
+        expression: `${outName} = 1`,
+      };
+    }
+
+    const sizes = [];
+    for (let h = 1; h <= R; h *= 2) {
+      for (let w = 1; w <= C; w *= 2) {
+        sizes.push([h, w]);
+      }
+    }
+    sizes.sort((a, b) => (b[0] * b[1]) - (a[0] * a[1]));
+
+    const candMap = new Map();
+    for (let si = 0; si < sizes.length; si += 1) {
+      const [h, w] = sizes[si];
+      for (let r0 = 0; r0 < R; r0 += 1) {
+        for (let c0 = 0; c0 < C; c0 += 1) {
+          let ok = true;
+          const cells = [];
+          const mSet = new Set();
+          for (let dr = 0; dr < h && ok; dr += 1) {
+            for (let dc = 0; dc < w; dc += 1) {
+              const rr = (r0 + dr) % R;
+              const cc = (c0 + dc) % C;
+              const cell = grid[rr][cc];
+              if (!cell.val) { ok = false; break; }
+              cells.push({ r: rr, c: cc, bits: cell.bits, minterm: cell.minterm });
+              mSet.add(cell.minterm);
+            }
+          }
+          if (!ok) continue;
+          const sortedM = Array.from(mSet).sort((a, b) => a - b);
+          const key = sortedM.join(',');
+          if (!candMap.has(key)) {
+            candMap.set(key, { key, minterms: sortedM, mSet, cells });
+          }
+        }
+      }
+    }
+
+    const allCands = Array.from(candMap.values());
+    // Keep only maximal prime implicants
+    const primes = allCands.filter((a) => !allCands.some((b) => (
+      b !== a && b.mSet.size > a.mSet.size && a.minterms.every((m) => b.mSet.has(m))
+    )));
+
+    const uncovered = new Set(onesSet);
+    const chosen = [];
+
+    // 1. Essential prime implicants
+    let progress = true;
+    while (progress && uncovered.size > 0) {
+      progress = false;
+      for (const m of Array.from(uncovered)) {
+        const owners = primes.filter((p) => p.mSet.has(m));
+        if (owners.length === 1 && !chosen.includes(owners[0])) {
+          chosen.push(owners[0]);
+          owners[0].minterms.forEach((x) => uncovered.delete(x));
+          progress = true;
+        }
+      }
+    }
+
+    // 2. Greedy cover for remaining minterms
+    while (uncovered.size > 0) {
+      let best = null;
+      let bestScore = -1;
+      for (let i = 0; i < primes.length; i += 1) {
+        const p = primes[i];
+        if (chosen.includes(p)) continue;
+        let cov = 0;
+        p.minterms.forEach((m) => { if (uncovered.has(m)) cov += 1; });
+        const score = cov * 100 + p.minterms.length;
+        if (cov > 0 && score > bestScore) {
+          bestScore = score;
+          best = p;
+        }
+      }
+      if (!best) break;
+      chosen.push(best);
+      best.minterms.forEach((x) => uncovered.delete(x));
+    }
+
+    const groups = chosen.map((g, gi) => {
+      const lits = [];
+      for (let bi = 0; bi < nVars; bi += 1) {
+        const first = g.cells[0].bits[bi];
+        if (g.cells.every((cl) => cl.bits[bi] === first)) {
+          lits.push(first === '1' ? varNames[bi] : `¬${varNames[bi]}`);
+        }
+      }
+      return {
+        cells: g.cells.map((cl) => ({ r: cl.r, c: cl.c, minterm: cl.minterm })),
+        term: lits.length ? lits.join('·') : '1',
+        colorIdx: gi % 6,
+      };
+    });
+
+    const expression = `${outName} = ${groups.map((g) => g.term).join(' + ')}`;
+    return {
+      supported: true,
+      nVars,
+      varNames,
+      outName,
+      rowVarNames,
+      colVarNames,
+      rowLabels,
+      colLabels,
+      grid,
+      minterms,
+      groups,
+      expression,
+    };
   }
 
   const PRESETS = {
@@ -897,11 +1318,52 @@ window.LOGIC_CIRCUITS = (function () {
         { id: 'a2b8', from: 'ic_ha', fromPin: 0, to: 'disp_ic', toPin: 3, color: 'cyan' },
       ],
     },
+    ttl_7408_555_demo: {
+      id: 'ttl_7408_555_demo',
+      name: 'Laboratorio TTL 74xx + CI 555',
+      desc: 'NE555 astable + 7408 (AND) + 7404 (NOT) listo para Osciloscopio',
+      nodes: [
+        { id: 'sw_en', type: 'INPUT', label: 'Habilitar', x: 60, y: 84, value: 1 },
+        { id: 't555', type: 'IC_555', label: 'NE555', x: 108, y: 204, mode: 'astable', div: 1 },
+        { id: 'u7408', type: 'IC_7408', label: '7408', x: 384, y: 84 },
+        { id: 'u7404', type: 'IC_7404', label: '7404', x: 660, y: 120 },
+        { id: 'led_and', type: 'LED', label: 'Pulso AND', x: 672, y: 24 },
+        { id: 'led_inv', type: 'LED', label: 'Invertido', x: 924, y: 132 },
+      ],
+      wires: [
+        { id: 'tl1', from: 'sw_en', fromPin: 0, to: 'u7408', toPin: 0, color: 'emerald' },
+        { id: 'tl2', from: 't555', fromPin: 0, to: 'u7408', toPin: 1, color: 'amber' },
+        { id: 'tl3', from: 'u7408', fromPin: 0, to: 'led_and', toPin: 0, color: 'cyan' },
+        { id: 'tl4', from: 'u7408', fromPin: 0, to: 'u7404', toPin: 0, color: 'cyan' },
+        { id: 'tl5', from: 'u7404', fromPin: 0, to: 'led_inv', toPin: 0, color: 'rose' },
+      ],
+    },
   };
+
+  function getPinSide(node, side, pinIdx, customChips) {
+    const def = getNodeDef(node, customChips);
+    if (!def || !Array.isArray(def.pins)) return side === 'out' ? 'right' : 'left';
+    const wantDir = side === 'out' ? 'out' : 'in';
+    const pin = def.pins.find((p) => p.dir === wantDir && p.idx === pinIdx);
+    if (!pin) return side === 'out' ? 'right' : 'left';
+    return pin.side;
+  }
 
   function getPinCoords(node, side, pinIdx, customChips) {
     const def = getNodeDef(node, customChips);
     if (!def) return { x: node.x, y: node.y };
+    if (Array.isArray(def.pins)) {
+      const wantDir = side === 'out' ? 'out' : 'in';
+      const pin = def.pins.find((p) => p.dir === wantDir && p.idx === pinIdx);
+      if (pin) {
+        const topPad = def.topPad || 26;
+        const rowStep = def.rowStep || 28;
+        return {
+          x: pin.side === 'right' ? node.x + def.width : node.x,
+          y: node.y + topPad + pin.row * rowStep,
+        };
+      }
+    }
     const list = side === 'out' ? def.outputs : def.inputs;
     const count = Math.max(1, list.length);
     const step = def.height / (count + 1);
@@ -921,6 +1383,8 @@ window.LOGIC_CIRCUITS = (function () {
     decodeSevenSeg,
     evaluateCircuit,
     computeTruthTable,
+    computeKarnaughMap,
     getPinCoords,
+    getPinSide,
   };
 })();
