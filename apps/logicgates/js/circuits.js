@@ -834,7 +834,7 @@ window.LOGIC_CIRCUITS = (function () {
     return { nodeOutputs, nodeInputs, wireValues, seqState, nodePowered, nodeRailOut };
   }
 
-  function computeTruthTable(nodes, wires, clockState, customChips) {
+  function computeTruthTable(nodes, wires, clockState, customChips, powerMode) {
     const sortByPos = (a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x);
     const allInputs = nodes.filter((n) => n.type === 'INPUT').sort(sortByPos);
     const truncated = allInputs.length > 4;
@@ -856,8 +856,8 @@ window.LOGIC_CIRCUITS = (function () {
         const target = cloned.find((c) => c.id === inp.id);
         if (target) target.value = bit;
       });
-      const res = evaluateCircuit(cloned, wires, clockState, null, null, customChips, 0);
-      const outVals = outputs.map((out) => (res.nodeInputs[out.id] && res.nodeInputs[out.id][0] ? 1 : 0));
+      const res = evaluateCircuit(cloned, wires, clockState, null, null, customChips, 0, Boolean(powerMode));
+      const outVals = outputs.map((out) => (res.nodePowered[out.id] !== false && res.nodeInputs[out.id] && res.nodeInputs[out.id][0] ? 1 : 0));
       rows.push({ inVals, outVals });
     }
 
@@ -1617,30 +1617,24 @@ window.LOGIC_CIRCUITS = (function () {
     },
     power_realistic_demo: {
       id: 'power_realistic_demo',
-      name: 'Circuito Realista (+5V, GND, Cap, RGB)',
-      desc: 'Batería 5V, VCC/GND conectados al 7408, Capacitor de retardo, LED y LED RGB',
+      name: 'Filtro RC (Capacitor + 7408 + RGB)',
+      desc: 'Capacitor de retardo RC con 7408 (AND), LED y LED RGB (adapta +5V/GND según modo)',
       cpuGallery: true,
       nodes: [
-        { id: 'p_bat', type: 'BATTERY', label: 'BAT 5V', x: 48, y: 60, value: 1 },
+        { id: 'p_en', type: 'INPUT', label: 'Habilitar', x: 48, y: 72, value: 1, hotkey: '2' },
         { id: 'p_sw', type: 'INPUT', label: 'Pulso', x: 48, y: 204, value: 1, hotkey: '1' },
         { id: 'p_cap', type: 'CAPACITOR', label: 'C1 RC', x: 252, y: 204 },
         { id: 'p_u1', type: 'IC_7408', label: '7408', x: 492, y: 96 },
         { id: 'p_led', type: 'LED', label: 'Salida', x: 804, y: 72, color: '#34d399' },
         { id: 'p_rgb', type: 'LED_RGB', label: 'RGB', x: 804, y: 228 },
-        { id: 'p_gnd', type: 'GND', label: 'GND', x: 48, y: 360 },
       ],
       wires: [
-        { id: 'pw1', from: 'p_bat', fromPin: 0, to: 'p_u1', toPin: 9, color: '#ef4444' },
-        { id: 'pw2', from: 'p_bat', fromPin: 1, to: 'p_u1', toPin: 8, color: '#10b981' },
         { id: 'pw3', from: 'p_sw', fromPin: 0, to: 'p_cap', toPin: 0, color: '#fbbf24' },
-        { id: 'pw4', from: 'p_gnd', fromPin: 0, to: 'p_cap', toPin: 1, color: '#10b981' },
-        { id: 'pw5', from: 'p_bat', fromPin: 0, to: 'p_u1', toPin: 0, color: '#ef4444' },
+        { id: 'pw5', from: 'p_en', fromPin: 0, to: 'p_u1', toPin: 0, color: '#34d399' },
         { id: 'pw6', from: 'p_cap', fromPin: 0, to: 'p_u1', toPin: 1, color: '#fbbf24' },
         { id: 'pw7', from: 'p_u1', fromPin: 0, to: 'p_led', toPin: 0, color: '#22d3ee' },
-        { id: 'pw8', from: 'p_gnd', fromPin: 0, to: 'p_led', toPin: 1, color: '#10b981' },
         { id: 'pw9', from: 'p_u1', fromPin: 0, to: 'p_rgb', toPin: 0, color: '#ef4444' },
         { id: 'pw10', from: 'p_cap', fromPin: 0, to: 'p_rgb', toPin: 2, color: '#3b82f6' },
-        { id: 'pw11', from: 'p_gnd', fromPin: 0, to: 'p_rgb', toPin: 3, color: '#10b981' },
       ],
     },
   };
@@ -2171,6 +2165,114 @@ window.LOGIC_CIRCUITS = (function () {
     return computeWireBridgeData(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR).d;
   }
 
+  function adaptCircuitForPowerMode(baseNodes, baseWires, powerMode, customChips) {
+    const chips = customChips || DEFAULT_CHIPS;
+    const rawNodes = Array.isArray(baseNodes) ? baseNodes : [];
+    const rawWires = Array.isArray(baseWires) ? baseWires : [];
+    const nodes = JSON.parse(JSON.stringify(rawNodes.filter((n) => n && !n.autoPower)));
+    const wires = JSON.parse(JSON.stringify(rawWires.filter((w) => w && !w.autoPower)));
+    if (!powerMode) {
+      return { nodes, wires, adapted: false };
+    }
+
+    const wiredIn = new Set(wires.map((w) => `${w.to}:${w.toPin || 0}`));
+    const needVcc = [];
+    const needGnd = [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    nodes.forEach((n) => {
+      const def = getNodeDef(n, chips);
+      const b = getNodeBounds(n, chips);
+      if (b.left < minX) minX = b.left;
+      if (b.right > maxX) maxX = b.right;
+      if (b.top < minY) minY = b.top;
+      if (b.bottom > maxY) maxY = b.bottom;
+      if (!def) return;
+      if (def.vccPin != null && !wiredIn.has(`${n.id}:${def.vccPin}`)) {
+        needVcc.push({ node: n, pin: def.vccPin, b });
+      }
+      if (def.gndPin != null && !wiredIn.has(`${n.id}:${def.gndPin}`)) {
+        needGnd.push({ node: n, pin: def.gndPin, b });
+      }
+    });
+
+    const snap12 = (v) => Math.round(v / 12) * 12;
+    let wIdx = 1;
+
+    if (needVcc.length) {
+      const vccX = snap12(Math.max(minX, Math.min(...needVcc.map((t) => t.b.left)) - 24));
+      const vccY = snap12(minY - 108);
+      nodes.push({ id: 'auto_vcc', type: 'VCC', label: '+5V', x: vccX, y: vccY, autoPower: true });
+      needVcc
+        .sort((a, b) => a.b.left - b.b.left)
+        .forEach((t) => {
+          wires.push({
+            id: `auto_vcc_w${wIdx++}`,
+            from: 'auto_vcc',
+            fromPin: 0,
+            to: t.node.id,
+            toPin: t.pin,
+            color: '#ef4444',
+            autoPower: true,
+          });
+        });
+    }
+
+    if (needGnd.length) {
+      const gndMinLeft = Math.min(...needGnd.map((t) => t.b.left));
+      const gndX = snap12(Math.max(minX, gndMinLeft - 144));
+      const gndY = snap12(maxY + 48);
+      nodes.push({ id: 'auto_gnd', type: 'GND', label: 'GND', x: gndX, y: gndY, autoPower: true });
+      needGnd
+        .sort((a, b) => a.b.left - b.b.left || b.b.top - a.b.top)
+        .forEach((t) => {
+          wires.push({
+            id: `auto_gnd_w${wIdx++}`,
+            from: 'auto_gnd',
+            fromPin: 0,
+            to: t.node.id,
+            toPin: t.pin,
+            color: '#10b981',
+            autoPower: true,
+          });
+        });
+    }
+
+    return { nodes, wires, adapted: Boolean(needVcc.length || needGnd.length) };
+  }
+
+  function getAdaptedPreset(presetId, powerMode, customChips) {
+    const p = PRESETS[presetId];
+    if (!p) return null;
+    return adaptCircuitForPowerMode(p.nodes, p.wires, Boolean(powerMode), customChips || DEFAULT_CHIPS);
+  }
+
+  function matchesPresetStructure(nodes, wires, presetId) {
+    const p = PRESETS[presetId];
+    if (!p || !Array.isArray(nodes) || !Array.isArray(wires)) return false;
+    const baseNodes = nodes.filter((n) => n && !n.autoPower);
+    const baseWires = wires.filter((w) => w && !w.autoPower);
+    if (baseNodes.length !== p.nodes.length || baseWires.length !== p.wires.length) return false;
+    const nodeMap = Object.create(null);
+    for (let i = 0; i < baseNodes.length; i += 1) {
+      nodeMap[baseNodes[i].id] = baseNodes[i].type;
+    }
+    for (let i = 0; i < p.nodes.length; i += 1) {
+      const pn = p.nodes[i];
+      if (nodeMap[pn.id] !== pn.type) return false;
+    }
+    const wireSig = (w) => `${w.from}:${w.fromPin || 0}->${w.to}:${w.toPin || 0}`;
+    const sigA = baseWires.map(wireSig).sort();
+    const sigB = p.wires.map(wireSig).sort();
+    for (let i = 0; i < sigA.length; i += 1) {
+      if (sigA[i] !== sigB[i]) return false;
+    }
+    return true;
+  }
+
   return {
     NODE_TYPES,
     DEFAULT_CHIPS,
@@ -2190,5 +2292,8 @@ window.LOGIC_CIRCUITS = (function () {
     routeOrthogonalWire,
     computeWireBridgeData,
     computeWireBridgePath,
+    adaptCircuitForPowerMode,
+    getAdaptedPreset,
+    matchesPresetStructure,
   };
 })();

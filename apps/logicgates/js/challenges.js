@@ -124,7 +124,7 @@ window.LOGIC_CHALLENGES = (function () {
     return CHALLENGES.find((c) => c.id === id) || null;
   }
 
-  function buildStarterCircuit(ch) {
+  function buildStarterCircuit(ch, powerMode) {
     if (!ch) return { nodes: [], wires: [] };
     const nodes = [];
     const inCount = ch.inputs.length;
@@ -160,10 +160,14 @@ window.LOGIC_CHALLENGES = (function () {
       });
     });
 
+    if (powerMode && window.LOGIC_CIRCUITS && typeof window.LOGIC_CIRCUITS.adaptCircuitForPowerMode === 'function') {
+      const adapted = window.LOGIC_CIRCUITS.adaptCircuitForPowerMode(nodes, [], true);
+      return { nodes: adapted.nodes, wires: adapted.wires };
+    }
     return { nodes, wires: [] };
   }
 
-  function validateChallenge(ch, nodes, wires, customChips) {
+  function validateChallenge(ch, nodes, wires, customChips, powerMode) {
     if (!ch) {
       return { passed: false, passedRows: 0, totalRows: 0, scorePct: 0, rowResults: [], errors: ['Reto no encontrado.'] };
     }
@@ -175,6 +179,11 @@ window.LOGIC_CHALLENGES = (function () {
     const errors = [];
     if (Array.isArray(ch.allowedTypes) && ch.allowedTypes.length) {
       const allowedSet = new Set(ch.allowedTypes);
+      if (powerMode) {
+        allowedSet.add('VCC');
+        allowedSet.add('GND');
+        allowedSet.add('BATTERY');
+      }
       const forbidden = nodes.filter((n) => !allowedSet.has(n.type));
       if (forbidden.length) {
         const names = Array.from(new Set(forbidden.map((n) => n.type))).join(', ');
@@ -182,7 +191,7 @@ window.LOGIC_CHALLENGES = (function () {
       }
     }
 
-    const tbl = circuits.computeTruthTable(nodes, wires, 0, customChips);
+    const tbl = circuits.computeTruthTable(nodes, wires, 0, customChips, Boolean(powerMode));
     const totalRows = 1 << ch.inputs.length;
 
     if (tbl.inputs.length !== ch.inputs.length) {

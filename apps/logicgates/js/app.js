@@ -399,8 +399,9 @@
       el.btnModeFree.classList.toggle('is-active', !state.snapToGrid);
       el.btnModeFree.setAttribute('aria-pressed', String(!state.snapToGrid));
     }
-    if (el.gridSizeDropdown) el.gridSizeDropdown.classList.toggle('is-disabled', !state.snapToGrid);
-    if (el.gridUnitDropdown) el.gridUnitDropdown.classList.toggle('is-disabled', !state.snapToGrid);
+    if (el.gridSizeDropdown) el.gridSizeDropdown.classList.toggle('hidden', !state.snapToGrid);
+    if (el.gridUnitDropdown) el.gridUnitDropdown.classList.toggle('hidden', !state.snapToGrid);
+    if (!state.snapToGrid) closeGridDropdowns();
     if (el.stage) {
       el.stage.classList.toggle('is-free-mode', !state.snapToGrid);
     }
@@ -572,8 +573,9 @@
     const p = CIRCUITS.PRESETS[presetId];
     if (!p) return;
     if (!silent && state.nodes.length) pushHistory();
-    state.nodes = cloneDeep(p.nodes);
-    state.wires = cloneDeep(p.wires);
+    const adapted = CIRCUITS.getAdaptedPreset(presetId, state.powerMode, state.customChips);
+    state.nodes = adapted ? adapted.nodes : cloneDeep(p.nodes);
+    state.wires = adapted ? adapted.wires : cloneDeep(p.wires);
     state.presetId = presetId;
     selectedIds.clear();
     selectedWireId = null;
@@ -587,7 +589,7 @@
     fitView();
     if (!silent) {
       AUDIO.preset();
-      showToast(`Circuito cargado: ${p.name}`);
+      showToast(state.powerMode ? `Circuito cargado (Modo Realista): ${p.name}` : `Circuito cargado: ${p.name}`);
       saveState(true);
     }
   }
@@ -2522,7 +2524,7 @@
   }
 
   function openTruthTable() {
-    const tbl = CIRCUITS.computeTruthTable(state.nodes, state.wires, state.clockState, state.customChips);
+    const tbl = CIRCUITS.computeTruthTable(state.nodes, state.wires, state.clockState, state.customChips, state.powerMode);
     lastTruthTable = tbl;
     kmapOutputIdx = 0;
     kmapHighlightGroup = -1;
@@ -2922,7 +2924,7 @@
     activeChallengeResult = null;
     inspectStack.length = 0;
     updateInspectBanner();
-    const starter = CHALLENGES.buildStarterCircuit(ch);
+    const starter = CHALLENGES.buildStarterCircuit(ch, state.powerMode);
     state.nodes = starter.nodes;
     state.wires = starter.wires;
     selectedIds.clear();
@@ -2944,7 +2946,7 @@
     if (!activeChallengeId || !CHALLENGES) return;
     const ch = CHALLENGES.getChallengeById(activeChallengeId);
     if (!ch) return;
-    const res = CHALLENGES.validateChallenge(ch, state.nodes, state.wires, state.customChips);
+    const res = CHALLENGES.validateChallenge(ch, state.nodes, state.wires, state.customChips, state.powerMode);
     activeChallengeResult = res;
     if (res.passed) {
       if (!state.completedChallenges.includes(ch.id)) {
@@ -3109,6 +3111,61 @@
     if (el.btnPowerMode) {
       el.btnPowerMode.addEventListener('click', () => {
         state.powerMode = !state.powerMode;
+        const canAdaptPreset = !activeChallengeId
+          && inspectStack.length === 0
+          && state.presetId
+          && typeof CIRCUITS.matchesPresetStructure === 'function'
+          && CIRCUITS.matchesPresetStructure(state.nodes, state.wires, state.presetId);
+        if (canAdaptPreset) {
+          const nodeTweaks = Object.create(null);
+          state.nodes.forEach((n) => {
+            if (!n || n.autoPower) return;
+            nodeTweaks[n.id] = {
+              value: n.value,
+              color: n.color,
+              hotkey: n.hotkey,
+              mode: n.mode,
+              div: n.div,
+              label: n.label,
+            };
+          });
+          const wireColors = Object.create(null);
+          state.wires.forEach((w) => {
+            if (!w || w.autoPower || !w.color) return;
+            wireColors[w.id] = w.color;
+          });
+          const adapted = CIRCUITS.getAdaptedPreset(state.presetId, state.powerMode, state.customChips);
+          if (adapted) {
+            adapted.nodes.forEach((n) => {
+              const tw = nodeTweaks[n.id];
+              if (!tw) return;
+              if (tw.value !== undefined) n.value = tw.value;
+              if (tw.color !== undefined) n.color = tw.color;
+              if (tw.hotkey !== undefined) n.hotkey = tw.hotkey;
+              if (tw.mode !== undefined) n.mode = tw.mode;
+              if (tw.div !== undefined) n.div = tw.div;
+              if (tw.label !== undefined) n.label = tw.label;
+            });
+            adapted.wires.forEach((w) => {
+              if (wireColors[w.id]) w.color = wireColors[w.id];
+            });
+            state.nodes = adapted.nodes;
+            state.wires = adapted.wires;
+            selectedIds.clear();
+            selectedWireId = null;
+            pendingWire = null;
+            lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+          }
+          updatePowerModeUI();
+          recomputeAndRender();
+          fitView();
+          saveState(true);
+          AUDIO.click();
+          showToast(state.powerMode
+            ? 'Modo Energía Realista: ACTIVO · Ejemplo adaptado con VCC/GND'
+            : 'Modo Lógico Clásico · Ejemplo adaptado sin fuentes');
+          return;
+        }
         updatePowerModeUI();
         recomputeAndRender();
         saveState(true);
