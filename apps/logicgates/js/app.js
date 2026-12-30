@@ -2581,9 +2581,9 @@
       <div class="p-3 rounded-xl bg-slate-900/90 border border-cyan-400/35 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Expresión booleana simplificada (SOP)</p>
-          <button type="button" id="btn-kmap-insert" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-100 text-[11px] font-extrabold inline-flex items-center gap-1.5 transition active:scale-95" title="Reemplazar el lienzo con el circuito mínimo equivalente (respetando Modo Energía)">
+          <button type="button" id="btn-kmap-insert" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-100 text-[11px] font-extrabold inline-flex items-center gap-1.5 transition active:scale-95" title="Reemplazar el lienzo con el circuito mínimo equivalente de todas las salidas (respetando Modo Energía)">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
-            <span>Insertar diagrama simplificado</span>
+            <span>${lastTruthTable.outputs.length > 1 ? `Insertar diagrama (${lastTruthTable.outputs.length} salidas)` : 'Insertar diagrama simplificado'}</span>
           </button>
         </div>
         <p class="text-sm sm:text-base font-black text-white font-mono break-all">${escapeHtml(km.expression)}</p>
@@ -3463,8 +3463,13 @@
           return;
         }
         const insBtn = e.target.closest('#btn-kmap-insert');
-        if (insBtn && lastKmapResult && lastKmapResult.supported && typeof CIRCUITS.buildCircuitFromKarnaughMap === 'function') {
-          const built = CIRCUITS.buildCircuitFromKarnaughMap(lastKmapResult, state.powerMode);
+        if (insBtn) {
+          const kmaps = lastTruthTable && Array.isArray(lastTruthTable.outputs) && lastTruthTable.outputs.length
+            ? lastTruthTable.outputs.map((_, idx) => CIRCUITS.computeKarnaughMap(lastTruthTable, idx)).filter((m) => m && m.supported)
+            : (lastKmapResult && lastKmapResult.supported ? [lastKmapResult] : []);
+          const built = kmaps.length && typeof CIRCUITS.buildCircuitFromKarnaughMaps === 'function'
+            ? CIRCUITS.buildCircuitFromKarnaughMaps(kmaps, state.powerMode)
+            : null;
           if (built && built.nodes && built.nodes.length) {
             pushHistory();
             state.nodes = built.nodes;
@@ -3481,7 +3486,9 @@
             fitView();
             saveState(true);
             AUDIO.preset();
-            showToast(`Diagrama simplificado insertado: ${lastKmapResult.expression}`);
+            showToast(kmaps.length > 1
+              ? `Diagrama simplificado insertado (${kmaps.length} salidas)`
+              : `Diagrama simplificado insertado: ${kmaps[0].expression}`);
           }
         }
       });

@@ -2323,10 +2323,12 @@ window.LOGIC_CIRCUITS = (function () {
     return true;
   }
 
-  function buildCircuitFromKarnaughMap(km, powerMode) {
-    if (!km || !km.supported || !Array.isArray(km.varNames) || !km.varNames.length) {
-      return null;
-    }
+  function buildCircuitFromKarnaughMaps(kmaps, powerMode) {
+    const validMaps = (Array.isArray(kmaps) ? kmaps : []).filter(
+      (km) => km && km.supported && Array.isArray(km.varNames) && km.varNames.length > 0
+    );
+    if (!validMaps.length) return null;
+
     const snap12 = (v) => Math.round(v / 12) * 12;
     const nodes = [];
     const wires = [];
@@ -2336,7 +2338,8 @@ window.LOGIC_CIRCUITS = (function () {
       wires.push({ id: `k_w${wIdx++}`, from, fromPin: 0, to, toPin: toPin || 0, color });
     };
 
-    const nVars = km.varNames.length;
+    const varNames = validMaps[0].varNames;
+    const nVars = varNames.length;
     const inIds = [];
     for (let i = 0; i < nVars; i += 1) {
       const id = `k_in_${i}`;
@@ -2344,42 +2347,25 @@ window.LOGIC_CIRCUITS = (function () {
       nodes.push({
         id,
         type: 'INPUT',
-        label: String(km.varNames[i] || String.fromCharCode(65 + i)),
+        label: String(varNames[i] || String.fromCharCode(65 + i)),
         x: 60,
         y: snap12(60 + i * 108),
         value: 0,
       });
     }
 
-    const outLabel = String(km.outName || 'F');
-    const groups = Array.isArray(km.groups) ? km.groups : [];
-
-    // Constant 0
-    if (groups.length === 0) {
-      nodes.push({ id: 'k_const_0', type: 'GND', label: 'GND 0', x: 264, y: snap12(60 + Math.floor((nVars - 1) * 54)) });
-      nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: 468, y: snap12(60 + Math.floor((nVars - 1) * 54)), color: '#22d3ee' });
-      addWire('k_const_0', 'k_out', 0, '#10b981');
-      return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
-    }
-
-    // Constant 1
-    if (groups.length === 1 && Array.isArray(groups[0].literals) && groups[0].literals.length === 0) {
-      nodes.push({ id: 'k_const_1', type: 'VCC', label: '+5V', x: 264, y: snap12(60 + Math.floor((nVars - 1) * 54)) });
-      nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: 468, y: snap12(60 + Math.floor((nVars - 1) * 54)), color: '#22d3ee' });
-      addWire('k_const_1', 'k_out', 0, '#ef4444');
-      return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
-    }
-
-    // Allocate NOT gates only for variables used negated
+    // Shared NOT gates only for variables negated in ANY output map
     const needNot = new Set();
-    groups.forEach((g) => {
-      (g.literals || []).forEach((lit) => {
-        if (lit.negated) needNot.add(lit.varIdx);
+    validMaps.forEach((km) => {
+      (km.groups || []).forEach((g) => {
+        (g.literals || []).forEach((lit) => {
+          if (lit.negated) needNot.add(lit.varIdx);
+        });
       });
     });
 
     const notIds = Object.create(null);
-    let maxX = 60;
+    let globalMaxGateX = 60;
     if (needNot.size > 0) {
       Array.from(needNot).sort((a, b) => a - b).forEach((vi) => {
         const nid = `k_not_${vi}`;
@@ -2387,99 +2373,155 @@ window.LOGIC_CIRCUITS = (function () {
         nodes.push({
           id: nid,
           type: 'NOT',
-          label: `¬${km.varNames[vi] || vi}`,
+          label: `¬${varNames[vi] || vi}`,
           x: 264,
           y: snap12(60 + vi * 108),
         });
         addWire(inIds[vi], nid, 0, '#fb7185');
       });
-      maxX = 264;
+      globalMaxGateX = 264;
     }
 
     const andStartX = needNot.size > 0 ? 468 : 264;
     const termColors = ['#22d3ee', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#38bdf8'];
-    let maxAndX = maxX;
-    let nextTermRowY = 60;
-    const termOutputs = [];
+    const outColors = ['#22d3ee', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#38bdf8'];
+    const colLastY = Object.create(null);
+    const placeInCol = (colX, desiredY, minGap) => {
+      const gap = minGap || 96;
+      const y = colLastY[colX] == null ? snap12(desiredY) : Math.max(snap12(desiredY), colLastY[colX] + gap);
+      colLastY[colX] = y;
+      return y;
+    };
 
-    groups.forEach((g, gi) => {
-      const lits = Array.isArray(g.literals) ? g.literals : [];
-      if (!lits.length) {
-        const vid = `k_vcc_${gi}`;
-        nodes.push({ id: vid, type: 'VCC', label: '+5V', x: andStartX, y: snap12(nextTermRowY) });
-        termOutputs.push({ id: vid, y: snap12(nextTermRowY) });
-        maxAndX = Math.max(maxAndX, andStartX);
-        nextTermRowY += 96;
+    let nextTermRowY = 60;
+    const branches = [];
+
+    validMaps.forEach((km, mi) => {
+      if (mi > 0) nextTermRowY += 24;
+      const outLabel = String(km.outName || `F${mi}`);
+      const outCol = outColors[mi % outColors.length];
+      const groups = Array.isArray(km.groups) ? km.groups : [];
+
+      // Constant 0
+      if (groups.length === 0) {
+        const cy = placeInCol(andStartX, nextTermRowY, 96);
+        const cid = `k_const_0_${mi}`;
+        nodes.push({ id: cid, type: 'GND', label: 'GND 0', x: andStartX, y: cy });
+        branches.push({ finalId: cid, y: cy, outLabel, color: outCol });
+        globalMaxGateX = Math.max(globalMaxGateX, andStartX);
+        nextTermRowY = cy + 108;
         return;
       }
-      const sigs = lits.map((lit) => ({
-        id: lit.negated ? notIds[lit.varIdx] : inIds[lit.varIdx],
-        color: lit.negated ? '#fb7185' : termColors[gi % termColors.length],
-      }));
-      if (sigs.length === 1) {
-        termOutputs.push({ id: sigs[0].id, y: snap12(nextTermRowY) });
+
+      // Constant 1
+      if (groups.length === 1 && Array.isArray(groups[0].literals) && groups[0].literals.length === 0) {
+        const cy = placeInCol(andStartX, nextTermRowY, 96);
+        const cid = `k_const_1_${mi}`;
+        nodes.push({ id: cid, type: 'VCC', label: '+5V', x: andStartX, y: cy });
+        branches.push({ finalId: cid, y: cy, outLabel, color: outCol });
+        globalMaxGateX = Math.max(globalMaxGateX, andStartX);
+        nextTermRowY = cy + 108;
         return;
       }
-      // Build balanced binary tree of 2-input AND gates for this term
-      let level = sigs.map((s, idx) => ({ id: s.id, color: s.color, y: snap12(nextTermRowY + idx * 96) }));
-      let colX = andStartX;
-      while (level.length > 1) {
-        const nextLevel = [];
-        for (let i = 0; i < level.length; i += 2) {
-          if (i + 1 >= level.length) {
-            nextLevel.push(level[i]);
-            continue;
-          }
-          const aid = `k_and_${gIdx++}`;
-          const ay = snap12((level[i].y + level[i + 1].y) / 2);
-          nodes.push({ id: aid, type: 'AND', label: 'AND', x: colX, y: ay });
-          addWire(level[i].id, aid, 0, level[i].color);
-          addWire(level[i + 1].id, aid, 1, level[i + 1].color);
-          nextLevel.push({ id: aid, color: termColors[gi % termColors.length], y: ay });
+
+      let branchMaxAndX = globalMaxGateX;
+      const termOutputs = [];
+
+      groups.forEach((g, gi) => {
+        const lits = Array.isArray(g.literals) ? g.literals : [];
+        const tCol = termColors[(mi + gi) % termColors.length];
+        if (!lits.length) {
+          const vy = placeInCol(andStartX, nextTermRowY, 96);
+          const vid = `k_vcc_${mi}_${gi}`;
+          nodes.push({ id: vid, type: 'VCC', label: '+5V', x: andStartX, y: vy });
+          termOutputs.push({ id: vid, y: vy });
+          branchMaxAndX = Math.max(branchMaxAndX, andStartX);
+          nextTermRowY = Math.max(nextTermRowY, vy) + 96;
+          return;
         }
-        maxAndX = Math.max(maxAndX, colX);
-        level = nextLevel;
-        colX += 192;
+        const sigs = lits.map((lit) => ({
+          id: lit.negated ? notIds[lit.varIdx] : inIds[lit.varIdx],
+          color: lit.negated ? '#fb7185' : tCol,
+        }));
+        if (sigs.length === 1) {
+          const ry = snap12(nextTermRowY);
+          termOutputs.push({ id: sigs[0].id, y: ry });
+          nextTermRowY += 96;
+          return;
+        }
+        // Build balanced binary tree of 2-input AND gates for this product term
+        let level = sigs.map((s, idx) => ({ id: s.id, color: s.color, y: snap12(nextTermRowY + idx * 96) }));
+        let colX = andStartX;
+        let maxPlacedY = nextTermRowY;
+        while (level.length > 1) {
+          const nextLevel = [];
+          for (let i = 0; i < level.length; i += 2) {
+            if (i + 1 >= level.length) {
+              nextLevel.push(level[i]);
+              continue;
+            }
+            const aid = `k_and_${gIdx++}`;
+            const ay = placeInCol(colX, (level[i].y + level[i + 1].y) / 2, 96);
+            maxPlacedY = Math.max(maxPlacedY, ay);
+            nodes.push({ id: aid, type: 'AND', label: 'AND', x: colX, y: ay });
+            addWire(level[i].id, aid, 0, level[i].color);
+            addWire(level[i + 1].id, aid, 1, level[i + 1].color);
+            nextLevel.push({ id: aid, color: tCol, y: ay });
+          }
+          branchMaxAndX = Math.max(branchMaxAndX, colX);
+          level = nextLevel;
+          colX += 192;
+        }
+        nextTermRowY = maxPlacedY + 96;
+        termOutputs.push({ id: level[0].id, y: level[0].y });
+      });
+
+      globalMaxGateX = Math.max(globalMaxGateX, branchMaxAndX);
+      let finalId = termOutputs[0].id;
+      let finalY = termOutputs[0].y;
+      if (termOutputs.length > 1) {
+        let orLevel = termOutputs.slice();
+        let colX = branchMaxAndX + 192;
+        while (orLevel.length > 1) {
+          const nextOr = [];
+          for (let i = 0; i < orLevel.length; i += 2) {
+            if (i + 1 >= orLevel.length) {
+              nextOr.push(orLevel[i]);
+              continue;
+            }
+            const oid = `k_or_${gIdx++}`;
+            const oy = placeInCol(colX, (orLevel[i].y + orLevel[i + 1].y) / 2, 96);
+            nodes.push({ id: oid, type: 'OR', label: 'OR', x: colX, y: oy });
+            addWire(orLevel[i].id, oid, 0, outCol);
+            addWire(orLevel[i + 1].id, oid, 1, '#34d399');
+            nextOr.push({ id: oid, y: oy });
+          }
+          globalMaxGateX = Math.max(globalMaxGateX, colX);
+          orLevel = nextOr;
+          colX += 192;
+        }
+        finalId = orLevel[0].id;
+        finalY = orLevel[0].y;
       }
-      const totalRows = Math.max(1, Math.ceil(sigs.length / 2));
-      nextTermRowY += Math.max(96, totalRows * 108);
-      termOutputs.push({ id: level[0].id, y: level[0].y });
+
+      branches.push({ finalId, y: finalY, outLabel, color: outCol });
     });
 
-    // Combine product terms with balanced tree of 2-input OR gates
-    let finalId = termOutputs[0].id;
-    let finalY = termOutputs[0].y;
-    let maxOrX = maxAndX;
-    if (termOutputs.length > 1) {
-      let orLevel = termOutputs.slice();
-      let colX = maxAndX + 192;
-      while (orLevel.length > 1) {
-        const nextOr = [];
-        for (let i = 0; i < orLevel.length; i += 2) {
-          if (i + 1 >= orLevel.length) {
-            nextOr.push(orLevel[i]);
-            continue;
-          }
-          const oid = `k_or_${gIdx++}`;
-          const oy = snap12((orLevel[i].y + orLevel[i + 1].y) / 2);
-          nodes.push({ id: oid, type: 'OR', label: 'OR', x: colX, y: oy });
-          addWire(orLevel[i].id, oid, 0, '#22d3ee');
-          addWire(orLevel[i + 1].id, oid, 1, '#34d399');
-          nextOr.push({ id: oid, y: oy });
-        }
-        maxOrX = Math.max(maxOrX, colX);
-        orLevel = nextOr;
-        colX += 192;
-      }
-      finalId = orLevel[0].id;
-      finalY = orLevel[0].y;
-    }
-
-    const outX = maxOrX + 204;
-    nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: outX, y: snap12(finalY), color: '#22d3ee' });
-    addWire(finalId, 'k_out', 0, '#22d3ee');
+    const outX = globalMaxGateX + 204;
+    let prevLedY = null;
+    branches.forEach((br, idx) => {
+      const ledY = prevLedY == null ? snap12(br.y) : Math.max(snap12(br.y), prevLedY + 96);
+      prevLedY = ledY;
+      const ledId = validMaps.length === 1 ? 'k_out' : `k_out_${idx}`;
+      nodes.push({ id: ledId, type: 'LED', label: br.outLabel, x: outX, y: ledY, color: br.color });
+      addWire(br.finalId, ledId, 0, br.color);
+    });
 
     return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
+  }
+
+  function buildCircuitFromKarnaughMap(km, powerMode) {
+    return buildCircuitFromKarnaughMaps(km ? [km] : [], powerMode);
   }
 
   return {
@@ -2496,6 +2538,7 @@ window.LOGIC_CIRCUITS = (function () {
     evaluateCircuit,
     computeTruthTable,
     computeKarnaughMap,
+    buildCircuitFromKarnaughMaps,
     buildCircuitFromKarnaughMap,
     normalizeRot,
     getNodeBounds,
