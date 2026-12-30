@@ -334,16 +334,17 @@ window.PATH_VIEWER3D = (function () {
   function clampPitchForMode(val, mode, perspective) {
     const v = Number(val) || 0;
     if (mode === 'game' && perspective === 'tpv') {
-      return Math.max(-1.02, Math.min(0.72, v));
+      return Math.max(-1.08, Math.min(0.96, v));
     }
-    return Math.max(-0.85, Math.min(0.85, v));
+    return Math.max(-1.15, Math.min(1.50, v));
   }
 
   function computeTpvCameraRay(pivotX, pivotY, pivotZ, yaw, elev, idealDist, grid, geometry) {
-    const WALL_CLEAR_Y = 1.56;
-    const MIN_CAM_Y = 0.24;
-    const CAM_COL_RAD = 0.24;
-    const dist = Math.max(0.4, Number(idealDist) || 2.85);
+    const WALL_CLEAR_Y = 1.48;
+    const CRANE_Y = 1.54;
+    const MIN_CAM_Y = 0.22;
+    const CAM_COL_RAD = 0.15;
+    const dist = Math.max(0.4, Number(idealDist) || 2.45);
     const cosE = Math.cos(elev);
     const sinE = Math.sin(elev);
     const backX = Math.sin(yaw);
@@ -351,34 +352,47 @@ window.PATH_VIEWER3D = (function () {
     const dx = backX * dist * cosE;
     const dz = backZ * dist * cosE;
     const rawEndY = pivotY + dist * sinE;
-    const dy = Math.max(MIN_CAM_Y, rawEndY) - pivotY;
+    let endY = Math.max(MIN_CAM_Y, rawEndY);
+    let dy = endY - pivotY;
 
     const steps = 28;
     let safeT = 1;
     let occluded = false;
+    let craned = false;
 
-    if (Array.isArray(grid) && grid.length > 0) {
+    if (endY < WALL_CLEAR_Y && Array.isArray(grid) && grid.length > 0) {
       for (let s = 1; s <= steps; s += 1) {
         const t = s / steps;
         const sx = pivotX + dx * t;
         const sz = pivotZ + dz * t;
         const sy = Math.max(MIN_CAM_Y, pivotY + dy * t);
         if (sy < WALL_CLEAR_Y && hasWallCollision(sx, sz, grid, geometry, CAM_COL_RAD)) {
-          let lo = (s - 1) / steps;
-          let hi = t;
-          for (let it = 0; it < 6; it += 1) {
-            const mid = (lo + hi) * 0.5;
-            const mx = pivotX + dx * mid;
-            const mz = pivotZ + dz * mid;
-            const my = Math.max(MIN_CAM_Y, pivotY + dy * mid);
-            if (my < WALL_CLEAR_Y && hasWallCollision(mx, mz, grid, geometry, CAM_COL_RAD)) {
-              hi = mid;
-            } else {
-              lo = mid;
+          if (elev >= 0.22) {
+            // Normal/mid angle: lift cleanly above maze walls instead of zooming into the character
+            endY = Math.max(endY, CRANE_Y);
+            dy = endY - pivotY;
+            safeT = 1;
+            occluded = false;
+            craned = true;
+          } else {
+            // Explicit low-angle floor look: retract cleanly before the wall so camera never clips
+            let lo = (s - 1) / steps;
+            let hi = t;
+            for (let it = 0; it < 6; it += 1) {
+              const mid = (lo + hi) * 0.5;
+              const mx = pivotX + dx * mid;
+              const mz = pivotZ + dz * mid;
+              const my = Math.max(MIN_CAM_Y, pivotY + dy * mid);
+              if (my < WALL_CLEAR_Y && hasWallCollision(mx, mz, grid, geometry, CAM_COL_RAD)) {
+                hi = mid;
+              } else {
+                lo = mid;
+              }
             }
+            safeT = Math.max(0.0, lo - 0.02);
+            occluded = true;
+            craned = false;
           }
-          safeT = Math.max(0.0, lo - 0.02);
-          occluded = true;
           break;
         }
       }
@@ -394,6 +408,7 @@ window.PATH_VIEWER3D = (function () {
       t: safeT,
       dist: safeT * dist,
       occluded,
+      craned,
     };
   }
 
@@ -500,6 +515,7 @@ window.PATH_VIEWER3D = (function () {
 
     // Spring-arm 3rd-person camera state
     let tpvCurT = 1;
+    let tpvCurY = 1.8;
     let tpvInitialized = false;
     const tpvLookPos = new THREE.Vector3();
 
@@ -1671,7 +1687,9 @@ window.PATH_VIEWER3D = (function () {
         );
         camera.lookAt(orbit.curTarget);
       } else if (cameraMode === 'game' && gamePerspective === 'tpv') {
-        const elev = Math.max(-0.32, Math.min(1.38, 0.42 - fpv.pitchOffset));
+        const elev = Math.max(-0.32, Math.min(1.55, 0.64 - fpv.pitchOffset));
+        const overheadBlend = Math.max(0, Math.min(1, (elev - 0.9) / 0.65));
+        const idealDist = 2.45 - overheadBlend * 0.40;
         const pivotY = playerY + 0.58;
         const ray = computeTpvCameraRay(
           fpv.pos.x,
@@ -1679,28 +1697,40 @@ window.PATH_VIEWER3D = (function () {
           fpv.pos.z,
           yawTotal,
           elev,
-          2.85,
+          idealDist,
           currentScene ? currentScene.grid : null,
           currentScene ? currentScene.geometry : 'square'
         );
 
+        const targetCamY = Math.max(0.22, pivotY + ray.dy * ray.t);
         if (!tpvInitialized || dt <= 0) {
           tpvCurT = ray.t;
-        } else if (ray.t < tpvCurT) {
-          tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 26));
-          if (tpvCurT > ray.t + 0.01) tpvCurT = ray.t;
+          tpvCurY = targetCamY;
         } else {
-          tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 6.5));
+          if (ray.t < tpvCurT) {
+            tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 26));
+            if (tpvCurT > ray.t + 0.01) tpvCurT = ray.t;
+          } else {
+            tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 6.5));
+          }
+          if (targetCamY > tpvCurY) {
+            tpvCurY += (targetCamY - tpvCurY) * (1 - Math.exp(-dt * 22));
+            if (tpvCurY < targetCamY - 0.02 && ray.craned) tpvCurY = targetCamY;
+          } else {
+            tpvCurY += (targetCamY - tpvCurY) * (1 - Math.exp(-dt * 8));
+          }
         }
 
         const camX = fpv.pos.x + ray.dx * tpvCurT;
-        const camY = Math.max(0.24, pivotY + ray.dy * tpvCurT);
+        const camY = Math.max(0.22, tpvCurY);
         const camZ = fpv.pos.z + ray.dz * tpvCurT;
         camera.position.set(camX, camY, camZ);
 
-        const targetLookX = fpv.pos.x - Math.sin(yawTotal) * 0.42;
-        const targetLookY = pivotY + Math.sin(Math.max(-0.45, Math.min(0.65, fpv.pitchOffset))) * 0.36;
-        const targetLookZ = fpv.pos.z - Math.cos(yawTotal) * 0.42;
+        const lead = 0.42 * Math.max(0.04, Math.cos(elev));
+        const vertLead = (1 - overheadBlend) * Math.sin(Math.max(-0.45, Math.min(0.65, fpv.pitchOffset))) * 0.34;
+        const targetLookX = fpv.pos.x - Math.sin(yawTotal) * lead;
+        const targetLookY = pivotY + vertLead;
+        const targetLookZ = fpv.pos.z - Math.cos(yawTotal) * lead;
         if (!tpvInitialized || dt <= 0) {
           tpvLookPos.set(targetLookX, targetLookY, targetLookZ);
           tpvInitialized = true;
@@ -1716,7 +1746,7 @@ window.PATH_VIEWER3D = (function () {
           || (cameraMode === 'game' && !goalTriggered && playerGrounded && fpv.freeActive && keysDown.size > 0);
         const bob = isMoving ? Math.sin(clockTime * 8.2) * 0.028 : 0;
         const eyeY = fpv.pos.y + (cameraMode === 'game' ? playerY : 0) + bob;
-        const pitch = Math.max(-0.85, Math.min(0.85, -0.05 + fpv.pitchOffset));
+        const pitch = Math.max(-1.15, Math.min(1.50, -0.05 + fpv.pitchOffset));
         camera.position.set(fpv.pos.x, eyeY, fpv.pos.z);
         const lookDist = 3.6;
         camera.lookAt(
