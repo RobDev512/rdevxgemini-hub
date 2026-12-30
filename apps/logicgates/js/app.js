@@ -3476,7 +3476,7 @@
             draggingWire = null;
             editingNodeId = null;
             lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
-            closeTruthModal();
+            closeTruthTable();
             recomputeAndRender();
             fitView();
             saveState(true);

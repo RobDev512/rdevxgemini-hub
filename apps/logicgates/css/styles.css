@@ -200,6 +200,36 @@ select {
   border-color: rgba(251, 191, 36, 0.7);
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.2);
 }
+.toolbar-icon-amber {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.toolbar-icon-amber:hover {
+  color: #fef3c7;
+  background: rgba(245, 158, 11, 0.25);
+  border-color: rgba(251, 191, 36, 0.72);
+}
+.toolbar-icon-emerald {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+.toolbar-icon-emerald:hover {
+  color: #d1fae5;
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(52, 211, 153, 0.72);
+}
+.ch-progress-corner {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  padding: 0 4px;
+  font-size: 8.5px;
+  line-height: 1.3;
+  background: rgba(15, 23, 42, 0.96);
+  pointer-events: none;
+}
 .clock-dot-corner {
   position: absolute;
   top: 4px;
