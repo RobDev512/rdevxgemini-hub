@@ -1324,11 +1324,11 @@ window.LOGIC_CIRCUITS = (function () {
       desc: 'NE555 astable + 7408 (AND) + 7404 (NOT) listo para Osciloscopio',
       nodes: [
         { id: 'sw_en', type: 'INPUT', label: 'Habilitar', x: 60, y: 84, value: 1 },
-        { id: 't555', type: 'IC_555', label: 'NE555', x: 108, y: 204, mode: 'astable', div: 1 },
-        { id: 'u7408', type: 'IC_7408', label: '7408', x: 384, y: 84 },
-        { id: 'u7404', type: 'IC_7404', label: '7404', x: 660, y: 120 },
-        { id: 'led_and', type: 'LED', label: 'Pulso AND', x: 672, y: 24 },
-        { id: 'led_inv', type: 'LED', label: 'Invertido', x: 924, y: 132 },
+        { id: 't555', type: 'IC_555', label: 'NE555', x: 108, y: 228, mode: 'astable', div: 1 },
+        { id: 'u7408', type: 'IC_7408', label: '7408', x: 408, y: 132 },
+        { id: 'u7404', type: 'IC_7404', label: '7404', x: 708, y: 168 },
+        { id: 'led_and', type: 'LED', label: 'Pulso AND', x: 720, y: 24 },
+        { id: 'led_inv', type: 'LED', label: 'Invertido', x: 960, y: 180 },
       ],
       wires: [
         { id: 'tl1', from: 'sw_en', fromPin: 0, to: 'u7408', toPin: 0, color: 'emerald' },
@@ -1340,37 +1340,399 @@ window.LOGIC_CIRCUITS = (function () {
     },
   };
 
+  const SIDE_ORDER = ['right', 'bottom', 'left', 'top'];
+
+  function normalizeRot(rot) {
+    const r = Math.round((Number(rot) || 0) / 90) * 90;
+    return ((r % 360) + 360) % 360;
+  }
+
+  function getNodeBounds(node, customChips) {
+    const def = getNodeDef(node, customChips);
+    if (!def) {
+      return { left: node.x, right: node.x, top: node.y, bottom: node.y, width: 0, height: 0, cx: node.x, cy: node.y };
+    }
+    const rot = normalizeRot(node.rot);
+    const cx = node.x + def.width / 2;
+    const cy = node.y + def.height / 2;
+    const w = (rot === 90 || rot === 270) ? def.height : def.width;
+    const h = (rot === 90 || rot === 270) ? def.width : def.height;
+    return {
+      left: cx - w / 2,
+      right: cx + w / 2,
+      top: cy - h / 2,
+      bottom: cy + h / 2,
+      width: w,
+      height: h,
+      cx,
+      cy,
+    };
+  }
+
+  function rotateSide(baseSide, rot) {
+    const steps = normalizeRot(rot) / 90;
+    const idx = SIDE_ORDER.indexOf(baseSide);
+    if (idx === -1) return baseSide;
+    return SIDE_ORDER[(idx + steps) % 4];
+  }
+
   function getPinSide(node, side, pinIdx, customChips) {
     const def = getNodeDef(node, customChips);
-    if (!def || !Array.isArray(def.pins)) return side === 'out' ? 'right' : 'left';
-    const wantDir = side === 'out' ? 'out' : 'in';
-    const pin = def.pins.find((p) => p.dir === wantDir && p.idx === pinIdx);
-    if (!pin) return side === 'out' ? 'right' : 'left';
-    return pin.side;
+    let base = side === 'out' ? 'right' : 'left';
+    if (def && Array.isArray(def.pins)) {
+      const wantDir = side === 'out' ? 'out' : 'in';
+      const pin = def.pins.find((p) => p.dir === wantDir && p.idx === pinIdx);
+      if (pin) base = pin.side;
+    }
+    return rotateSide(base, node ? node.rot : 0);
   }
 
   function getPinCoords(node, side, pinIdx, customChips) {
     const def = getNodeDef(node, customChips);
     if (!def) return { x: node.x, y: node.y };
+    let lx;
+    let ly;
     if (Array.isArray(def.pins)) {
       const wantDir = side === 'out' ? 'out' : 'in';
       const pin = def.pins.find((p) => p.dir === wantDir && p.idx === pinIdx);
       if (pin) {
         const topPad = def.topPad || 26;
         const rowStep = def.rowStep || 28;
-        return {
-          x: pin.side === 'right' ? node.x + def.width : node.x,
-          y: node.y + topPad + pin.row * rowStep,
-        };
+        lx = pin.side === 'right' ? def.width : 0;
+        ly = topPad + pin.row * rowStep;
       }
     }
-    const list = side === 'out' ? def.outputs : def.inputs;
-    const count = Math.max(1, list.length);
-    const step = def.height / (count + 1);
-    return {
-      x: side === 'out' ? node.x + def.width : node.x,
-      y: node.y + step * (pinIdx + 1),
+    if (lx == null) {
+      const list = side === 'out' ? def.outputs : def.inputs;
+      const count = Math.max(1, list.length);
+      const step = def.height / (count + 1);
+      lx = side === 'out' ? def.width : 0;
+      ly = step * (pinIdx + 1);
+    }
+    const rot = normalizeRot(node.rot);
+    const cx = node.x + def.width / 2;
+    const cy = node.y + def.height / 2;
+    const dx = lx - def.width / 2;
+    const dy = ly - def.height / 2;
+    if (rot === 90) return { x: cx - dy, y: cy + dx };
+    if (rot === 180) return { x: cx - dx, y: cy - dy };
+    if (rot === 270) return { x: cx + dy, y: cy - dx };
+    return { x: cx + dx, y: cy + dy };
+  }
+
+  function simplifyRoutePts(pts) {
+    if (!pts || pts.length <= 2) return pts ? pts.slice() : [];
+    const dedup = [{ x: Math.round(pts[0].x), y: Math.round(pts[0].y) }];
+    for (let i = 1; i < pts.length; i += 1) {
+      const prev = dedup[dedup.length - 1];
+      const cx = Math.round(pts[i].x);
+      const cy = Math.round(pts[i].y);
+      if (Math.hypot(cx - prev.x, cy - prev.y) >= 0.8) {
+        dedup.push({ x: cx, y: cy });
+      }
+    }
+    if (dedup.length >= 2) {
+      dedup[dedup.length - 1] = { x: Math.round(pts[pts.length - 1].x), y: Math.round(pts[pts.length - 1].y) };
+    }
+    let changed = true;
+    while (changed && dedup.length > 2) {
+      changed = false;
+      for (let i = 1; i < dedup.length - 1; i += 1) {
+        const a = dedup[i - 1];
+        const b = dedup[i];
+        const c = dedup[i + 1];
+        const colH = Math.abs(a.y - b.y) < 0.8 && Math.abs(b.y - c.y) < 0.8;
+        const colV = Math.abs(a.x - b.x) < 0.8 && Math.abs(b.x - c.x) < 0.8;
+        if (colH || colV) {
+          dedup.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return dedup;
+  }
+
+  function segHitsBox(a, b, box) {
+    const EPS = 0.5;
+    if (Math.abs(a.y - b.y) < 0.8) {
+      const y = a.y;
+      const xMin = Math.min(a.x, b.x);
+      const xMax = Math.max(a.x, b.x);
+      return y > box.top + EPS && y < box.bottom - EPS && xMax > box.left + EPS && xMin < box.right - EPS;
+    }
+    if (Math.abs(a.x - b.x) < 0.8) {
+      const x = a.x;
+      const yMin = Math.min(a.y, b.y);
+      const yMax = Math.max(a.y, b.y);
+      return x > box.left + EPS && x < box.right - EPS && yMax > box.top + EPS && yMin < box.bottom - EPS;
+    }
+    return false;
+  }
+
+  function dirToVec(d) {
+    if (d && typeof d === 'object' && typeof d.dx === 'number' && typeof d.dy === 'number') {
+      return { dx: d.dx, dy: d.dy };
+    }
+    if (d === 'left' || d === -1) return { dx: -1, dy: 0 };
+    if (d === 'top' || d === 'up') return { dx: 0, dy: -1 };
+    if (d === 'bottom' || d === 'down') return { dx: 0, dy: 1 };
+    return { dx: 1, dy: 0 };
+  }
+
+  function routeOrthogonalWire(p1, p2, d1, d2, obstacles, opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const fromId = o.fromId || null;
+    const toId = o.toId || null;
+    const laneIdx = Number(o.laneIdx) || 0;
+    const laneOff = (laneIdx % 5) * 8;
+    const obs = Array.isArray(obstacles) ? obstacles : [];
+
+    const v1 = dirToVec(d1);
+    const v2 = dirToVec(d2);
+    const stub = 20 + (laneIdx % 4) * 6;
+    const rP1 = { x: Math.round(p1.x), y: Math.round(p1.y) };
+    const rP2 = { x: Math.round(p2.x), y: Math.round(p2.y) };
+    const s1 = { x: Math.round(p1.x + v1.dx * stub), y: Math.round(p1.y + v1.dy * stub) };
+    const s2 = { x: Math.round(p2.x + v2.dx * stub), y: Math.round(p2.y + v2.dy * stub) };
+    const s1x = s1.x;
+    const s2x = s2.x;
+    const bothHoriz = v1.dy === 0 && v2.dy === 0;
+    const bothVert = v1.dx === 0 && v2.dx === 0;
+
+    const countPathHits = (pts) => {
+      let hits = 0;
+      const lastSeg = pts.length - 2;
+      for (let i = 0; i <= lastSeg; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        for (let k = 0; k < obs.length; k += 1) {
+          const box = obs[k];
+          if (i === 0 && fromId && box.id === fromId) {
+            const dot1 = (b.x - rP1.x) * v1.dx + (b.y - rP1.y) * v1.dy;
+            if (dot1 > 0) continue;
+          }
+          if (i === lastSeg && toId && box.id === toId) {
+            const dot2 = (a.x - rP2.x) * v2.dx + (a.y - rP2.y) * v2.dy;
+            if (dot2 > 0) continue;
+          }
+          if (segHitsBox(a, b, box)) hits += 1;
+        }
+      }
+      return hits;
     };
+
+    const scoreCandidate = (rawPts, bonus) => {
+      const pts = simplifyRoutePts(rawPts);
+      const hits = countPathHits(pts);
+      let len = 0;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        len += Math.abs(pts[i + 1].x - pts[i].x) + Math.abs(pts[i + 1].y - pts[i].y);
+      }
+      const bends = Math.max(0, pts.length - 2);
+      const score = hits * 1000000 + len + bends * 18 - (bonus || 0);
+      return { pts, hits, score };
+    };
+
+    let best = null;
+    const tryRoute = (rawPts, bonus) => {
+      const c = scoreCandidate(rawPts, bonus);
+      if (!best || c.score < best.score) best = c;
+      return c;
+    };
+
+    // 1. Direct straight line if collinear and directions align
+    if (bothHoriz && Math.abs(rP1.y - rP2.y) < 1) {
+      if ((v1.dx === 1 && v2.dx === -1 && rP2.x >= rP1.x + 8) || (v1.dx === -1 && v2.dx === 1 && rP1.x >= rP2.x + 8)) {
+        const direct = tryRoute([rP1, rP2], 20);
+        if (direct.hits === 0) return direct.pts;
+      }
+    }
+    if (bothVert && Math.abs(rP1.x - rP2.x) < 1) {
+      if ((v1.dy === 1 && v2.dy === -1 && rP2.y >= rP1.y + 8) || (v1.dy === -1 && v2.dy === 1 && rP1.y >= rP2.y + 8)) {
+        const direct = tryRoute([rP1, rP2], 20);
+        if (direct.hits === 0) return direct.pts;
+      }
+    }
+
+    // 2. Z-route candidates for opposing horizontal directions
+    if (bothHoriz) {
+      const canZForward = v1.dx === 1 && v2.dx === -1 && s2x >= s1x;
+      const canZBackward = v1.dx === -1 && v2.dx === 1 && s1x >= s2x;
+      if (canZForward || canZBackward) {
+        const minMx = canZForward ? rP1.x + 14 : rP2.x + 14;
+        const maxMx = canZForward ? rP2.x - 14 : rP1.x - 14;
+        const mxSet = new Set();
+        const addMx = (val, isPref) => {
+          if (val == null || Number.isNaN(val)) return;
+          const m = Math.round(val);
+          if (m >= minMx && m <= maxMx) mxSet.add(isPref ? `P:${m}` : `N:${m}`);
+        };
+        if (typeof o.preferredMidX === 'number') addMx(o.preferredMidX, true);
+        addMx((s1x + s2x) / 2, false);
+        addMx(s1x, false);
+        addMx(s2x, false);
+        for (let k = 0; k < obs.length; k += 1) {
+          const box = obs[k];
+          if (box.bottom < Math.min(rP1.y, rP2.y) || box.top > Math.max(rP1.y, rP2.y)) continue;
+          addMx(box.left - 6 - laneOff, false);
+          addMx(box.right + 6 + laneOff, false);
+          addMx(box.left - 2, false);
+          addMx(box.right + 2, false);
+        }
+        mxSet.forEach((entry) => {
+          const isPref = entry.startsWith('P:');
+          const mx = Number(entry.slice(2));
+          tryRoute([rP1, { x: mx, y: rP1.y }, { x: mx, y: rP2.y }, rP2], isPref ? 26 : 0);
+        });
+        if (best && best.hits === 0 && best.pts.length <= 4) {
+          return best.pts;
+        }
+      }
+    }
+
+    // 2b. Vertical Z-routes & L-routes when at least one pin is vertical
+    let gMinTop = Math.min(rP1.y, rP2.y, s1.y, s2.y);
+    let gMaxBot = Math.max(rP1.y, rP2.y, s1.y, s2.y);
+    let gMinLeft = Math.min(rP1.x, rP2.x, s1.x, s2.x);
+    let gMaxRight = Math.max(rP1.x, rP2.x, s1.x, s2.x);
+
+    const ySet = new Set([s1.y, s2.y]);
+    const xSet = new Set([s1.x, s2.x]);
+    const addY = (v) => { if (typeof v === 'number' && !Number.isNaN(v)) ySet.add(Math.round(v)); };
+    const addX = (v) => { if (typeof v === 'number' && !Number.isNaN(v)) xSet.add(Math.round(v)); };
+
+    addY((rP1.y + rP2.y) / 2);
+    addY(Math.min(rP1.y, rP2.y) - 32 - laneOff);
+    addY(Math.max(rP1.y, rP2.y) + 32 + laneOff);
+    addX((rP1.x + rP2.x) / 2);
+    addX(Math.min(rP1.x, rP2.x) - 32 - laneOff);
+    addX(Math.max(rP1.x, rP2.x) + 32 + laneOff);
+
+    obs.forEach((box) => {
+      if (box.top < gMinTop) gMinTop = box.top;
+      if (box.bottom > gMaxBot) gMaxBot = box.bottom;
+      if (box.left < gMinLeft) gMinLeft = box.left;
+      if (box.right > gMaxRight) gMaxRight = box.right;
+      addY(box.top - 2);
+      addY(box.bottom + 2);
+      addY(box.top - 4 - laneOff);
+      addY(box.bottom + 4 + laneOff);
+      addX(box.left - 2);
+      addX(box.right + 2);
+      addX(box.left - 4 - laneOff);
+      addX(box.right + 4 + laneOff);
+    });
+    addY(gMinTop - 10 - laneOff);
+    addY(gMaxBot + 10 + laneOff);
+    addX(gMinLeft - 10 - laneOff);
+    addX(gMaxRight + 10 + laneOff);
+
+    if (bothVert) {
+      const canZDown = v1.dy === 1 && v2.dy === -1 && s2.y >= s1.y;
+      const canZUp = v1.dy === -1 && v2.dy === 1 && s1.y >= s2.y;
+      if (canZDown || canZUp) {
+        const minMy = canZDown ? rP1.y + 14 : rP2.y + 14;
+        const maxMy = canZDown ? rP2.y - 14 : rP1.y - 14;
+        ySet.forEach((my) => {
+          if (my >= minMy && my <= maxMy) {
+            tryRoute([rP1, { x: rP1.x, y: my }, { x: rP2.x, y: my }, rP2], 12);
+          }
+        });
+      }
+    }
+
+    if (!bothHoriz) {
+      // Single-bend and stubbed L-routes
+      tryRoute([rP1, { x: rP2.x, y: rP1.y }, rP2], 14);
+      tryRoute([rP1, { x: rP1.x, y: rP2.y }, rP2], 14);
+      tryRoute([rP1, s1, { x: s2.x, y: s1.y }, s2, rP2], 8);
+      tryRoute([rP1, s1, { x: s1.x, y: s2.y }, s2, rP2], 8);
+
+      const yListAll = Array.from(ySet);
+      const xListAll = Array.from(xSet);
+      for (let yi = 0; yi < yListAll.length; yi += 1) {
+        const yb = yListAll[yi];
+        tryRoute([rP1, s1, { x: s1.x, y: yb }, { x: s2.x, y: yb }, s2, rP2], 0);
+      }
+      for (let xi = 0; xi < xListAll.length; xi += 1) {
+        const xb = xListAll[xi];
+        tryRoute([rP1, s1, { x: xb, y: s1.y }, { x: xb, y: s2.y }, s2, rP2], 0);
+      }
+
+      if (best && best.hits === 0) return best.pts;
+
+      // 2-rail escape around fromId/toId and global outer rails
+      const railXs = new Set([Math.round(gMinLeft - 10 - laneOff), Math.round(gMaxRight + 10 + laneOff)]);
+      const railYs = new Set([Math.round(gMinTop - 10 - laneOff), Math.round(gMaxBot + 10 + laneOff)]);
+      obs.forEach((box) => {
+        if (box.id === fromId || box.id === toId) {
+          railXs.add(Math.round(box.left - 4 - laneOff));
+          railXs.add(Math.round(box.right + 4 + laneOff));
+          railYs.add(Math.round(box.top - 4 - laneOff));
+          railYs.add(Math.round(box.bottom + 4 + laneOff));
+        }
+      });
+      railXs.forEach((xb) => {
+        railYs.forEach((yb) => {
+          tryRoute([rP1, s1, { x: xb, y: s1.y }, { x: xb, y: yb }, { x: s2.x, y: yb }, s2, rP2], 0);
+          tryRoute([rP1, s1, { x: s1.x, y: yb }, { x: xb, y: yb }, { x: xb, y: s2.y }, s2, rP2], 0);
+        });
+      });
+      return best ? best.pts : simplifyRoutePts([rP1, s1, { x: s1.x, y: s2.y }, s2, rP2]);
+    }
+
+    // 3. Horizontal C / U / bus routes around obstacles
+    const x1Set = new Set([s1x]);
+    const x2Set = new Set([s2x]);
+    obs.forEach((box) => {
+      if (box.id !== fromId && rP1.y > box.top - 1 && rP1.y < box.bottom + 1) {
+        const xl = Math.round(box.left - 4 - laneOff);
+        const xr = Math.round(box.right + 4 + laneOff);
+        if (v1.dx === 1 && xl >= rP1.x + 12) x1Set.add(xl);
+        if (v1.dx === -1 && xr <= rP1.x - 12) x1Set.add(xr);
+      }
+      if (box.id !== toId && rP2.y > box.top - 1 && rP2.y < box.bottom + 1) {
+        const xl = Math.round(box.left - 4 - laneOff);
+        const xr = Math.round(box.right + 4 + laneOff);
+        if (v2.dx === 1 && xl >= rP2.x + 12) x2Set.add(xl);
+        if (v2.dx === -1 && xr <= rP2.x - 12) x2Set.add(xr);
+      }
+      if (box.id === fromId) {
+        if (v1.dx === 1) x1Set.add(Math.round(box.right + 4 + laneOff));
+        else x1Set.add(Math.round(box.left - 4 - laneOff));
+      }
+      if (box.id === toId) {
+        if (v2.dx === 1) x2Set.add(Math.round(box.right + 4 + laneOff));
+        else x2Set.add(Math.round(box.left - 4 - laneOff));
+      }
+    });
+
+    const x1List = Array.from(x1Set).filter((x) => (v1.dx === 1 ? x >= rP1.x + 12 : x <= rP1.x - 12)).slice(0, 6);
+    const x2List = Array.from(x2Set).filter((x) => (v2.dx === 1 ? x >= rP2.x + 12 : x <= rP2.x - 12)).slice(0, 6);
+    if (!x1List.length) x1List.push(s1x);
+    if (!x2List.length) x2List.push(s2x);
+
+    const yList = Array.from(ySet);
+    for (let i = 0; i < x1List.length; i += 1) {
+      const x1 = x1List[i];
+      for (let j = 0; j < x2List.length; j += 1) {
+        const x2 = x2List[j];
+        for (let yi = 0; yi < yList.length; yi += 1) {
+          const yb = yList[yi];
+          tryRoute([
+            rP1,
+            { x: x1, y: rP1.y },
+            { x: x1, y: yb },
+            { x: x2, y: yb },
+            { x: x2, y: rP2.y },
+            rP2,
+          ], 0);
+        }
+      }
+    }
+
+    return best ? best.pts : simplifyRoutePts([rP1, { x: s1x, y: rP1.y }, { x: s1x, y: rP2.y }, rP2]);
   }
 
   return {
@@ -1384,7 +1746,10 @@ window.LOGIC_CIRCUITS = (function () {
     evaluateCircuit,
     computeTruthTable,
     computeKarnaughMap,
+    normalizeRot,
+    getNodeBounds,
     getPinCoords,
     getPinSide,
+    routeOrthogonalWire,
   };
 })();

@@ -22,6 +22,7 @@
   const CIRCUITS = window.LOGIC_CIRCUITS;
   const AUDIO = window.LOGIC_AUDIO;
   const SCOPE = window.LOGIC_SCOPE;
+  const CHALLENGES = window.LOGIC_CHALLENGES;
   const CLOCK_FREQS = [0.5, 1, 2, 4];
 
   const WIRE_COLORS = {
@@ -55,6 +56,7 @@
     presetId: 'half_adder',
     snapToGrid: true,
     gridStep: 12,
+    completedChallenges: [],
   };
 
   function getNodeDef(node) {
@@ -108,6 +110,12 @@
   let scopeState = SCOPE ? SCOPE.createScopeState() : { tick: 0, channels: [], samples: [] };
   const scopeSelectedKeys = new Set();
   let scopeHoverIdx = -1;
+  let activeChallengeId = null;
+  let challengeFilter = 'all';
+  let activeChallengeBackup = null;
+  let activeChallengeHintOpen = false;
+  let activeChallengeResult = null;
+  let labelEditCancel = false;
 
   const camera = {
     x: 24,
@@ -141,6 +149,8 @@
     btnLoadPreset: document.getElementById('btn-load-preset'),
     btnOpenChips: document.getElementById('btn-open-chips'),
     btnOscilloscope: document.getElementById('btn-oscilloscope'),
+    btnChallenges: document.getElementById('btn-challenges'),
+    challengesProgressBadge: document.getElementById('challenges-progress-badge'),
     btnModeGrid: document.getElementById('btn-mode-grid'),
     btnModeFree: document.getElementById('btn-mode-free'),
     gridStepGroup: document.getElementById('grid-step-group'),
@@ -163,6 +173,22 @@
     inspectBanner: document.getElementById('inspect-banner'),
     inspectBannerText: document.getElementById('inspect-banner-text'),
     btnExitInspect: document.getElementById('btn-exit-inspect'),
+    challengeBanner: document.getElementById('challenge-banner'),
+    challengeBannerDiff: document.getElementById('challenge-banner-diff'),
+    challengeBannerTitle: document.getElementById('challenge-banner-title'),
+    challengeBannerAllowed: document.getElementById('challenge-banner-allowed'),
+    challengeBannerObj: document.getElementById('challenge-banner-obj'),
+    btnChallengeHint: document.getElementById('btn-challenge-hint'),
+    btnChallengeReset: document.getElementById('btn-challenge-reset'),
+    btnChallengeVerify: document.getElementById('btn-challenge-verify'),
+    btnChallengeExit: document.getElementById('btn-challenge-exit'),
+    challengeHintText: document.getElementById('challenge-hint-text'),
+    challengeResultBar: document.getElementById('challenge-result-bar'),
+    challengesModal: document.getElementById('challenges-modal'),
+    challengesModalProgress: document.getElementById('challenges-modal-progress'),
+    challengesCloseX: document.getElementById('challenges-close-x'),
+    challengesCloseBtn: document.getElementById('challenges-close-btn'),
+    challengesGrid: document.getElementById('challenges-grid'),
     oscilloscopePanel: document.getElementById('oscilloscope-panel'),
     scopeCanvas: document.getElementById('scope-canvas'),
     scopeChannels: document.getElementById('scope-channels'),
@@ -335,6 +361,7 @@
       presetId: state.presetId,
       snapToGrid: state.snapToGrid,
       gridStep: state.gridStep,
+      completedChallenges: state.completedChallenges,
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -351,6 +378,7 @@
             presetId: state.presetId,
             snapToGrid: state.snapToGrid,
             gridStep: state.gridStep,
+            completedChallenges: state.completedChallenges,
           }),
           null,
           1600
@@ -440,6 +468,7 @@
           if (typeof parsed.snapToGrid === 'boolean') state.snapToGrid = parsed.snapToGrid;
           if (GRID_STEPS.includes(parsed.gridStep)) state.gridStep = parsed.gridStep;
           if (parsed.presetId && CIRCUITS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
+          if (Array.isArray(parsed.completedChallenges)) state.completedChallenges = parsed.completedChallenges.filter((x) => typeof x === 'string');
           loaded = true;
         }
       }
@@ -465,6 +494,11 @@
         if (typeof resp.data.snapToGrid === 'boolean') state.snapToGrid = resp.data.snapToGrid;
         if (GRID_STEPS.includes(resp.data.gridStep)) state.gridStep = resp.data.gridStep;
         if (resp.data.presetId && CIRCUITS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
+        if (Array.isArray(resp.data.completedChallenges)) {
+          const merged = new Set([...state.completedChallenges, ...resp.data.completedChallenges.filter((x) => typeof x === 'string')]);
+          state.completedChallenges = Array.from(merged);
+          updateChallengesBadge();
+        }
         selectedIds.clear();
         selectedWireId = null;
         pendingWire = null;
@@ -512,6 +546,14 @@
     }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     state.nodes.forEach((n) => {
+      const b = CIRCUITS.getNodeBounds ? CIRCUITS.getNodeBounds(n, state.customChips) : null;
+      if (b) {
+        minX = Math.min(minX, b.left);
+        minY = Math.min(minY, b.top);
+        maxX = Math.max(maxX, b.right);
+        maxY = Math.max(maxY, b.bottom);
+        return;
+      }
       const def = getNodeDef(n);
       if (!def) return;
       minX = Math.min(minX, n.x);
@@ -678,10 +720,10 @@
         const count = g.chipsTab ? state.customChips.length : g.items.length;
         const extraCls = g.special ? 'palette-tab-special' : (g.chipsTab ? 'palette-tab-chips' : (g.ttlTab ? 'palette-tab-ttl' : ''));
         const divider = g.special ? '<span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>' : '';
-        return `${divider}<button type="button" role="tab" aria-selected="${isActive}" data-palette-group="${g.id}" class="palette-tab ${extraCls} ${isActive ? 'is-active' : ''}" title="${g.special ? 'Compuertas poco comunes (BUF, IMPLY, NIMPLY)' : (g.chipsTab ? 'Circuitos integrados reutilizables' : g.label)}">
+        const title = g.special ? 'Especiales (BUF, IMPLY, NIMPLY)' : (g.chipsTab ? 'Chips IC (reutilizables)' : g.label);
+        return `${divider}<button type="button" role="tab" aria-selected="${isActive}" aria-label="${escapeHtml(title)}" data-palette-group="${g.id}" class="palette-tab ${extraCls} ${isActive ? 'is-active' : ''}" title="${escapeHtml(title)}">
           ${g.icon}
-          <span>${escapeHtml(g.label)}</span>
-          <span class="text-[10px] opacity-65 tabular-nums">${count}</span>
+          <span class="palette-tab-count">${count}</span>
         </button>`;
       }).join('');
     }
@@ -789,14 +831,36 @@
     ]);
   }
 
+  function buildNodeObstacles(byId, ox, oy, pad) {
+    const p = pad == null ? 14 : pad;
+    const obs = [];
+    Object.keys(byId).forEach((id) => {
+      const n = byId[id];
+      const def = getNodeDef(n);
+      if (!def) return;
+      const b = CIRCUITS.getNodeBounds
+        ? CIRCUITS.getNodeBounds(n, state.customChips)
+        : { left: n.x, right: n.x + def.width, top: n.y, bottom: n.y + def.height };
+      obs.push({
+        id: n.id,
+        left: b.left + ox - p,
+        right: b.right + ox + p,
+        top: b.top + oy - p,
+        bottom: b.bottom + oy + p,
+      });
+    });
+    return obs;
+  }
+
   function computeAllWirePolylines(byId, ox, oy) {
     const offX = ox || 0;
     const offY = oy || 0;
     const entries = [];
     const fwdCorridors = new Map();
-    const backCorridors = new Map();
+    const obstacles = buildNodeObstacles(byId, offX, offY, 14);
+    const useRouter = typeof CIRCUITS.routeOrthogonalWire === 'function';
 
-    state.wires.forEach((w) => {
+    state.wires.forEach((w, wIdx) => {
       const fromNode = byId[w.from];
       const toNode = byId[w.to];
       if (!fromNode || !toNode) return;
@@ -807,19 +871,25 @@
       const netKey = `${w.from}:${w.fromPin || 0}`;
       const isOn = Boolean(lastEval.wireValues[w.id]);
       const hasCustom = Array.isArray(w.bends) && w.bends.length > 0;
-      const entry = { wire: w, netKey, isOn, p1, p2, hasCustom, pts: null };
+      const s1 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(fromNode, 'out', w.fromPin || 0, state.customChips) : 'right';
+      const s2 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(toNode, 'in', w.toPin || 0, state.customChips) : 'left';
+      const entry = { wire: w, netKey, isOn, p1, p2, s1, s2, laneIdx: wIdx, hasCustom, pts: null };
       entries.push(entry);
 
       if (!hasCustom) {
-        const s1 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(fromNode, 'out', w.fromPin || 0, state.customChips) : 'right';
-        const s2 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(toNode, 'in', w.toPin || 0, state.customChips) : 'left';
-        const d1 = s1 === 'right' ? 1 : -1;
-        const d2 = s2 === 'right' ? 1 : -1;
         if (s1 === 'right' && s2 === 'left' && p2.x >= p1.x + 26) {
           const cid = Math.round(((p1.x + p2.x) / 2) / 36);
           if (!fwdCorridors.has(cid)) fwdCorridors.set(cid, []);
           fwdCorridors.get(cid).push(entry);
-        } else if (s1 !== 'right' || s2 !== 'left') {
+        } else if (useRouter) {
+          entry.pts = CIRCUITS.routeOrthogonalWire(p1, p2, s1, s2, obstacles, {
+            fromId: w.from,
+            toId: w.to,
+            laneIdx: wIdx,
+          });
+        } else {
+          const d1 = s1 === 'left' ? -1 : 1;
+          const d2 = s2 === 'left' ? -1 : 1;
           const stub = 24;
           const x1s = p1.x + d1 * stub;
           const x2s = p2.x + d2 * stub;
@@ -832,15 +902,11 @@
             { x: x2s, y: p2.y },
             p2,
           ]);
-        } else {
-          const cid = Math.round(((p1.y + p2.y) / 2) / 60);
-          if (!backCorridors.has(cid)) backCorridors.set(cid, []);
-          backCorridors.get(cid).push(entry);
         }
       }
     });
 
-    // Forward auto-routing: separate different nets into parallel vertical lanes, keep same net on one bus X
+    // Forward auto-routing: separate different nets into parallel vertical lanes and avoid every component body
     fwdCorridors.forEach((group) => {
       const netMap = new Map();
       group.forEach((e) => {
@@ -859,60 +925,34 @@
         return a.netKey.localeCompare(b.netKey);
       });
       const laneXByNet = Object.create(null);
+      const laneIdxByNet = Object.create(null);
       const netCount = sortedNets.length;
       sortedNets.forEach((info, idx) => {
         const avgMid = info.midSum / info.count;
         const offset = (idx - (netCount - 1) / 2) * 24;
         laneXByNet[info.netKey] = Math.round(avgMid + offset);
+        laneIdxByNet[info.netKey] = idx;
       });
       group.forEach((e) => {
         const rawMidX = laneXByNet[e.netKey];
         const minMid = e.p1.x + 18;
         const maxMid = e.p2.x - 18;
         const midX = minMid <= maxMid ? Math.max(minMid, Math.min(maxMid, rawMidX)) : Math.round((e.p1.x + e.p2.x) / 2);
-        e.pts = simplifyOrthogonalPoints([
-          e.p1,
-          { x: midX, y: e.p1.y },
-          { x: midX, y: e.p2.y },
-          e.p2,
-        ]);
-      });
-    });
-
-    // Backward/loopback auto-routing: separate different nets into distinct horizontal return lanes
-    backCorridors.forEach((group) => {
-      const netMap = new Map();
-      group.forEach((e) => {
-        if (!netMap.has(e.netKey)) {
-          netMap.set(e.netKey, { netKey: e.netKey, ySum: 0, count: 0 });
+        if (useRouter) {
+          e.pts = CIRCUITS.routeOrthogonalWire(e.p1, e.p2, e.s1, e.s2, obstacles, {
+            fromId: e.wire.from,
+            toId: e.wire.to,
+            preferredMidX: midX,
+            laneIdx: laneIdxByNet[e.netKey] || 0,
+          });
+        } else {
+          e.pts = simplifyOrthogonalPoints([
+            e.p1,
+            { x: midX, y: e.p1.y },
+            { x: midX, y: e.p2.y },
+            e.p2,
+          ]);
         }
-        const info = netMap.get(e.netKey);
-        info.ySum += e.p1.y;
-        info.count += 1;
-      });
-      const sortedNets = Array.from(netMap.values()).sort((a, b) => {
-        const ya = a.ySum / a.count;
-        const yb = b.ySum / b.count;
-        if (Math.abs(ya - yb) > 0.5) return ya - yb;
-        return a.netKey.localeCompare(b.netKey);
-      });
-      const idxByNet = Object.create(null);
-      sortedNets.forEach((info, idx) => { idxByNet[info.netKey] = idx; });
-      const netCount = sortedNets.length;
-      group.forEach((e) => {
-        const idx = idxByNet[e.netKey] || 0;
-        const offset = (idx - (netCount - 1) / 2) * 18;
-        const stub = 26 + idx * 8;
-        const baseMidY = Math.abs(e.p2.y - e.p1.y) < 60 ? e.p1.y - 54 : Math.round((e.p1.y + e.p2.y) / 2);
-        const midY = Math.round(baseMidY + offset);
-        e.pts = simplifyOrthogonalPoints([
-          e.p1,
-          { x: e.p1.x + stub, y: e.p1.y },
-          { x: e.p1.x + stub, y: midY },
-          { x: e.p2.x - stub, y: midY },
-          { x: e.p2.x - stub, y: e.p2.y },
-          e.p2,
-        ]);
       });
     });
 
@@ -1554,21 +1594,25 @@
         pinsHtml = inPins + outPins;
       }
 
+      const rot = typeof CIRCUITS.normalizeRot === 'function' ? CIRCUITS.normalizeRot(n.rot) : 0;
+      const rotStyle = rot ? ` transform:rotate(${rot}deg);` : '';
+      const inputRotStyle = rot ? ` style="top:50%; bottom:auto; transform:translate(-50%,-50%) rotate(${-rot}deg);"` : '';
       const icClass = def.category === 'ic' ? `gate-node-ic ic-color-${def.color || 'cyan'}` : (def.category === 'dip' ? 'gate-node-dip' : '');
       const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
       const inspectBtn = (def.category === 'ic' && !def.missing)
         ? `<button type="button" data-inspect-ic="${escapeHtml(n.chipId)}" class="node-inspect-btn" title="Abrir circuito interno de este Chip IC" aria-label="Abrir circuito interno"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>`
         : '';
+      const rotBtn = `<button type="button" data-rot-node="${escapeHtml(n.id)}" class="node-rot-btn" title="Rotar 90° (R)" aria-label="Rotar 90 grados"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg></button>`;
       const editInput = editingNodeId === n.id
-        ? `<input type="text" data-label-input="${escapeHtml(n.id)}" class="node-label-input" maxlength="24" value="${escapeHtml(n.label || def.label)}" />`
+        ? `<input type="text" data-label-input="${escapeHtml(n.id)}" class="node-label-input" maxlength="24"${inputRotStyle} value="${escapeHtml(n.label || def.label)}" />`
         : '';
 
       return `
         <div
           data-node-id="${escapeHtml(n.id)}"
           class="${classes}"
-          style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;"
-          title="${def.category === 'ic' ? escapeHtml((def.name || def.label) + ' · Clic en el ojo para abrir interno') : 'Doble clic o botón lápiz (F2) para renombrar'}"
+          style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;${rotStyle}"
+          title="${def.category === 'ic' ? escapeHtml((def.name || def.label) + ' · Clic en el ojo para abrir interno · R: Rotar') : 'Doble clic o botón lápiz (F2) para renombrar · R: Rotar'}"
         >
           <button type="button" data-edit-node="${escapeHtml(n.id)}" class="node-edit-btn" title="Cambiar etiqueta (F2 o doble clic)" aria-label="Editar etiqueta">
             <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -1576,6 +1620,7 @@
           <button type="button" data-del-node="${escapeHtml(n.id)}" class="node-del-btn" title="Eliminar componente" aria-label="Eliminar">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
+          ${rotBtn}
           ${inspectBtn}
           ${pinsHtml}
           ${innerHtml}
@@ -1587,38 +1632,47 @@
     if (editingNodeId) {
       const inp = el.nodesLayer.querySelector(`[data-label-input="${editingNodeId}"]`);
       if (inp) {
+        labelEditCancel = false;
         inp.focus();
         inp.select();
-        let finished = false;
-        const commit = () => {
-          if (finished) return;
-          finished = true;
-          const targetId = editingNodeId;
-          editingNodeId = null;
-          const node = state.nodes.find((x) => x.id === targetId);
-          const nextVal = inp.value.trim();
-          if (node && nextVal && nextVal !== node.label) {
-            pushHistory();
-            node.label = nextVal;
-            saveState(true);
-            AUDIO.click();
-          }
-          renderNodes();
-        };
-        inp.addEventListener('blur', commit);
+        inp.addEventListener('blur', () => {
+          commitLabelEdit(labelEditCancel);
+        });
         inp.addEventListener('keydown', (ev) => {
           if (ev.key === 'Enter') {
             ev.preventDefault();
-            commit();
+            ev.stopPropagation();
+            commitLabelEdit(false);
+            try { inp.blur(); } catch (_) {}
           } else if (ev.key === 'Escape') {
             ev.preventDefault();
-            finished = true;
-            editingNodeId = null;
-            renderNodes();
+            ev.stopPropagation();
+            labelEditCancel = true;
+            commitLabelEdit(true);
+            try { inp.blur(); } catch (_) {}
           }
         });
       }
     }
+  }
+
+  function commitLabelEdit(cancel) {
+    if (!editingNodeId) return;
+    const targetId = editingNodeId;
+    const inp = el.nodesLayer ? el.nodesLayer.querySelector(`[data-label-input="${targetId}"]`) : null;
+    const nextVal = inp ? inp.value.trim() : '';
+    editingNodeId = null;
+    labelEditCancel = false;
+    if (!cancel && nextVal) {
+      const node = state.nodes.find((x) => x.id === targetId);
+      if (node && nextVal !== node.label) {
+        pushHistory();
+        node.label = nextVal;
+        saveState(true);
+        AUDIO.click();
+      }
+    }
+    renderNodes();
   }
 
   function recomputeAndRender() {
@@ -1868,6 +1922,31 @@
     AUDIO.place();
     recomputeAndRender();
     saveState(true);
+  }
+
+  function rotateNodes(ids, deltaDeg) {
+    const targetSet = new Set(ids);
+    if (!targetSet.size) return;
+    const step = Number(deltaDeg) || 90;
+    let rotated = 0;
+    let lastRot = 0;
+    pushHistory();
+    state.nodes.forEach((n) => {
+      if (!targetSet.has(n.id)) return;
+      n.rot = CIRCUITS.normalizeRot((n.rot || 0) + step);
+      lastRot = n.rot;
+      rotated += 1;
+    });
+    if (!rotated) return;
+    state.wires.forEach((w) => {
+      if ((targetSet.has(w.from) || targetSet.has(w.to)) && Array.isArray(w.bends)) {
+        delete w.bends;
+      }
+    });
+    AUDIO.click();
+    recomputeAndRender();
+    saveState(true);
+    showToast(rotated === 1 ? `Rotado a ${lastRot}°` : `${rotated} componente(s) rotados`);
   }
 
   function deleteNodes(ids) {
@@ -2230,6 +2309,14 @@
     const byId = Object.create(null);
     state.nodes.forEach((n) => {
       byId[n.id] = n;
+      const b = CIRCUITS.getNodeBounds ? CIRCUITS.getNodeBounds(n, state.customChips) : null;
+      if (b) {
+        minX = Math.min(minX, b.left);
+        minY = Math.min(minY, b.top);
+        maxX = Math.max(maxX, b.right);
+        maxY = Math.max(maxY, b.bottom);
+        return;
+      }
       const d = getNodeDef(n);
       if (!d) return;
       minX = Math.min(minX, n.x);
@@ -2295,18 +2382,25 @@
       const ins = lastEval.nodeInputs[n.id] || [];
       const on = def.category === 'out' ? ins.some(Boolean) : (def.category === 'ic' ? outs.some(Boolean) : Boolean(outs[0]));
       const icAccent = def.category === 'ic' ? (IC_DOT_COLORS[def.color] || '#22d3ee') : null;
+      const rot = typeof CIRCUITS.normalizeRot === 'function' ? CIRCUITS.normalizeRot(n.rot) : 0;
+
+      ctx.save();
+      ctx.translate(n.x + ox + def.width / 2, n.y + oy + def.height / 2);
+      if (rot) ctx.rotate((rot * Math.PI) / 180);
+      ctx.translate(-def.width / 2, -def.height / 2);
+
       ctx.fillStyle = def.category === 'ic' ? '#090f1e' : '#0f172a';
       ctx.strokeStyle = icAccent || (on ? '#34d399' : '#475569');
       ctx.lineWidth = def.category === 'ic' ? 2.4 : 2;
       ctx.beginPath();
-      ctx.roundRect(n.x + ox, n.y + oy, def.width, def.height, def.category === 'ic' ? 9 : 12);
+      ctx.roundRect(0, 0, def.width, def.height, def.category === 'ic' ? 9 : 12);
       ctx.fill();
       ctx.stroke();
 
       if (def.category === 'ic') {
         ctx.fillStyle = '#060a14';
         ctx.beginPath();
-        ctx.arc(n.x + ox + def.width / 2, n.y + oy, 7, 0, Math.PI, false);
+        ctx.arc(def.width / 2, 0, 7, 0, Math.PI, false);
         ctx.fill();
         ctx.strokeStyle = icAccent;
         ctx.lineWidth = 1.6;
@@ -2315,14 +2409,14 @@
         ctx.fillStyle = '#94a3b8';
         ctx.font = '700 9px Inter, system-ui, sans-serif';
         def.inputs.forEach((lbl, idx) => {
-          const py = n.y + oy + (def.height / (Math.max(1, def.inputs.length) + 1)) * (idx + 1) + 3;
+          const py = (def.height / (Math.max(1, def.inputs.length) + 1)) * (idx + 1) + 3;
           ctx.textAlign = 'left';
-          ctx.fillText(lbl, n.x + ox + 8, py);
+          ctx.fillText(lbl, 8, py);
         });
         def.outputs.forEach((lbl, idx) => {
-          const py = n.y + oy + (def.height / (Math.max(1, def.outputs.length) + 1)) * (idx + 1) + 3;
+          const py = (def.height / (Math.max(1, def.outputs.length) + 1)) * (idx + 1) + 3;
           ctx.textAlign = 'right';
-          ctx.fillText(lbl, n.x + ox + def.width - 8, py);
+          ctx.fillText(lbl, def.width - 8, py);
         });
       }
 
@@ -2342,11 +2436,12 @@
       } else if (def.category === 'ic') {
         text = n.label || def.label;
       }
-      ctx.fillText(text, n.x + ox + def.width / 2, n.y + oy + def.height / 2 + 5);
+      ctx.fillText(text, def.width / 2, def.height / 2 + 5);
+      ctx.restore();
     });
 
     const a = document.createElement('a');
-    a.download = 'circuito-logico-v1.3-rdev.png';
+    a.download = 'circuito-logico-v1.5-rdev.png';
     a.href = cv.toDataURL('image/png');
     a.click();
     AUDIO.click();
@@ -2384,6 +2479,199 @@
     AUDIO.click();
     saveState(false);
     if (notify) showToast(enabled ? 'Modo: Cuadrícula' : 'Modo: Libre');
+  }
+
+  function updateChallengesBadge() {
+    const total = CHALLENGES && Array.isArray(CHALLENGES.CHALLENGES) ? CHALLENGES.CHALLENGES.length : 8;
+    const done = Array.isArray(state.completedChallenges) ? state.completedChallenges.length : 0;
+    const txt = `${done}/${total}`;
+    if (el.challengesProgressBadge) el.challengesProgressBadge.textContent = txt;
+    if (el.challengesModalProgress) el.challengesModalProgress.textContent = txt;
+  }
+
+  function renderChallengesGrid() {
+    if (!el.challengesGrid || !CHALLENGES) return;
+    const doneSet = new Set(state.completedChallenges || []);
+    const list = CHALLENGES.CHALLENGES.filter((c) => challengeFilter === 'all' || c.diffKey === challengeFilter);
+    el.challengesGrid.innerHTML = list.map((c) => {
+      const done = doneSet.has(c.id);
+      const isActive = activeChallengeId === c.id;
+      const diffCls = c.diffKey === 'adv' ? 'ch-diff-adv' : (c.diffKey === 'mid' ? 'ch-diff-mid' : 'ch-diff-basic');
+      const restrict = c.allowedLabel
+        ? `<span class="text-[9.5px] font-bold text-rose-200 px-1.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35">${escapeHtml(c.allowedLabel)}</span>`
+        : '';
+      return `
+        <div class="ch-card ${done ? 'is-done' : ''}">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="ch-diff-badge ${diffCls}">${escapeHtml(c.difficulty)}</span>
+                ${restrict}
+              </div>
+              ${done ? '<span class="text-[10px] font-black text-emerald-300">Completado</span>' : (isActive ? '<span class="text-[10px] font-black text-amber-300">En curso</span>' : '<span class="text-[10px] font-bold text-slate-500">Pendiente</span>')}
+            </div>
+            <h3 class="text-xs sm:text-sm font-black text-white">${escapeHtml(c.title)}</h3>
+            <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(c.objective)}</p>
+            <p class="text-[10px] text-cyan-300/85 font-semibold">${escapeHtml(c.inputs.length)} ent. (${escapeHtml(c.inputs.join(', '))}) → ${escapeHtml(c.outputs.length)} sal. (${escapeHtml(c.outputs.join(', '))})</p>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" data-start-challenge="${escapeHtml(c.id)}" class="px-3 py-1.5 rounded-xl ${isActive ? 'bg-amber-500/25 border border-amber-400/60 text-amber-100' : 'bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100'} text-[11px] font-extrabold transition active:scale-95">
+              ${isActive ? 'Continuar reto' : (done ? 'Reintentar' : 'Iniciar reto')}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openChallengesModal() {
+    if (!el.challengesModal || !CHALLENGES) return;
+    closePresetMenu();
+    updateChallengesBadge();
+    renderChallengesGrid();
+    el.challengesModal.classList.remove('hidden');
+    el.challengesModal.classList.add('flex');
+    AUDIO.click();
+  }
+
+  function closeChallengesModal() {
+    if (!el.challengesModal) return;
+    el.challengesModal.classList.add('hidden');
+    el.challengesModal.classList.remove('flex');
+  }
+
+  function updateChallengeBanner() {
+    if (!el.challengeBanner || !CHALLENGES) return;
+    const ch = activeChallengeId ? CHALLENGES.getChallengeById(activeChallengeId) : null;
+    if (!ch) {
+      el.challengeBanner.classList.add('hidden');
+      return;
+    }
+    el.challengeBanner.classList.remove('hidden');
+    if (el.challengeBannerDiff) {
+      const diffCls = ch.diffKey === 'adv' ? 'ch-diff-adv' : (ch.diffKey === 'mid' ? 'ch-diff-mid' : 'ch-diff-basic');
+      el.challengeBannerDiff.className = `ch-diff-badge ${diffCls}`;
+      el.challengeBannerDiff.textContent = ch.difficulty;
+    }
+    if (el.challengeBannerTitle) el.challengeBannerTitle.textContent = ch.title;
+    if (el.challengeBannerObj) el.challengeBannerObj.textContent = ch.objective;
+    if (el.challengeBannerAllowed) {
+      if (ch.allowedLabel) {
+        el.challengeBannerAllowed.textContent = ch.allowedLabel;
+        el.challengeBannerAllowed.classList.remove('hidden');
+      } else {
+        el.challengeBannerAllowed.classList.add('hidden');
+      }
+    }
+    if (el.challengeHintText) {
+      el.challengeHintText.textContent = `Pista: ${ch.hint}`;
+      el.challengeHintText.classList.toggle('hidden', !activeChallengeHintOpen);
+    }
+    if (el.challengeResultBar) {
+      if (!activeChallengeResult) {
+        el.challengeResultBar.classList.add('hidden');
+        el.challengeResultBar.innerHTML = '';
+      } else {
+        el.challengeResultBar.classList.remove('hidden');
+        const r = activeChallengeResult;
+        const idx = CHALLENGES.CHALLENGES.findIndex((c) => c.id === ch.id);
+        const nextCh = idx >= 0 && idx < CHALLENGES.CHALLENGES.length - 1 ? CHALLENGES.CHALLENGES[idx + 1] : null;
+        if (r.passed) {
+          el.challengeResultBar.innerHTML = `
+            <div class="ch-verify-pass flex flex-wrap items-center justify-between gap-2">
+              <span>Reto superado · ${r.passedRows}/${r.totalRows} filas correctas (100%)</span>
+              ${nextCh ? `<button type="button" data-next-challenge="${escapeHtml(nextCh.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10.5px] transition">Siguiente reto →</button>` : '<span class="text-emerald-200 font-black">Todos los retos completados</span>'}
+            </div>
+          `;
+        } else {
+          const errMsg = r.errors.length ? escapeHtml(r.errors[0]) : '';
+          const firstFail = r.rowResults.find((rr) => !rr.ok);
+          const failDetail = firstFail
+            ? `Primera falla: [${firstFail.inVals.join(',')}] → esperado [${firstFail.expected.join(',')}], obtuviste [${firstFail.actual.join(',')}].`
+            : '';
+          el.challengeResultBar.innerHTML = `
+            <div class="ch-verify-fail space-y-0.5">
+              <div>Aciertos: ${r.passedRows}/${r.totalRows} (${r.scorePct}%)${errMsg ? ` · ${errMsg}` : ''}</div>
+              ${failDetail ? `<div class="text-[10px] font-semibold text-rose-100/90 tabular-nums">${escapeHtml(failDetail)}</div>` : ''}
+            </div>
+          `;
+        }
+      }
+    }
+  }
+
+  function startChallenge(id, keepBackup) {
+    if (!CHALLENGES) return;
+    const ch = CHALLENGES.getChallengeById(id);
+    if (!ch) return;
+    if (!keepBackup && !activeChallengeBackup) {
+      activeChallengeBackup = {
+        nodes: cloneDeep(state.nodes),
+        wires: cloneDeep(state.wires),
+        presetId: state.presetId,
+      };
+    }
+    activeChallengeId = ch.id;
+    activeChallengeHintOpen = false;
+    activeChallengeResult = null;
+    inspectStack.length = 0;
+    updateInspectBanner();
+    const starter = CHALLENGES.buildStarterCircuit(ch);
+    state.nodes = starter.nodes;
+    state.wires = starter.wires;
+    selectedIds.clear();
+    selectedWireId = null;
+    pendingWire = null;
+    activeWireDrag = null;
+    draggingWire = null;
+    editingNodeId = null;
+    lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+    closeChallengesModal();
+    updateChallengeBanner();
+    recomputeAndRender();
+    fitView();
+    AUDIO.preset();
+    showToast(`Reto iniciado: ${ch.title}`);
+  }
+
+  function verifyActiveChallenge() {
+    if (!activeChallengeId || !CHALLENGES) return;
+    const ch = CHALLENGES.getChallengeById(activeChallengeId);
+    if (!ch) return;
+    const res = CHALLENGES.validateChallenge(ch, state.nodes, state.wires, state.customChips);
+    activeChallengeResult = res;
+    if (res.passed) {
+      if (!state.completedChallenges.includes(ch.id)) {
+        state.completedChallenges.push(ch.id);
+        updateChallengesBadge();
+        saveState(true);
+      }
+      AUDIO.chip();
+      showToast(`Reto completado: ${ch.title} (${res.passedRows}/${res.totalRows})`);
+    } else {
+      AUDIO.disconnect();
+      showToast(`Resultado: ${res.passedRows}/${res.totalRows} filas correctas`);
+    }
+    updateChallengeBanner();
+  }
+
+  function exitActiveChallenge() {
+    if (!activeChallengeId) return;
+    activeChallengeId = null;
+    activeChallengeHintOpen = false;
+    activeChallengeResult = null;
+    if (activeChallengeBackup) {
+      state.nodes = cloneDeep(activeChallengeBackup.nodes);
+      state.wires = cloneDeep(activeChallengeBackup.wires);
+      state.presetId = activeChallengeBackup.presetId;
+      activeChallengeBackup = null;
+      lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+      recomputeAndRender();
+      fitView();
+    }
+    updateChallengeBanner();
+    AUDIO.click();
+    showToast('Saliste del modo reto');
   }
 
   function bindEvents() {
@@ -2454,6 +2742,45 @@
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
     el.btnOpenChips && el.btnOpenChips.addEventListener('click', openChipModal);
     if (el.btnOscilloscope) el.btnOscilloscope.addEventListener('click', () => toggleOscilloscope());
+    if (el.btnChallenges) el.btnChallenges.addEventListener('click', openChallengesModal);
+    if (el.challengesCloseX) el.challengesCloseX.addEventListener('click', closeChallengesModal);
+    if (el.challengesCloseBtn) el.challengesCloseBtn.addEventListener('click', closeChallengesModal);
+    document.querySelectorAll('[data-challenge-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        challengeFilter = btn.getAttribute('data-challenge-filter') || 'all';
+        document.querySelectorAll('[data-challenge-filter]').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-challenge-filter') === challengeFilter);
+        });
+        renderChallengesGrid();
+        AUDIO.click();
+      });
+    });
+    if (el.challengesGrid) {
+      el.challengesGrid.addEventListener('click', (e) => {
+        const startBtn = e.target.closest('[data-start-challenge]');
+        if (startBtn) startChallenge(startBtn.getAttribute('data-start-challenge'));
+      });
+    }
+    if (el.btnChallengeHint) {
+      el.btnChallengeHint.addEventListener('click', () => {
+        activeChallengeHintOpen = !activeChallengeHintOpen;
+        updateChallengeBanner();
+        AUDIO.click();
+      });
+    }
+    if (el.btnChallengeReset) {
+      el.btnChallengeReset.addEventListener('click', () => {
+        if (activeChallengeId) startChallenge(activeChallengeId, true);
+      });
+    }
+    if (el.btnChallengeVerify) el.btnChallengeVerify.addEventListener('click', verifyActiveChallenge);
+    if (el.btnChallengeExit) el.btnChallengeExit.addEventListener('click', exitActiveChallenge);
+    if (el.challengeResultBar) {
+      el.challengeResultBar.addEventListener('click', (e) => {
+        const nextBtn = e.target.closest('[data-next-challenge]');
+        if (nextBtn) startChallenge(nextBtn.getAttribute('data-next-challenge'), true);
+      });
+    }
     if (el.btnExitInspect) el.btnExitInspect.addEventListener('click', exitChipInternal);
     if (el.btnTabTruth) el.btnTabTruth.addEventListener('click', () => switchAnalysisTab('truth'));
     if (el.btnTabKmap) el.btnTabKmap.addEventListener('click', () => switchAnalysisTab('kmap'));
@@ -2658,7 +2985,7 @@
 
     // Reliable double-click rename (works both on label and anywhere on node body even after re-render)
     el.nodesLayer.addEventListener('dblclick', (e) => {
-      if (e.target.closest('[data-pin-in], [data-pin-out], [data-del-node], [data-inspect-ic], [data-toggle-input], [data-hold-btn], [data-toggle-555], [data-label-input]')) return;
+      if (e.target.closest('[data-pin-in], [data-pin-out], [data-del-node], [data-rot-node], [data-inspect-ic], [data-toggle-input], [data-hold-btn], [data-toggle-555], [data-label-input]')) return;
       const nodeEl = e.target.closest('[data-node-id]');
       if (!nodeEl) return;
       e.stopPropagation();
@@ -2715,6 +3042,12 @@
       if (delBtn) {
         e.stopPropagation();
         deleteNodes([delBtn.getAttribute('data-del-node')]);
+        return;
+      }
+      const rotBtn = e.target.closest('[data-rot-node]');
+      if (rotBtn) {
+        e.stopPropagation();
+        rotateNodes([rotBtn.getAttribute('data-rot-node')], 90);
         return;
       }
       const toggleBtn = e.target.closest('[data-toggle-input]');
@@ -2785,7 +3118,7 @@
         }
         return;
       }
-      if (e.target.closest('[data-del-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #inspect-banner')) return;
+      if (e.target.closest('[data-del-node], [data-rot-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #inspect-banner, #challenge-banner')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
@@ -3140,8 +3473,12 @@
         if (maxX - minX > 6 || maxY - minY > 6) {
           selectedIds.clear();
           state.nodes.forEach((n) => {
-            const def = getNodeDef(n) || { width: 112, height: 68 };
-            const hit = !(n.x + def.width < minX || n.x > maxX || n.y + def.height < minY || n.y > maxY);
+            const b = CIRCUITS.getNodeBounds ? CIRCUITS.getNodeBounds(n, state.customChips) : null;
+            const left = b ? b.left : n.x;
+            const right = b ? b.right : n.x + ((getNodeDef(n) || { width: 112 }).width);
+            const top = b ? b.top : n.y;
+            const bottom = b ? b.bottom : n.y + ((getNodeDef(n) || { height: 68 }).height);
+            const hit = !(right < minX || left > maxX || bottom < minY || top > maxY);
             if (hit) selectedIds.add(n.id);
           });
           renderNodes();
@@ -3174,13 +3511,21 @@
       }
     }, { passive: false });
 
+    // Capture-phase outside click commits & unfocuses any active inline node label editor
+    document.addEventListener('pointerdown', (e) => {
+      if (editingNodeId && !e.target.closest('[data-label-input]')) {
+        commitLabelEdit(false);
+      }
+    }, true);
+
     // Global keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
 
       if (e.key === 'Escape') {
-        if (el.chipModal && !el.chipModal.classList.contains('hidden')) closeChipModal();
+        if (el.challengesModal && !el.challengesModal.classList.contains('hidden')) closeChallengesModal();
+        else if (el.chipModal && !el.chipModal.classList.contains('hidden')) closeChipModal();
         else if (!el.truthModal.classList.contains('hidden')) closeTruthTable();
         else if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
         else if (pendingWire) {
@@ -3213,6 +3558,12 @@
       if (!mod && !e.altKey && k === 'g') {
         e.preventDefault();
         setSnapMode(!state.snapToGrid, true);
+        return;
+      }
+
+      if (!mod && !e.altKey && k === 'r' && selectedIds.size) {
+        e.preventDefault();
+        rotateNodes(Array.from(selectedIds), e.shiftKey ? -90 : 90);
         return;
       }
 
@@ -3270,6 +3621,7 @@
   function init() {
     renderPalette();
     loadInitialState();
+    updateChallengesBadge();
     updateMoveModeUI();
     updateSoundUI();
     updateClockUI();
