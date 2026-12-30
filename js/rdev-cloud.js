@@ -237,6 +237,7 @@ window.RDEV_CLOUD = (function () {
       '.rdev-auth-slot:hover .rdev-auth-username{color:#e2e8f0;}',
       '.rdev-auth-slot.is-admin .rdev-auth-username{color:#a7f3d0;}',
       '.rdev-auth-slot.is-user .rdev-auth-username{color:#fecdd3;}',
+      '@media (max-width:639px){.rdev-auth-slot{padding-left:7px;}}',
       '@media (min-width:640px){.rdev-auth-username{display:inline-block;}}',
     ].join('\n');
     document.head.appendChild(style);

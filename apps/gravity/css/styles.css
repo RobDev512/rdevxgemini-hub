@@ -482,3 +482,64 @@ select {
   .body-inspector { bottom: 94px; }
   .rdev-hub-back { bottom: 8px; left: 8px; width: 34px; height: 34px; padding: 0; }
 }
+
+/* Celular acostado: todo cabe en una pantalla para que el dock de abajo siempre se alcance */
+@media (max-height: 500px) and (pointer: coarse) {
+  body {
+    height: 100dvh;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  body > header > div {
+    flex-wrap: nowrap !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  body > header > div > div:first-child {
+    display: none;
+  }
+  body > header > div > div:last-child {
+    flex-wrap: nowrap !important;
+  }
+  body > section {
+    padding-top: 4px !important;
+  }
+  body > section > .glass-card {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  body > main {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  #gravity-stage {
+    height: auto;
+    min-height: 0;
+  }
+  body > section > .glass-card,
+  body > section > .glass-card > div {
+    flex-wrap: nowrap !important;
+  }
+  body > section .custom-dropdown-btn { min-width: 0; width: 150px; }
+  .creation-dock { bottom: 6px; }
+  .body-picker-popover,
+  .body-inspector { bottom: 52px; max-height: calc(100% - 58px); overflow-y: auto; }
+}
+
+/* Los menús desplegables van por encima del escenario y su dock */
+body > section.z-20 { z-index: 25; }
+
+@media (max-width: 639px) {
+  /* Con el contenido centrado, los primeros botones del dock quedaban fuera de alcance al deslizar */
+  .creation-dock { justify-content: flex-start; }
+  .custom-dropdown-menu { left: -92px; }
+  #body-picker-popover > div:first-child { flex-wrap: wrap; }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .custom-dropdown-menu { max-height: calc(100dvh - 120px); }
+  #mode-hint { display: none; }
+}
+@media (max-height: 500px) and (max-width: 779px) and (pointer: coarse) {
+  body > section > .glass-card { flex-wrap: wrap !important; gap: 4px; }
+}

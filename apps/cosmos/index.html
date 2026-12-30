@@ -52,7 +52,7 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
         <button id="btn-tour" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 hover:brightness-110 text-slate-950 font-black text-xs transition active:scale-95 shadow-lg shadow-violet-500/25 shrink-0" title="Recorrido automático por las 9 escalas (T)">
           <svg id="tour-play-icon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           <svg id="tour-stop-icon" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
@@ -146,7 +146,7 @@
       </div>
 
       <!-- HUD superior izquierdo de telemetría -->
-      <div class="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
+      <div id="cosmos-hud-wrap" class="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
         <div id="scale-hud" class="scale-hud">
           <div class="flex items-center gap-2">
             <span id="hud-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>

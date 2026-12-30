@@ -2535,6 +2535,7 @@
     }
     if (el.viewer3dTouchControls) el.viewer3dTouchControls.classList.toggle('hidden', !showTouch);
     if (el.viewer3dStage) el.viewer3dStage.classList.toggle('has-touch-controls', showTouch);
+    if (el.viewer3dModal) el.viewer3dModal.classList.toggle('is-3d-touch', showTouch);
     if (el.btn3dTouchPersp) el.btn3dTouchPersp.classList.toggle('is-active', viewer3dPerspective === 'tpv');
     if (!showTouch) resetViewer3DTouchUI();
     if (el.viewer3dTourControls) el.viewer3dTourControls.classList.toggle('hidden', isGame);
@@ -2545,7 +2546,9 @@
       } else if (isTour) {
         el.viewer3dHint.textContent = 'Recorrido guiado · Espacio Play/Pausa · Barra de progreso · R reiniciar · V modo · Rueda/+/- vel';
       } else {
-        el.viewer3dHint.textContent = 'Arrastra para rotar · Clic inspeccionar · Doble clic enfocar · Rueda zoom · V cambiar modo · M mapa';
+        el.viewer3dHint.textContent = viewer3dTouchEnabled
+          ? 'Arrastra para rotar · Pellizca para zoom · Toca una celda para inspeccionar'
+          : 'Arrastra para rotar · Clic inspeccionar · Doble clic enfocar · Rueda zoom · V cambiar modo · M mapa';
       }
     }
     if (el.btn3dMinimapMode && viewer3dCtrl) {
@@ -2909,6 +2912,17 @@
     }
     document.addEventListener('fullscreenchange', syncViewer3DFullscreenUI);
     document.addEventListener('webkitfullscreenchange', syncViewer3DFullscreenUI);
+    // El escenario cambia de tamaño al cambiar de modo en celular: reajusta el render para no deformarlo
+    if (el.viewer3dStage && typeof ResizeObserver === 'function') {
+      let stageRaf = 0;
+      new ResizeObserver(() => {
+        if (stageRaf) return;
+        stageRaf = requestAnimationFrame(() => {
+          stageRaf = 0;
+          if (viewer3dOpen && viewer3dCtrl) viewer3dCtrl.resize();
+        });
+      }).observe(el.viewer3dStage);
+    }
     if (el.viewer3dJoyBase) {
       const updateJoyFromEvent = (e) => {
         if (!viewer3dCtrl || !el.viewer3dJoyBase || !el.viewer3dJoyKnob) return;

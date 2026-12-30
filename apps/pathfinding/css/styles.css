@@ -964,6 +964,110 @@ select {
   background: rgba(6, 182, 212, 0.22);
 }
 
+/* ---- Visor 3D en celular (vertical y horizontal), sin necesitar "modo escritorio" ---- */
+#viewer3d-stage {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 639px), (max-height: 500px) and (pointer: coarse) {
+  #viewer3d-modal {
+    padding: 0;
+  }
+  #viewer3d-modal #viewer3d-card,
+  #viewer3d-modal.is-3d-fullscreen #viewer3d-card {
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    border: none;
+    border-radius: 0;
+    gap: 8px;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+  #viewer3d-title {
+    display: none;
+  }
+  #viewer3d-header-main {
+    min-width: 0;
+    gap: 6px;
+  }
+  #btn-3d-lock {
+    display: none;
+  }
+
+  /* Jugando con controles táctiles: una sola fila arriba y sin botones repetidos */
+  .is-3d-touch #viewer3d-header {
+    flex-wrap: nowrap;
+  }
+  .is-3d-touch #viewer3d-algo-tabs,
+  .is-3d-touch #btn-3d-perspective,
+  .is-3d-touch #btn-3d-visited,
+  .is-3d-touch #btn-3d-reset-cam,
+  .is-3d-touch #btn-3d-shot,
+  .is-3d-touch #btn-3d-game-jump,
+  .is-3d-touch #viewer3d-game-keys {
+    display: none;
+  }
+  .is-3d-touch #viewer3d-header-main {
+    flex-wrap: nowrap;
+  }
+  .is-3d-touch #viewer3d-header-actions {
+    flex-shrink: 0;
+  }
+  .is-3d-touch #viewer3d-fpv-bar {
+    flex-wrap: nowrap;
+    padding: 5px 8px;
+  }
+  .pf-3d-hint {
+    max-width: calc(100% - 160px);
+  }
+  .is-3d-touch #viewer3d-game-controls {
+    min-width: 0;
+  }
+  #viewer3d-stage.has-touch-controls .pf-3d-minimap-wrap {
+    top: 76px;
+    right: 8px;
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  #viewer3d-header,
+  #viewer3d-header-main {
+    flex-wrap: nowrap;
+  }
+  #viewer3d-header-main {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #viewer3d-header-main > * {
+    flex-shrink: 0;
+  }
+  #viewer3d-algo-tabs {
+    flex-wrap: nowrap;
+  }
+  #viewer3d-header-actions {
+    flex-shrink: 0;
+  }
+  #viewer3d-fpv-bar {
+    padding: 5px 8px;
+  }
+  .pf-3d-minimap {
+    width: 116px;
+    height: 80px;
+  }
+  #viewer3d-stage.has-touch-controls .pf-3d-minimap-wrap {
+    top: 8px;
+  }
+  .pf-3d-touch-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
 .rdev-hub-back {
   position: fixed;
   bottom: 6px;

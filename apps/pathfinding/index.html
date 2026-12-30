@@ -133,7 +133,7 @@
     <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3 relative z-20">
       <!-- Fila 1: Modo + Geometría + Algoritmos -->
       <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 min-w-0 sm:shrink-0">
           <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800 shrink-0" role="tablist" aria-label="Modo de visualización">
             <button id="mode-race-btn" type="button" role="tab" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 shadow">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
@@ -536,8 +536,8 @@
     <div id="viewer3d-card" class="glass-card animate-pop-in w-full max-w-6xl h-[88dvh] rounded-3xl p-3.5 sm:p-5 relative overflow-hidden shadow-2xl border border-cyan-400/40 flex flex-col gap-3">
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-cyan-400 via-indigo-500 to-emerald-400"></div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div class="flex flex-wrap items-center gap-2.5">
+      <div id="viewer3d-header" class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div id="viewer3d-header-main" class="flex flex-wrap items-center gap-2.5">
           <h2 id="viewer3d-title" class="text-base sm:text-lg font-black text-white">Visor 3D de Laberintos</h2>
           <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de cámara 3D">
             <button id="btn-3d-mode-orbit" type="button" class="pf-3d-mode-btn is-active">Orbital</button>
@@ -552,7 +552,7 @@
           <div id="viewer3d-algo-tabs" class="flex flex-wrap items-center gap-1"></div>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div id="viewer3d-header-actions" class="flex items-center gap-1.5">
           <button id="btn-3d-lock" type="button" class="hidden px-2.5 py-1.5 rounded-xl border border-violet-400/45 bg-violet-500/15 hover:bg-violet-500/25 text-violet-100 text-[11px] font-bold transition" title="Fijar cámara al cursor en modo Juego (pulsa ESC para salir)">Fijar cursor</button>
           <button id="btn-3d-visited" type="button" class="px-2.5 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 text-[11px] font-bold transition" title="Mostrar u ocultar onda explorada">Onda</button>
           <button id="btn-3d-reset-cam" type="button" class="px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px] font-bold transition" title="Centrar cámara">Centrar</button>
@@ -623,7 +623,7 @@
         <div id="viewer3d-game-controls" class="hidden flex flex-wrap items-center gap-2.5 flex-1 min-w-[200px]">
           <button id="btn-3d-game-restart" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition active:scale-95 shrink-0">Reiniciar (R)</button>
           <button id="btn-3d-game-jump" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 text-slate-950 font-black text-xs transition active:scale-95 shrink-0">Saltar (Espacio)</button>
-          <span class="text-[11px] font-semibold text-slate-300">WASD mover · Shift correr · C 1ª/3ª persona</span>
+          <span id="viewer3d-game-keys" class="text-[11px] font-semibold text-slate-300">WASD mover · Shift correr · C 1ª/3ª persona</span>
         </div>
         <div class="pf-dropdown shrink-0" data-dd="3d-speed">
           <button id="dd-3d-speed-trigger" type="button" data-dd-trigger="3d-speed" class="pf-dd-trigger" aria-haspopup="dialog" aria-expanded="false">

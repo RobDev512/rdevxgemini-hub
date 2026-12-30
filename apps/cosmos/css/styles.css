@@ -544,3 +544,64 @@ select {
   .landmark-card { bottom: 96px; right: 10px; }
   .rdev-hub-back { bottom: 8px; left: 8px; width: 34px; height: 34px; padding: 0; }
 }
+
+@media (max-width: 639px) {
+  /* La telemetría baja una fila para no quedar debajo de Guiada / Nombres / Guías */
+  #cosmos-hud-wrap { top: 50px; }
+}
+
+/* Celular acostado: todo cabe en una pantalla para que el dock de abajo siempre se alcance */
+@media (max-height: 500px) and (pointer: coarse) {
+  body {
+    height: 100dvh;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  body > header > div {
+    flex-wrap: nowrap !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  body > header > div > div:first-child {
+    display: none;
+  }
+  body > header > div > div:last-child {
+    flex-wrap: nowrap !important;
+  }
+  body > section {
+    padding-top: 4px !important;
+  }
+  body > section > .glass-card {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  body > main {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  #cosmos-stage {
+    height: auto;
+    min-height: 0;
+  }
+  #hud-scale-sub,
+  #hud-fact,
+  #hud-cull-badge { display: none; }
+  .scale-hud { max-width: 230px; padding: 0.4rem 0.6rem; }
+  .sandbox-dock { bottom: 6px; }
+  .params-popover,
+  .landmark-card { bottom: 50px; max-height: calc(100% - 56px); overflow-y: auto; }
+}
+
+/* Los menús desplegables van por encima del escenario y su dock */
+body > section.z-20 { z-index: 25; }
+
+@media (max-width: 639px) {
+  /* Con el contenido centrado, los primeros botones del dock quedaban fuera de alcance al deslizar */
+  .sandbox-dock { justify-content: flex-start; }
+  body > header .w-9 { width: 2rem; height: 2rem; }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .scale-select-menu { max-height: calc(100dvh - 120px); }
+  #camera-hint { display: none; }
+}
