@@ -92,7 +92,8 @@
   let viewer3dCtrl = null;
   let viewer3dOpen = false;
   let viewer3dAlgoId = null;
-  let viewer3dMode = 'orbit';
+  let viewer3dMode = 'orbit'; // 'orbit' | 'tour' | 'game'
+  let viewer3dPerspective = 'fpv'; // 'fpv' | 'tpv'
   let viewer3dShowVisited = true;
   let viewer3dSpeed = 1;
   let viewer3dPlaying = false;
@@ -122,7 +123,13 @@
     viewer3dProgress: document.getElementById('viewer3d-progress'),
     viewer3dStepLabel: document.getElementById('viewer3d-step-label'),
     btn3dModeOrbit: document.getElementById('btn-3d-mode-orbit'),
-    btn3dModeFpv: document.getElementById('btn-3d-mode-fpv'),
+    btn3dModeTour: document.getElementById('btn-3d-mode-tour'),
+    btn3dModeGame: document.getElementById('btn-3d-mode-game'),
+    btn3dPerspective: document.getElementById('btn-3d-perspective'),
+    viewer3dTourControls: document.getElementById('viewer3d-tour-controls'),
+    viewer3dGameControls: document.getElementById('viewer3d-game-controls'),
+    btn3dGameRestart: document.getElementById('btn-3d-game-restart'),
+    btn3dGameJump: document.getElementById('btn-3d-game-jump'),
     btn3dVisited: document.getElementById('btn-3d-visited'),
     btn3dResetCam: document.getElementById('btn-3d-reset-cam'),
     btn3dShot: document.getElementById('btn-3d-shot'),
@@ -135,7 +142,8 @@
     btn3dMinimapMode: document.getElementById('btn-3d-minimap-mode'),
     viewer3dGoalBanner: document.getElementById('viewer3d-goal-banner'),
     viewer3dGoalText: document.getElementById('viewer3d-goal-text'),
-    btn3dReplay: document.getElementById('btn-3d-replay'),
+    btn3dReplayTour: document.getElementById('btn-3d-replay-tour'),
+    btn3dReplayGame: document.getElementById('btn-3d-replay-game'),
     dd3dSpeedLabel: document.getElementById('dd-3d-speed-label'),
     viewer3dSpeedRange: document.getElementById('viewer3d-speed-range'),
     viewer3dSpeedVal: document.getElementById('viewer3d-speed-val'),
@@ -2438,8 +2446,14 @@
     if (costLbl) parts.push(`<span class="text-yellow-300">${escapeHtml(costLbl)}</span>`);
     if (visLbl) parts.push(`<span class="text-cyan-200">${escapeHtml(visLbl)}</span>`);
     if (viewer3dOrbsTotal > 0) parts.push(`<span class="text-amber-200 tabular-nums">Nodos: ${viewer3dOrbsCollected}/${viewer3dOrbsTotal}</span>`);
-    if (viewer3dMode === 'fpv' && viewer3dLastTerrain) parts.push(`<span class="text-emerald-200">${escapeHtml(viewer3dLastTerrain)}</span>`);
-    if (viewer3dMode === 'orbit' && viewer3dPickedLabel) parts.push(`<span class="text-sky-200">${escapeHtml(viewer3dPickedLabel)}</span>`);
+    if (viewer3dMode === 'game') {
+      parts.push(`<span class="text-sky-200">${viewer3dPerspective === 'tpv' ? '3ª Persona' : '1ª Persona'}</span>`);
+      if (viewer3dLastTerrain) parts.push(`<span class="text-emerald-200">${escapeHtml(viewer3dLastTerrain)}</span>`);
+    } else if (viewer3dMode === 'tour' && viewer3dLastTerrain) {
+      parts.push(`<span class="text-emerald-200">${escapeHtml(viewer3dLastTerrain)}</span>`);
+    } else if (viewer3dMode === 'orbit' && viewer3dPickedLabel) {
+      parts.push(`<span class="text-sky-200">${escapeHtml(viewer3dPickedLabel)}</span>`);
+    }
     el.viewer3dHud.innerHTML = parts.join('<span class="text-slate-500">·</span>');
   }
 
@@ -2457,26 +2471,42 @@
   }
 
   function updateViewer3DLockUI() {
+    const canLock = viewer3dMode === 'game' || viewer3dMode === 'tour';
     if (el.btn3dLock) {
-      el.btn3dLock.classList.toggle('hidden', viewer3dMode !== 'fpv');
+      el.btn3dLock.classList.toggle('hidden', !canLock);
       el.btn3dLock.classList.toggle('pf-3d-lock-active', viewer3dLocked);
       el.btn3dLock.textContent = viewer3dLocked ? 'Cursor fijo (ESC)' : 'Fijar cursor';
     }
     if (el.viewer3dCrosshair) {
-      el.viewer3dCrosshair.classList.toggle('hidden', !(viewer3dLocked && viewer3dMode === 'fpv'));
+      el.viewer3dCrosshair.classList.toggle('hidden', !(viewer3dLocked && viewer3dMode === 'game' && viewer3dPerspective === 'fpv'));
     }
     if (el.viewer3dLockBanner) {
-      el.viewer3dLockBanner.classList.toggle('hidden', !(viewer3dLocked && viewer3dMode === 'fpv'));
+      el.viewer3dLockBanner.classList.toggle('hidden', !(viewer3dLocked && canLock));
     }
   }
 
   function updateViewer3DModeUI() {
-    if (el.btn3dModeOrbit) el.btn3dModeOrbit.classList.toggle('is-active', viewer3dMode === 'orbit');
-    if (el.btn3dModeFpv) el.btn3dModeFpv.classList.toggle('is-active', viewer3dMode === 'fpv');
+    const isOrbit = viewer3dMode === 'orbit';
+    const isTour = viewer3dMode === 'tour';
+    const isGame = viewer3dMode === 'game';
+    if (el.btn3dModeOrbit) el.btn3dModeOrbit.classList.toggle('is-active', isOrbit);
+    if (el.btn3dModeTour) el.btn3dModeTour.classList.toggle('is-active', isTour);
+    if (el.btn3dModeGame) el.btn3dModeGame.classList.toggle('is-active', isGame);
+    if (el.btn3dPerspective) {
+      el.btn3dPerspective.classList.toggle('hidden', !isGame);
+      el.btn3dPerspective.classList.toggle('pf-3d-persp-tpv', viewer3dPerspective === 'tpv');
+      el.btn3dPerspective.textContent = viewer3dPerspective === 'tpv' ? '3ª Persona (C)' : '1ª Persona (C)';
+    }
+    if (el.viewer3dTourControls) el.viewer3dTourControls.classList.toggle('hidden', isGame);
+    if (el.viewer3dGameControls) el.viewer3dGameControls.classList.toggle('hidden', !isGame);
     if (el.viewer3dHint) {
-      el.viewer3dHint.textContent = viewer3dMode === 'fpv'
-        ? 'WASD caminar · Shift correr · Espacio Play · R reiniciar · Rueda/+/- vel · M radar · ESC liberar'
-        : 'Arrastra para rotar · Clic inspeccionar · Doble clic enfocar · Rueda zoom · V FPV · M mapa';
+      if (isGame) {
+        el.viewer3dHint.textContent = 'WASD mover · Shift correr · Espacio saltar · C 1ª/3ª persona · R reiniciar · M radar · ESC liberar';
+      } else if (isTour) {
+        el.viewer3dHint.textContent = 'Recorrido guiado · Espacio Play/Pausa · Barra de progreso · R reiniciar · V modo · Rueda/+/- vel';
+      } else {
+        el.viewer3dHint.textContent = 'Arrastra para rotar · Clic inspeccionar · Doble clic enfocar · Rueda zoom · V cambiar modo · M mapa';
+      }
     }
     if (el.btn3dMinimapMode && viewer3dCtrl) {
       el.btn3dMinimapMode.textContent = viewer3dCtrl.getMinimapMode() === 'radar' ? 'Radar (M)' : 'Mapa (M)';
@@ -2553,6 +2583,7 @@
       trace,
       meta,
     });
+    viewer3dCtrl.setGamePerspective(viewer3dPerspective);
     updateViewer3DSpeedUI(viewer3dSpeed);
     viewer3dCtrl.setCameraMode(viewer3dMode);
     updateViewer3DModeUI();
@@ -2607,17 +2638,24 @@
           if (collected > 0 && AUDIO && typeof AUDIO.orb3d === 'function') AUDIO.orb3d(collected, total);
           updateViewer3DHud();
         },
-        onGoalReached: ({ collectedOrbs, totalOrbs }) => {
+        onGoalReached: ({ collectedOrbs, totalOrbs, mode }) => {
           if (AUDIO && typeof AUDIO.goal3d === 'function') AUDIO.goal3d();
           if (el.viewer3dGoalText) {
+            const label = mode === 'game' ? '¡Llegaste a la meta jugando!' : 'Recorrido completado hasta la meta.';
             el.viewer3dGoalText.textContent = totalOrbs > 0
-              ? `Nodos de energía recogidos: ${collectedOrbs} / ${totalOrbs}`
-              : 'Recorrido completado hasta la meta.';
+              ? `${label} Nodos de energía: ${collectedOrbs} / ${totalOrbs}`
+              : label;
           }
           if (el.viewer3dGoalBanner) el.viewer3dGoalBanner.classList.remove('hidden');
         },
         onWallBump: () => {
           if (AUDIO && typeof AUDIO.bump3d === 'function') AUDIO.bump3d();
+        },
+        onJump: () => {
+          if (AUDIO && typeof AUDIO.jump3d === 'function') AUDIO.jump3d();
+        },
+        onLand: () => {
+          if (AUDIO && typeof AUDIO.land3d === 'function') AUDIO.land3d();
         },
         onCellPick: ({ r, c, cellVal, visited }) => {
           const tName = cellVal === 1 ? 'Muro' : (cellVal === 2 ? 'Lodo' : (cellVal === 3 ? 'Arena' : (cellVal === 4 ? 'Pantano' : 'Libre')));
@@ -2700,16 +2738,53 @@
         if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
       });
     }
-    if (el.btn3dModeFpv) {
-      el.btn3dModeFpv.addEventListener('click', () => {
-        viewer3dMode = 'fpv';
+    if (el.btn3dModeTour) {
+      el.btn3dModeTour.addEventListener('click', () => {
+        viewer3dMode = 'tour';
         hideViewer3DGoalBanner();
         if (viewer3dCtrl) {
-          viewer3dCtrl.setPlaying(false);
-          viewer3dCtrl.setCameraMode('fpv');
+          viewer3dCtrl.setCameraMode('tour');
+          if (viewer3dLastTotal > 1) viewer3dCtrl.setPlaying(true);
         }
         updateViewer3DModeUI();
         if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+      });
+    }
+    if (el.btn3dModeGame) {
+      el.btn3dModeGame.addEventListener('click', () => {
+        viewer3dMode = 'game';
+        hideViewer3DGoalBanner();
+        if (viewer3dCtrl) {
+          viewer3dCtrl.setPlaying(false);
+          viewer3dCtrl.setCameraMode('game');
+          viewer3dCtrl.setMinimapMode('radar');
+        }
+        updateViewer3DModeUI();
+        if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+      });
+    }
+    if (el.btn3dPerspective) {
+      el.btn3dPerspective.addEventListener('click', () => {
+        if (!viewer3dCtrl || viewer3dMode !== 'game') return;
+        viewer3dPerspective = viewer3dCtrl.toggleGamePerspective();
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dGameRestart) {
+      el.btn3dGameRestart.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        hideViewer3DGoalBanner();
+        viewer3dMode = 'game';
+        viewer3dCtrl.startGameFromBeginning();
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dGameJump) {
+      el.btn3dGameJump.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        viewer3dCtrl.triggerJump();
       });
     }
     if (el.btn3dMinimapMode) {
@@ -2722,7 +2797,7 @@
     }
     if (el.btn3dLock) {
       el.btn3dLock.addEventListener('click', () => {
-        if (!viewer3dCtrl || viewer3dMode !== 'fpv') return;
+        if (!viewer3dCtrl || (viewer3dMode !== 'game' && viewer3dMode !== 'tour')) return;
         if (viewer3dCtrl.isPointerLocked()) viewer3dCtrl.exitPointerLock();
         else viewer3dCtrl.requestPointerLock();
       });
@@ -2769,14 +2844,22 @@
         AUDIO.click();
       });
     }
-    if (el.btn3dReplay) {
-      el.btn3dReplay.addEventListener('click', () => {
+    if (el.btn3dReplayTour) {
+      el.btn3dReplayTour.addEventListener('click', () => {
         if (!viewer3dCtrl) return;
         hideViewer3DGoalBanner();
-        viewer3dCtrl.resetOrbsAndReplay();
-        viewer3dCtrl.setCameraMode('fpv');
-        viewer3dMode = 'fpv';
-        viewer3dCtrl.setPlaying(true);
+        viewer3dMode = 'tour';
+        viewer3dCtrl.startTourFromBeginning();
+        updateViewer3DModeUI();
+        if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+      });
+    }
+    if (el.btn3dReplayGame) {
+      el.btn3dReplayGame.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        hideViewer3DGoalBanner();
+        viewer3dMode = 'game';
+        viewer3dCtrl.startGameFromBeginning();
         updateViewer3DModeUI();
         if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
       });
@@ -3205,14 +3288,27 @@
         if (e.code === 'Space' && tag !== 'BUTTON') {
           e.preventDefault();
           if (viewer3dCtrl) {
-            hideViewer3DGoalBanner();
-            viewer3dCtrl.setPlaying(!viewer3dPlaying);
+            if (viewer3dMode === 'game') {
+              viewer3dCtrl.triggerJump();
+            } else {
+              hideViewer3DGoalBanner();
+              viewer3dCtrl.setPlaying(!viewer3dPlaying);
+            }
           }
+        } else if (keyLower === 'c' && viewer3dCtrl && viewer3dMode === 'game') {
+          e.preventDefault();
+          viewer3dPerspective = viewer3dCtrl.toggleGamePerspective();
+          updateViewer3DModeUI();
+          AUDIO.click();
         } else if (keyLower === 'r' && viewer3dCtrl) {
           e.preventDefault();
           hideViewer3DGoalBanner();
-          viewer3dCtrl.resetOrbsAndReplay();
-          viewer3dCtrl.setPlaying(false);
+          if (viewer3dMode === 'game') {
+            viewer3dCtrl.startGameFromBeginning();
+          } else {
+            viewer3dCtrl.resetOrbsAndReplay();
+            viewer3dCtrl.setPlaying(false);
+          }
           AUDIO.click();
         } else if (keyLower === 'm' && viewer3dCtrl) {
           e.preventDefault();
@@ -3221,10 +3317,19 @@
           AUDIO.click();
         } else if (keyLower === 'v' && viewer3dCtrl) {
           e.preventDefault();
-          viewer3dMode = viewer3dMode === 'fpv' ? 'orbit' : 'fpv';
+          viewer3dMode = viewer3dMode === 'orbit' ? 'tour' : (viewer3dMode === 'tour' ? 'game' : 'orbit');
           hideViewer3DGoalBanner();
-          viewer3dCtrl.setPlaying(false);
-          viewer3dCtrl.setCameraMode(viewer3dMode);
+          if (viewer3dMode === 'tour') {
+            viewer3dCtrl.setCameraMode('tour');
+            if (viewer3dLastTotal > 1) viewer3dCtrl.setPlaying(true);
+          } else if (viewer3dMode === 'game') {
+            viewer3dCtrl.setPlaying(false);
+            viewer3dCtrl.setCameraMode('game');
+            viewer3dCtrl.setMinimapMode('radar');
+          } else {
+            viewer3dCtrl.setPlaying(false);
+            viewer3dCtrl.setCameraMode('orbit');
+          }
           updateViewer3DModeUI();
           if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
         } else if (keyLower === 'o' && viewer3dCtrl) {

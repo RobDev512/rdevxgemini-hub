@@ -137,5 +137,12 @@ window.PATH_AUDIO = (function () {
       lastBump3dAt = now;
       tone(110, 0.08, 'square', 0.025, 0, 65);
     },
+    jump3d() {
+      tone(240, 0.11, 'triangle', 0.045, 0, 480);
+      tone(320, 0.09, 'sine', 0.025, 0.02, 560);
+    },
+    land3d() {
+      tone(140, 0.07, 'triangle', 0.036, 0, 85);
+    },
   };
 })();

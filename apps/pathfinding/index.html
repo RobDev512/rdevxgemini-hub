@@ -443,8 +443,8 @@
         </div>
 
         <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5 text-xs">
-          <p class="text-[11px] font-black uppercase tracking-wider text-cyan-300">Visor 3D (Orbital y Primera Persona)</p>
-          <p>Pulsa el icono de <strong>cubo 3D</strong> en la barra superior para recorrer tu laberinto actual (cuadrado o hexagonal) en <strong>modo Orbital</strong> (arrastrar para rotar, rueda para zoom, Shift+arrastre para mover) o en <strong>Primera Persona</strong> siguiendo el tubo dorado neón con <strong>Play/Pausa</strong> o caminando con <strong>WASD</strong>.</p>
+          <p class="text-[11px] font-black uppercase tracking-wider text-cyan-300">Visor 3D (Orbital, Recorrido y Juego)</p>
+          <p>Pulsa el icono de <strong>cubo 3D</strong> en la barra superior para abrir tres modos separados: <strong>Orbital</strong> (arrastrar para rotar, rueda para zoom, Shift+arrastre para mover), <strong>Recorrido</strong> (video guiado por el tubo dorado con Play/Pausa y control de progreso) y <strong>Juego</strong> (exploración libre con <strong>WASD</strong>, <strong>Shift</strong> para correr, <strong>Espacio</strong> para saltar, tecla <strong>C</strong> para alternar <strong>1ª / 3ª Persona</strong> y colisiones deslizantes suaves).</p>
         </div>
       </div>
 
@@ -530,7 +530,7 @@
   </div>
 
   <!-- =========================================================================
-       MODAL SEGURA: VISOR 3D ORBITAL Y PRIMERA PERSONA (v2.0)
+       MODAL SEGURA: VISOR 3D ORBITAL, RECORRIDO Y JUEGO (v2.0)
        ========================================================================= -->
   <div id="viewer3d-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-2.5 sm:p-5 bg-slate-950/90 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="viewer3d-title">
     <div class="glass-card animate-pop-in w-full max-w-6xl h-[88dvh] rounded-3xl p-3.5 sm:p-5 relative overflow-hidden shadow-2xl border border-cyan-400/40 flex flex-col gap-3">
@@ -541,13 +541,15 @@
           <h2 id="viewer3d-title" class="text-base sm:text-lg font-black text-white">Visor 3D de Laberintos</h2>
           <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de cámara 3D">
             <button id="btn-3d-mode-orbit" type="button" class="pf-3d-mode-btn is-active">Orbital</button>
-            <button id="btn-3d-mode-fpv" type="button" class="pf-3d-mode-btn">Primera Persona</button>
+            <button id="btn-3d-mode-tour" type="button" class="pf-3d-mode-btn">Recorrido</button>
+            <button id="btn-3d-mode-game" type="button" class="pf-3d-mode-btn">Juego</button>
           </div>
+          <button id="btn-3d-perspective" type="button" class="hidden px-2.5 py-1.5 rounded-xl border border-sky-400/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 text-[11px] font-bold transition" title="Cambiar entre 1ª y 3ª Persona (tecla C)">1ª Persona (C)</button>
           <div id="viewer3d-algo-tabs" class="flex flex-wrap items-center gap-1"></div>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <button id="btn-3d-lock" type="button" class="hidden px-2.5 py-1.5 rounded-xl border border-violet-400/45 bg-violet-500/15 hover:bg-violet-500/25 text-violet-100 text-[11px] font-bold transition" title="Fijar cámara al cursor en Primera Persona (pulsa ESC para salir)">Fijar cursor</button>
+          <button id="btn-3d-lock" type="button" class="hidden px-2.5 py-1.5 rounded-xl border border-violet-400/45 bg-violet-500/15 hover:bg-violet-500/25 text-violet-100 text-[11px] font-bold transition" title="Fijar cámara al cursor en modo Juego (pulsa ESC para salir)">Fijar cursor</button>
           <button id="btn-3d-visited" type="button" class="px-2.5 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 text-[11px] font-bold transition" title="Mostrar u ocultar onda explorada">Onda</button>
           <button id="btn-3d-reset-cam" type="button" class="px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px] font-bold transition" title="Centrar cámara">Centrar</button>
           <button id="btn-3d-shot" type="button" class="px-2.5 py-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-[11px] font-bold transition" title="Guardar captura PNG del visor 3D">PNG 3D</button>
@@ -569,7 +571,10 @@
         <div id="viewer3d-goal-banner" class="pf-3d-goal-banner hidden">
           <p class="text-sm font-black text-yellow-300">Meta alcanzada</p>
           <p id="viewer3d-goal-text" class="text-[11px] text-slate-200"></p>
-          <button id="btn-3d-replay" type="button" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black text-xs transition active:scale-95">Recorrer de nuevo</button>
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+            <button id="btn-3d-replay-tour" type="button" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 text-slate-950 font-black text-xs transition active:scale-95">Ver recorrido (Video)</button>
+            <button id="btn-3d-replay-game" type="button" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black text-xs transition active:scale-95">Jugar de nuevo</button>
+          </div>
         </div>
         <div id="viewer3d-hint" class="pf-3d-hint">Arrastra para rotar · Clic para inspeccionar · Doble clic para enfocar · Rueda para zoom</div>
         <div id="viewer3d-fallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950/90 space-y-2">
@@ -579,10 +584,17 @@
       </div>
 
       <div id="viewer3d-fpv-bar" class="flex flex-wrap items-center gap-2.5 px-3 py-2 rounded-2xl bg-slate-950/80 border border-slate-800 relative z-20">
-        <button id="btn-3d-play" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black text-xs transition active:scale-95 shrink-0">Play</button>
-        <button id="btn-3d-restart" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition shrink-0">Reiniciar</button>
-        <input id="viewer3d-progress" type="range" min="0" max="1000" value="0" class="pf-3d-range flex-1 min-w-[120px]" aria-label="Progreso del recorrido 3D" />
-        <span id="viewer3d-step-label" class="text-[11px] font-bold text-slate-300 tabular-nums shrink-0">0% · Paso 0/0</span>
+        <div id="viewer3d-tour-controls" class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[200px]">
+          <button id="btn-3d-play" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black text-xs transition active:scale-95 shrink-0">Play</button>
+          <button id="btn-3d-restart" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition shrink-0">Reiniciar</button>
+          <input id="viewer3d-progress" type="range" min="0" max="1000" value="0" class="pf-3d-range flex-1 min-w-[120px]" aria-label="Progreso del recorrido 3D" />
+          <span id="viewer3d-step-label" class="text-[11px] font-bold text-slate-300 tabular-nums shrink-0">0% · Paso 0/0</span>
+        </div>
+        <div id="viewer3d-game-controls" class="hidden flex flex-wrap items-center gap-2.5 flex-1 min-w-[200px]">
+          <button id="btn-3d-game-restart" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition active:scale-95 shrink-0">Reiniciar (R)</button>
+          <button id="btn-3d-game-jump" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 text-slate-950 font-black text-xs transition active:scale-95 shrink-0">Saltar (Espacio)</button>
+          <span class="text-[11px] font-semibold text-slate-300">WASD mover · Shift correr · C 1ª/3ª persona</span>
+        </div>
         <div class="pf-dropdown shrink-0" data-dd="3d-speed">
           <button id="dd-3d-speed-trigger" type="button" data-dd-trigger="3d-speed" class="pf-dd-trigger" aria-haspopup="dialog" aria-expanded="false">
             <span id="dd-3d-speed-label" class="tabular-nums">Vel: 1.00×</span>

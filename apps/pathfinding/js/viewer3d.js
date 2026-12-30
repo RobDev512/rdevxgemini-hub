@@ -2,8 +2,9 @@
  * =========================================================================
  * CARRERA DE ALGORITMOS EN LABERINTOS v2.0 · VISOR 3D (window.PATH_VIEWER3D)
  * - Motor Three.js r128 con InstancedMesh y geometrías suaves HD
- * - Touchpad fluido (document mousemove + smoothing), colisión física con radio
- * - Minimapa Radar local (zoom FPV) / Mapa completo HD con soporte hexagonal
+ * - 3 modos separados: Orbital, Recorrido (video) y Juego (1ª/3ª persona + salto)
+ * - Colisiones deslizantes con push-out iterativo (sin atascos en muros/esquinas)
+ * - Minimapa Radar local / Mapa completo HD con soporte hexagonal
  * - Pointer Lock (ESC libera) + auto-liberación en Meta + rueda para velocidad
  * =========================================================================
  */
@@ -214,6 +215,122 @@ window.PATH_VIEWER3D = (function () {
     return false;
   }
 
+  function resolveWallCollisions(wx, wz, grid, geometry, radius) {
+    let x = Number(wx) || 0;
+    let z = Number(wz) || 0;
+    if (!Array.isArray(grid) || !grid.length || !Array.isArray(grid[0])) {
+      return { x, z, collided: false };
+    }
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const isHex = geometry === 'hex';
+    const defaultRad = isHex ? 0.19 : 0.23;
+    const rad = typeof radius === 'number' && Number.isFinite(radius) ? Math.max(0.05, radius) : defaultRad;
+    let collided = false;
+
+    if (isHex) {
+      const centerX = ((cols - 1) * HEX_W + HEX_W * 0.5) * 0.5;
+      const centerZ = ((rows - 1) * HEX_R * 1.5) * 0.5;
+      const maxX = centerX + HEX_R * 0.65 - rad;
+      const maxZ = centerZ + HEX_R * 0.65 - rad;
+      const hitDist = HEX_R * 0.86 + rad;
+      const hitDistSq = hitDist * hitDist;
+
+      for (let pass = 0; pass < 3; pass += 1) {
+        if (x < -maxX) { x = -maxX; collided = true; }
+        else if (x > maxX) { x = maxX; collided = true; }
+        if (z < -maxZ) { z = -maxZ; collided = true; }
+        else if (z > maxZ) { z = maxZ; collided = true; }
+
+        const approxR = Math.round((z + centerZ) / (HEX_R * 1.5));
+        const approxC = Math.round((x + centerX) / HEX_W);
+        for (let dr = -2; dr <= 2; dr += 1) {
+          const r = approxR + dr;
+          if (r < 0 || r >= rows) continue;
+          for (let dc = -2; dc <= 2; dc += 1) {
+            const c = approxC + dc;
+            if (c < 0 || c >= cols || grid[r][c] !== 1) continue;
+            const wc = cellToWorld(r, c, rows, cols, 'hex');
+            const dx = x - wc.x;
+            const dz = z - wc.z;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < hitDistSq) {
+              collided = true;
+              if (dSq > 1e-10) {
+                const d = Math.sqrt(dSq);
+                const push = hitDist - d;
+                x += (dx / d) * push;
+                z += (dz / d) * push;
+              } else {
+                x += hitDist;
+              }
+            }
+          }
+        }
+      }
+      if (x < -maxX) { x = -maxX; collided = true; }
+      else if (x > maxX) { x = maxX; collided = true; }
+      if (z < -maxZ) { z = -maxZ; collided = true; }
+      else if (z > maxZ) { z = maxZ; collided = true; }
+      return { x, z, collided };
+    }
+
+    // Square grid: iterative circle-vs-AABB push-out for smooth wall sliding
+    const maxX = cols * 0.5 - rad;
+    const maxZ = rows * 0.5 - rad;
+    const wallHalf = 0.48;
+    const radSq = rad * rad;
+
+    for (let pass = 0; pass < 3; pass += 1) {
+      if (x < -maxX) { x = -maxX; collided = true; }
+      else if (x > maxX) { x = maxX; collided = true; }
+      if (z < -maxZ) { z = -maxZ; collided = true; }
+      else if (z > maxZ) { z = maxZ; collided = true; }
+
+      const approxC = Math.round(x + (cols - 1) * 0.5);
+      const approxR = Math.round(z + (rows - 1) * 0.5);
+      for (let dr = -1; dr <= 1; dr += 1) {
+        const r = approxR + dr;
+        if (r < 0 || r >= rows) continue;
+        for (let dc = -1; dc <= 1; dc += 1) {
+          const c = approxC + dc;
+          if (c < 0 || c >= cols || grid[r][c] !== 1) continue;
+          const wc = cellToWorld(r, c, rows, cols, 'square');
+          const clX = Math.max(wc.x - wallHalf, Math.min(wc.x + wallHalf, x));
+          const clZ = Math.max(wc.z - wallHalf, Math.min(wc.z + wallHalf, z));
+          const dx = x - clX;
+          const dz = z - clZ;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < radSq) {
+            collided = true;
+            if (dSq > 1e-10) {
+              const d = Math.sqrt(dSq);
+              const push = rad - d;
+              x += (dx / d) * push;
+              z += (dz / d) * push;
+            } else {
+              // Inside AABB: push out along minimum penetration axis
+              const penLeft = x - (wc.x - wallHalf);
+              const penRight = (wc.x + wallHalf) - x;
+              const penTop = z - (wc.z - wallHalf);
+              const penBottom = (wc.z + wallHalf) - z;
+              const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+              if (minPen === penLeft) x = wc.x - wallHalf - rad;
+              else if (minPen === penRight) x = wc.x + wallHalf + rad;
+              else if (minPen === penTop) z = wc.z - wallHalf - rad;
+              else z = wc.z + wallHalf + rad;
+            }
+          }
+        }
+      }
+    }
+    if (x < -maxX) { x = -maxX; collided = true; }
+    else if (x > maxX) { x = maxX; collided = true; }
+    if (z < -maxZ) { z = -maxZ; collided = true; }
+    else if (z > maxZ) { z = maxZ; collided = true; }
+    return { x, z, collided };
+  }
+
   function isSupported() {
     if (typeof window === 'undefined' || typeof window.THREE === 'undefined') return false;
     try {
@@ -273,6 +390,8 @@ window.PATH_VIEWER3D = (function () {
     let burstEffects = [];
     let ambientPoints = null;
     let explorerMesh = null;
+    let playerAvatar = null;
+    let playerShadowHalo = null;
     let selectionRing = null;
     let visitedSet = new Set();
 
@@ -285,7 +404,8 @@ window.PATH_VIEWER3D = (function () {
     // Scene state
     let currentScene = null;
     let pathWaypoints = [];
-    let cameraMode = 'orbit';
+    let cameraMode = 'orbit'; // 'orbit' | 'tour' | 'game'
+    let gamePerspective = 'fpv'; // 'fpv' | 'tpv'
     let minimapMode = 'full';
     let showVisited = true;
     let playing = false;
@@ -299,6 +419,13 @@ window.PATH_VIEWER3D = (function () {
     let lastCellKey = '';
     let pointerLocked = false;
     let lastClickAt = 0;
+
+    // Jump physics constants for Game mode
+    const GAME_GRAVITY = -17.5;
+    const GAME_JUMP_VEL = 6.4;
+    let playerY = 0;
+    let playerVy = 0;
+    let playerGrounded = true;
 
     // Orbit camera state
     const orbit = {
@@ -350,6 +477,8 @@ window.PATH_VIEWER3D = (function () {
       burstEffects = [];
       ambientPoints = null;
       explorerMesh = null;
+      playerAvatar = null;
+      playerShadowHalo = null;
       selectionRing = null;
       visitedSet = new Set();
     }
@@ -522,7 +651,21 @@ window.PATH_VIEWER3D = (function () {
         spawnBurst(g.x, 1.0, g.z, 0xfacc15, 28);
         spawnBurst(g.x, 1.2, g.z, 0xfb7185, 22);
       }
-      if (cb.onGoalReached) cb.onGoalReached({ collectedOrbs, totalOrbs: orbItems.length });
+      if (cb.onGoalReached) cb.onGoalReached({ collectedOrbs, totalOrbs: orbItems.length, mode: cameraMode });
+    }
+
+    function resetJumpState() {
+      playerY = 0;
+      playerVy = 0;
+      playerGrounded = true;
+    }
+
+    function triggerJump() {
+      if (cameraMode !== 'game' || !playerGrounded) return false;
+      playerVy = GAME_JUMP_VEL;
+      playerGrounded = false;
+      if (cb.onJump) cb.onJump();
+      return true;
     }
 
     function resetCamera() {
@@ -963,11 +1106,66 @@ window.PATH_VIEWER3D = (function () {
         pathWaypoints = [];
       }
 
+      // Player avatar for 3rd-person Game mode
+      playerAvatar = new THREE.Group();
+      const bodyGeo = new THREE.SphereGeometry(0.22, 24, 20);
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0e7490,
+        emissiveIntensity: 0.45,
+        roughness: 0.22,
+        metalness: 0.62,
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      bodyMesh.position.y = 0.28;
+      playerAvatar.add(bodyMesh);
+
+      const ringGeo = new THREE.TorusGeometry(0.29, 0.025, 12, 32);
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xfacc15,
+        emissiveIntensity: 0.72,
+        roughness: 0.2,
+        metalness: 0.5,
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = Math.PI * 0.44;
+      ringMesh.position.y = 0.28;
+      playerAvatar.add(ringMesh);
+
+      const visorGeo = new THREE.SphereGeometry(0.11, 16, 12);
+      const visorMat = new THREE.MeshStandardMaterial({
+        color: 0xf0f9ff,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.25,
+        roughness: 0.1,
+      });
+      const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+      visorMesh.scale.set(1.32, 0.52, 0.55);
+      visorMesh.position.set(0, 0.33, -0.17);
+      playerAvatar.add(visorMesh);
+      playerAvatar.visible = false;
+      worldGroup.add(playerAvatar);
+
+      const shadowHaloGeo = new THREE.RingGeometry(0.2, 0.33, 28);
+      const shadowHaloMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.52,
+      });
+      playerShadowHalo = new THREE.Mesh(shadowHaloGeo, shadowHaloMat);
+      playerShadowHalo.rotation.x = -Math.PI / 2;
+      playerShadowHalo.position.y = 0.035;
+      playerShadowHalo.visible = false;
+      worldGroup.add(playerShadowHalo);
+
       progress = 0;
       playing = false;
       collectedOrbs = 0;
       goalTriggered = false;
       lastCellKey = '';
+      resetJumpState();
       resetCamera();
       orbit.curTarget.copy(orbit.target);
       orbit.curTheta = orbit.theta;
@@ -993,27 +1191,100 @@ window.PATH_VIEWER3D = (function () {
       fpv.pitchOffset = 0;
       fpv.targetYawOffset = 0;
       fpv.targetPitchOffset = 0;
+      resetJumpState();
       syncFpvFromProgress();
       if (cb.onOrbCollect) cb.onOrbCollect(0, orbItems.length);
       if (cb.onProgress) cb.onProgress(0, pathWaypoints.length);
       renderOnce();
     }
 
+    function normalizeMode(mode) {
+      if (mode === 'tour') return 'tour';
+      if (mode === 'game' || mode === 'fpv') return 'game';
+      return 'orbit';
+    }
+
     function setCameraMode(mode) {
-      cameraMode = mode === 'fpv' ? 'fpv' : 'orbit';
-      minimapMode = cameraMode === 'fpv' ? 'radar' : 'full';
+      const next = normalizeMode(mode);
+      const prev = cameraMode;
+      cameraMode = next;
+      minimapMode = cameraMode === 'game' ? 'radar' : 'full';
       fpv.yawOffset = 0;
       fpv.pitchOffset = 0;
       fpv.targetYawOffset = 0;
       fpv.targetPitchOffset = 0;
+      if (cameraMode !== 'game') {
+        resetJumpState();
+      }
       if (cameraMode === 'orbit' && pointerLocked) {
         exitPointerLock();
       }
-      if (cameraMode === 'fpv') {
+      if (cameraMode === 'game') {
+        playing = false;
+        if (cb.onPlayState) cb.onPlayState(false);
+        if (prev !== 'game' && (goalTriggered || progress >= 0.98) && !fpv.freeActive) {
+          startGameFromBeginning();
+          return;
+        }
+        if (prev !== 'game' && !fpv.freeActive) {
+          syncFpvFromProgress();
+        }
+      } else if (cameraMode === 'tour') {
         fpv.freeActive = false;
         syncFpvFromProgress();
       }
       renderOnce();
+    }
+
+    function startTourFromBeginning() {
+      resetOrbsAndReplay();
+      cameraMode = 'tour';
+      minimapMode = 'full';
+      fpv.freeActive = false;
+      if (pathWaypoints.length > 1) {
+        playing = true;
+      } else {
+        playing = false;
+      }
+      if (cb.onPlayState) cb.onPlayState(playing);
+      renderOnce();
+    }
+
+    function startGameFromBeginning() {
+      resetOrbsAndReplay();
+      cameraMode = 'game';
+      minimapMode = 'radar';
+      playing = false;
+      fpv.freeActive = true;
+      resetJumpState();
+      if (currentScene && currentScene.start) {
+        const sw = cellToWorld(currentScene.start.r, currentScene.start.c, currentScene.rows, currentScene.cols, currentScene.geometry);
+        fpv.pos.set(sw.x, 0.72, sw.z);
+        if (pathWaypoints.length > 1) {
+          const pose = samplePathPose(pathWaypoints, 0);
+          fpv.yaw = Math.atan2(-pose.dx, -pose.dz);
+        } else {
+          fpv.yaw = 0;
+        }
+        explorerLight.position.set(fpv.pos.x, 1.35, fpv.pos.z);
+      }
+      if (cb.onPlayState) cb.onPlayState(false);
+      renderOnce();
+    }
+
+    function setGamePerspective(persp) {
+      gamePerspective = persp === 'tpv' ? 'tpv' : 'fpv';
+      renderOnce();
+    }
+
+    function toggleGamePerspective() {
+      gamePerspective = gamePerspective === 'tpv' ? 'fpv' : 'tpv';
+      renderOnce();
+      return gamePerspective;
+    }
+
+    function getGamePerspective() {
+      return gamePerspective;
     }
 
     function setMinimapMode(mode) {
@@ -1062,7 +1333,7 @@ window.PATH_VIEWER3D = (function () {
     }
 
     function requestPointerLock() {
-      if (cameraMode !== 'fpv') return;
+      if (cameraMode !== 'game' && cameraMode !== 'tour') return;
       if (canvasEl && typeof canvasEl.requestPointerLock === 'function') {
         try {
           const p = canvasEl.requestPointerLock();
@@ -1126,8 +1397,8 @@ window.PATH_VIEWER3D = (function () {
         b.mat.opacity = Math.max(0, 1 - b.age / b.life);
       }
 
-      // Auto-play traversal
-      if (playing && pathWaypoints.length > 1) {
+      // Auto-play traversal (Tour & Orbit preview only; never in Game mode)
+      if (playing && pathWaypoints.length > 1 && cameraMode !== 'game') {
         const durationSec = Math.max(3.5, Math.min(22, pathWaypoints.length * 0.24));
         progress += (dt * speedMult) / durationSec;
         if (progress >= 1) {
@@ -1146,15 +1417,24 @@ window.PATH_VIEWER3D = (function () {
         if (cb.onProgress) cb.onProgress(progress, pathWaypoints.length);
       }
 
-      // Manual WASD + Shift sprint in FPV with radius wall collision (no clipping)
-      if (cameraMode === 'fpv' && currentScene && keysDown.size > 0) {
+      // Vertical jump physics in Game mode
+      if (cameraMode === 'game' && !playerGrounded && dt > 0) {
+        playerVy += GAME_GRAVITY * dt;
+        playerY += playerVy * dt;
+        if (playerY <= 0) {
+          const hitHard = playerVy < -0.5;
+          playerY = 0;
+          playerVy = 0;
+          playerGrounded = true;
+          if (hitHard && cb.onLand) cb.onLand();
+        }
+      }
+
+      // Manual WASD + Shift sprint in Game mode with smooth push-out sliding collisions
+      if (cameraMode === 'game' && currentScene && keysDown.size > 0) {
         const hasMove = keysDown.has('w') || keysDown.has('s') || keysDown.has('a') || keysDown.has('d')
           || keysDown.has('arrowup') || keysDown.has('arrowdown') || keysDown.has('arrowleft') || keysDown.has('arrowright');
         if (hasMove) {
-          if (playing) {
-            playing = false;
-            if (cb.onPlayState) cb.onPlayState(false);
-          }
           const sprint = keysDown.has('shift') ? 1.7 : 1.0;
           const moveSpd = 5.0 * sprint * Math.min(2.6, Math.max(0.45, speedMult)) * dt;
           const yawTotal = fpv.yaw + fpv.yawOffset;
@@ -1171,16 +1451,15 @@ window.PATH_VIEWER3D = (function () {
           const len = Math.hypot(mx, mz);
           if (len > 0) {
             fpv.freeActive = true;
-            const colRad = currentScene.geometry === 'hex' ? 0.24 : 0.28;
-            const nx = fpv.pos.x + (mx / len) * moveSpd;
-            const nz = fpv.pos.z + (mz / len) * moveSpd;
-            let bumped = false;
-            if (!hasWallCollision(nx, fpv.pos.z, currentScene.grid, currentScene.geometry, colRad)) fpv.pos.x = nx;
-            else bumped = true;
-            if (!hasWallCollision(fpv.pos.x, nz, currentScene.grid, currentScene.geometry, colRad)) fpv.pos.z = nz;
-            else bumped = true;
-            if (bumped && cb.onWallBump) cb.onWallBump();
-            explorerLight.position.set(fpv.pos.x, 1.35, fpv.pos.z);
+            const colRad = currentScene.geometry === 'hex' ? 0.19 : 0.23;
+            const targetX = fpv.pos.x + (mx / len) * moveSpd;
+            const targetZ = fpv.pos.z + (mz / len) * moveSpd;
+            const resolved = resolveWallCollisions(targetX, targetZ, currentScene.grid, currentScene.geometry, colRad);
+            const movedDist = Math.hypot(resolved.x - fpv.pos.x, resolved.z - fpv.pos.z);
+            fpv.pos.x = resolved.x;
+            fpv.pos.z = resolved.z;
+            if (resolved.collided && movedDist < moveSpd * 0.2 && cb.onWallBump) cb.onWallBump();
+            explorerLight.position.set(fpv.pos.x, 1.35 + playerY, fpv.pos.z);
             checkOrbCollection(fpv.pos.x, fpv.pos.z);
             notifyCellStep(fpv.pos.x, fpv.pos.z);
           }
@@ -1191,6 +1470,28 @@ window.PATH_VIEWER3D = (function () {
       const lookLerp = dt > 0 ? Math.min(1, dt * 24) : 1;
       fpv.yawOffset += (fpv.targetYawOffset - fpv.yawOffset) * lookLerp;
       fpv.pitchOffset += (fpv.targetPitchOffset - fpv.pitchOffset) * lookLerp;
+
+      if (explorerMesh) {
+        explorerMesh.visible = cameraMode !== 'game';
+      }
+      const showAvatar = cameraMode === 'game' && gamePerspective === 'tpv';
+      const yawTotal = fpv.yaw + fpv.yawOffset;
+      if (playerAvatar) {
+        playerAvatar.visible = showAvatar;
+        if (showAvatar) {
+          playerAvatar.position.set(fpv.pos.x, playerY, fpv.pos.z);
+          playerAvatar.rotation.y = yawTotal;
+        }
+      }
+      if (playerShadowHalo) {
+        playerShadowHalo.visible = showAvatar;
+        if (showAvatar) {
+          playerShadowHalo.position.set(fpv.pos.x, 0.035, fpv.pos.z);
+          const sc = Math.max(0.55, 1 - playerY * 0.22);
+          playerShadowHalo.scale.set(sc, sc, 1);
+          playerShadowHalo.material.opacity = Math.max(0.18, 0.52 - playerY * 0.14);
+        }
+      }
 
       if (cameraMode === 'orbit') {
         const damp = dt > 0 ? Math.min(1, dt * 10) : 1;
@@ -1205,15 +1506,49 @@ window.PATH_VIEWER3D = (function () {
           orbit.curTarget.z + orbit.curRadius * sinPhi * Math.cos(orbit.curTheta)
         );
         camera.lookAt(orbit.curTarget);
+      } else if (cameraMode === 'game' && gamePerspective === 'tpv') {
+        const pitch = Math.max(-0.55, Math.min(0.55, -0.14 + fpv.pitchOffset));
+        const desiredDist = 2.6;
+        const desiredHeight = Math.max(0.65, Math.min(2.8, 1.65 - Math.sin(pitch) * 1.1));
+        const backX = Math.sin(yawTotal);
+        const backZ = Math.cos(yawTotal);
+        let safeDist = desiredDist;
+        if (currentScene) {
+          const steps = 14;
+          for (let s = 1; s <= steps; s += 1) {
+            const d = (desiredDist * s) / steps;
+            const tx = fpv.pos.x + backX * d;
+            const tz = fpv.pos.z + backZ * d;
+            if (hasWallCollision(tx, tz, currentScene.grid, currentScene.geometry, 0.18)) {
+              safeDist = Math.max(0.52, (desiredDist * (s - 1)) / steps);
+              break;
+            }
+          }
+        }
+        let camX = fpv.pos.x + backX * safeDist;
+        let camZ = fpv.pos.z + backZ * safeDist;
+        if (currentScene) {
+          const camRes = resolveWallCollisions(camX, camZ, currentScene.grid, currentScene.geometry, 0.16);
+          camX = camRes.x;
+          camZ = camRes.z;
+        }
+        camera.position.set(camX, playerY + desiredHeight, camZ);
+        camera.lookAt(
+          fpv.pos.x - Math.sin(yawTotal) * 0.48,
+          playerY + 0.56 + Math.sin(pitch) * 0.45,
+          fpv.pos.z - Math.cos(yawTotal) * 0.48
+        );
       } else {
-        const bob = (playing || (fpv.freeActive && keysDown.size > 0)) ? Math.sin(clockTime * 8.2) * 0.028 : 0;
-        const yawTotal = fpv.yaw + fpv.yawOffset;
+        const isMoving = (cameraMode === 'tour' && playing)
+          || (cameraMode === 'game' && playerGrounded && fpv.freeActive && keysDown.size > 0);
+        const bob = isMoving ? Math.sin(clockTime * 8.2) * 0.028 : 0;
+        const eyeY = fpv.pos.y + (cameraMode === 'game' ? playerY : 0) + bob;
         const pitch = Math.max(-0.62, Math.min(0.62, -0.05 + fpv.pitchOffset));
-        camera.position.set(fpv.pos.x, fpv.pos.y + bob, fpv.pos.z);
+        camera.position.set(fpv.pos.x, eyeY, fpv.pos.z);
         const lookDist = 3.6;
         camera.lookAt(
           fpv.pos.x - Math.sin(yawTotal) * Math.cos(pitch) * lookDist,
-          fpv.pos.y + bob + Math.sin(pitch) * lookDist,
+          eyeY + Math.sin(pitch) * lookDist,
           fpv.pos.z - Math.cos(yawTotal) * Math.cos(pitch) * lookDist
         );
       }
@@ -1269,7 +1604,7 @@ window.PATH_VIEWER3D = (function () {
 
     // Dedicated document mousemove listener for seamless Pointer Lock on laptop touchpads
     const onDocumentMouseMove = (e) => {
-      if (!pointerLocked || cameraMode !== 'fpv') return;
+      if (!pointerLocked || (cameraMode !== 'game' && cameraMode !== 'tour')) return;
       const mx = Math.max(-120, Math.min(120, e.movementX || 0));
       const my = Math.max(-120, Math.min(120, e.movementY || 0));
       fpv.targetYawOffset -= mx * 0.0032;
@@ -1288,7 +1623,7 @@ window.PATH_VIEWER3D = (function () {
     };
 
     const onPointerMove = (e) => {
-      if (pointerLocked && cameraMode === 'fpv') return;
+      if (pointerLocked && (cameraMode === 'game' || cameraMode === 'tour')) return;
       if (!pointerState || pointerState.id !== e.pointerId) return;
       const dx = e.clientX - pointerState.x;
       const dy = e.clientY - pointerState.y;
@@ -1314,7 +1649,7 @@ window.PATH_VIEWER3D = (function () {
 
     const onPointerUp = (e) => {
       if (pointerState && pointerState.id === e.pointerId && pointerState.moved < 5) {
-        if (cameraMode === 'fpv' && !pointerLocked) {
+        if ((cameraMode === 'game' || cameraMode === 'tour') && !pointerLocked) {
           requestPointerLock();
         } else if (cameraMode === 'orbit' && currentScene) {
           const hit = raycastCell(e.clientX, e.clientY);
@@ -1346,7 +1681,7 @@ window.PATH_VIEWER3D = (function () {
     };
 
     const onWheel = (e) => {
-      if (cameraMode === 'fpv') {
+      if (cameraMode === 'game' || cameraMode === 'tour') {
         e.preventDefault();
         if (cb.onSpeedWheel) cb.onSpeedWheel(e.deltaY < 0 ? 0.25 : -0.25);
         return;
@@ -1396,6 +1731,12 @@ window.PATH_VIEWER3D = (function () {
     return {
       loadScene,
       setCameraMode,
+      setGamePerspective,
+      toggleGamePerspective,
+      getGamePerspective,
+      triggerJump,
+      startTourFromBeginning,
+      startGameFromBeginning,
       setMinimapMode,
       toggleMinimapMode,
       getMinimapMode,
@@ -1425,5 +1766,6 @@ window.PATH_VIEWER3D = (function () {
     samplePathPose,
     clampOrbitAngles,
     hasWallCollision,
+    resolveWallCollisions,
   };
 })();
