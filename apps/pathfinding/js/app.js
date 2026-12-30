@@ -132,6 +132,7 @@
     viewer3dCrosshair: document.getElementById('viewer3d-crosshair'),
     viewer3dLockBanner: document.getElementById('viewer3d-lock-banner'),
     viewer3dMinimap: document.getElementById('viewer3d-minimap'),
+    btn3dMinimapMode: document.getElementById('btn-3d-minimap-mode'),
     viewer3dGoalBanner: document.getElementById('viewer3d-goal-banner'),
     viewer3dGoalText: document.getElementById('viewer3d-goal-text'),
     btn3dReplay: document.getElementById('btn-3d-replay'),
@@ -2474,8 +2475,11 @@
     if (el.btn3dModeFpv) el.btn3dModeFpv.classList.toggle('is-active', viewer3dMode === 'fpv');
     if (el.viewer3dHint) {
       el.viewer3dHint.textContent = viewer3dMode === 'fpv'
-        ? 'Clic para fijar cursor (ESC libera) · WASD + Shift para caminar · Play/Pausa para recorrer'
-        : 'Arrastra para rotar · Clic para inspeccionar · Doble clic para enfocar · Rueda para zoom';
+        ? 'WASD caminar · Shift correr · Espacio Play · R reiniciar · Rueda/+/- vel · M radar · ESC liberar'
+        : 'Arrastra para rotar · Clic inspeccionar · Doble clic enfocar · Rueda zoom · V FPV · M mapa';
+    }
+    if (el.btn3dMinimapMode && viewer3dCtrl) {
+      el.btn3dMinimapMode.textContent = viewer3dCtrl.getMinimapMode() === 'radar' ? 'Radar (M)' : 'Mapa (M)';
     }
     if (el.btn3dVisited) {
       el.btn3dVisited.className = viewer3dShowVisited
@@ -2627,6 +2631,9 @@
           if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
           updateViewer3DLockUI();
         },
+        onSpeedWheel: (delta) => {
+          updateViewer3DSpeedUI(viewer3dSpeed + delta);
+        },
       });
     }
 
@@ -2698,11 +2705,19 @@
         viewer3dMode = 'fpv';
         hideViewer3DGoalBanner();
         if (viewer3dCtrl) {
+          viewer3dCtrl.setPlaying(false);
           viewer3dCtrl.setCameraMode('fpv');
-          if (viewer3dLastTotal > 1) viewer3dCtrl.setPlaying(true);
         }
         updateViewer3DModeUI();
         if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+      });
+    }
+    if (el.btn3dMinimapMode) {
+      el.btn3dMinimapMode.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        viewer3dCtrl.toggleMinimapMode();
+        updateViewer3DModeUI();
+        AUDIO.click();
       });
     }
     if (el.btn3dLock) {
@@ -3186,9 +3201,48 @@
       if (editing) return;
 
       if (viewer3dOpen) {
+        const keyLower = e.key.toLowerCase();
         if (e.code === 'Space' && tag !== 'BUTTON') {
           e.preventDefault();
-          if (viewer3dCtrl) viewer3dCtrl.setPlaying(!viewer3dPlaying);
+          if (viewer3dCtrl) {
+            hideViewer3DGoalBanner();
+            viewer3dCtrl.setPlaying(!viewer3dPlaying);
+          }
+        } else if (keyLower === 'r' && viewer3dCtrl) {
+          e.preventDefault();
+          hideViewer3DGoalBanner();
+          viewer3dCtrl.resetOrbsAndReplay();
+          viewer3dCtrl.setPlaying(false);
+          AUDIO.click();
+        } else if (keyLower === 'm' && viewer3dCtrl) {
+          e.preventDefault();
+          viewer3dCtrl.toggleMinimapMode();
+          updateViewer3DModeUI();
+          AUDIO.click();
+        } else if (keyLower === 'v' && viewer3dCtrl) {
+          e.preventDefault();
+          viewer3dMode = viewer3dMode === 'fpv' ? 'orbit' : 'fpv';
+          hideViewer3DGoalBanner();
+          viewer3dCtrl.setPlaying(false);
+          viewer3dCtrl.setCameraMode(viewer3dMode);
+          updateViewer3DModeUI();
+          if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+        } else if (keyLower === 'o' && viewer3dCtrl) {
+          e.preventDefault();
+          viewer3dShowVisited = !viewer3dShowVisited;
+          viewer3dCtrl.setShowVisited(viewer3dShowVisited);
+          updateViewer3DModeUI();
+          AUDIO.click();
+        } else if (e.key === '+' || e.key === '=' || e.key === ']') {
+          e.preventDefault();
+          updateViewer3DSpeedUI(viewer3dSpeed + 0.25);
+        } else if (e.key === '-' || e.key === '_' || e.key === '[') {
+          e.preventDefault();
+          updateViewer3DSpeedUI(viewer3dSpeed - 0.25);
+        } else if (e.key >= '1' && e.key <= '6') {
+          const presets = [0.25, 0.5, 1, 2, 3.5, 5];
+          updateViewer3DSpeedUI(presets[Number(e.key) - 1]);
+          AUDIO.click();
         }
         return;
       }

@@ -562,7 +562,10 @@
         <div id="viewer3d-hud" class="pf-3d-hud"></div>
         <div id="viewer3d-lock-banner" class="pf-3d-lock-banner hidden">Cámara fija al cursor · Pulsa <strong>ESC</strong> para liberar</div>
         <div id="viewer3d-crosshair" class="pf-3d-crosshair hidden" aria-hidden="true"></div>
-        <canvas id="viewer3d-minimap" class="pf-3d-minimap" width="144" height="100"></canvas>
+        <div class="pf-3d-minimap-wrap">
+          <button id="btn-3d-minimap-mode" type="button" class="pf-3d-minimap-toggle" title="Cambiar entre Radar cercano y Mapa completo (tecla M)">Radar (M)</button>
+          <canvas id="viewer3d-minimap" class="pf-3d-minimap"></canvas>
+        </div>
         <div id="viewer3d-goal-banner" class="pf-3d-goal-banner hidden">
           <p class="text-sm font-black text-yellow-300">Meta alcanzada</p>
           <p id="viewer3d-goal-text" class="text-[11px] text-slate-200"></p>
