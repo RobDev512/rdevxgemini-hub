@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.5 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v2.0 · APP PRINCIPAL
+ * - Visor 3D (Three.js): cámara orbital y recorrido en primera persona (FPV)
  * - Modo paso a paso con explicación de cola/pila e inspección de f(n)=g(n)+h(n)
  * - Estadísticas avanzadas: tiempo real (ms), memoria de cola y factor de ramificación
  * - Galería de 8 retos, enlaces directos (#rdev) con RLE y exportar/importar JSON
@@ -19,6 +20,7 @@
   const ALGO = window.PATH_ALGO;
   const AUDIO = window.PATH_AUDIO;
   const SHARE = window.PATH_SHARE;
+  const VIEWER3D = window.PATH_VIEWER3D;
 
   const SPEED_CONFIG = {
     slow: { stepsPerFrame: 1, intervalMs: 65 },
@@ -87,6 +89,14 @@
   let inspectorAlgoId = null;
   let inspectorShowF = true;
   let hoveredCellInfo = null;
+  let viewer3dCtrl = null;
+  let viewer3dOpen = false;
+  let viewer3dAlgoId = null;
+  let viewer3dMode = 'orbit';
+  let viewer3dShowVisited = true;
+  let viewer3dSpeed = 1;
+  let viewer3dPlaying = false;
+  let viewer3dLastTotal = 0;
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -95,6 +105,23 @@
     runLabel: document.getElementById('run-label'),
     btnStep: document.getElementById('btn-step'),
     btnInspector: document.getElementById('btn-inspector'),
+    btnViewer3d: document.getElementById('btn-viewer-3d'),
+    viewer3dModal: document.getElementById('viewer3d-modal'),
+    viewer3dCloseX: document.getElementById('viewer3d-close-x'),
+    viewer3dCanvas: document.getElementById('viewer3d-canvas'),
+    viewer3dFallback: document.getElementById('viewer3d-fallback'),
+    viewer3dAlgoTabs: document.getElementById('viewer3d-algo-tabs'),
+    viewer3dHud: document.getElementById('viewer3d-hud'),
+    viewer3dHint: document.getElementById('viewer3d-hint'),
+    viewer3dProgress: document.getElementById('viewer3d-progress'),
+    viewer3dStepLabel: document.getElementById('viewer3d-step-label'),
+    btn3dModeOrbit: document.getElementById('btn-3d-mode-orbit'),
+    btn3dModeFpv: document.getElementById('btn-3d-mode-fpv'),
+    btn3dVisited: document.getElementById('btn-3d-visited'),
+    btn3dResetCam: document.getElementById('btn-3d-reset-cam'),
+    btn3dShot: document.getElementById('btn-3d-shot'),
+    btn3dPlay: document.getElementById('btn-3d-play'),
+    btn3dRestart: document.getElementById('btn-3d-restart'),
     btnClearPath: document.getElementById('btn-clear-path'),
     btnClearAll: document.getElementById('btn-clear-all'),
     btnExportPng: document.getElementById('btn-export-png'),
@@ -2105,7 +2132,7 @@
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos v1.5 · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v2.0 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
     const subGeom = state.geometry === 'hex'
@@ -2150,7 +2177,7 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-v1.5-rdev.png';
+    link.download = 'carrera-laberintos-v2.0-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();
@@ -2379,6 +2406,145 @@
     el.challengesModal.classList.remove('flex');
   }
 
+  function updateViewer3DModeUI() {
+    if (el.btn3dModeOrbit) el.btn3dModeOrbit.classList.toggle('is-active', viewer3dMode === 'orbit');
+    if (el.btn3dModeFpv) el.btn3dModeFpv.classList.toggle('is-active', viewer3dMode === 'fpv');
+    if (el.viewer3dHint) {
+      el.viewer3dHint.textContent = viewer3dMode === 'fpv'
+        ? 'Arrastra para mirar · Play/Pausa para recorrer · WASD en pausa'
+        : 'Arrastra para rotar · Rueda para zoom · Shift+arrastre para mover';
+    }
+    if (el.btn3dVisited) {
+      el.btn3dVisited.className = viewer3dShowVisited
+        ? 'px-2.5 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 text-[11px] font-bold transition'
+        : 'px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 text-[11px] font-bold transition';
+    }
+  }
+
+  function updateViewer3DPlayUI() {
+    if (el.btn3dPlay) {
+      el.btn3dPlay.textContent = viewer3dPlaying ? 'Pausa' : 'Play';
+    }
+  }
+
+  function renderViewer3DAlgoTabs() {
+    if (!el.viewer3dAlgoTabs) return;
+    const algos = getActiveAlgos();
+    if (algos.length <= 1) {
+      el.viewer3dAlgoTabs.innerHTML = '';
+      return;
+    }
+    el.viewer3dAlgoTabs.innerHTML = algos.map((id) => {
+      const m = ALGO.ALGO_META[id];
+      const active = id === viewer3dAlgoId;
+      return `<button type="button" data-3d-algo="${id}" class="pf-insp-tab${active ? ' is-active' : ''}"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.short)}</button>`;
+    }).join('');
+  }
+
+  function loadActiveAlgoInto3D() {
+    if (!viewer3dCtrl || !viewer3dOpen) return;
+    const algos = getActiveAlgos();
+    if (!viewer3dAlgoId || !algos.includes(viewer3dAlgoId)) {
+      viewer3dAlgoId = algos[0] || 'astar';
+    }
+    renderViewer3DAlgoTabs();
+    const racer = sim.racers.find((r) => r.algoId === viewer3dAlgoId);
+    const trace = (racer && racer.trace)
+      ? racer.trace
+      : ALGO.computeTrace(
+          viewer3dAlgoId,
+          state.grid,
+          state.start,
+          state.goal,
+          state.allowDiagonals,
+          state.geometry,
+          { checkpoints: state.checkpoints, terrainCosts: state.terrainCosts }
+        );
+    const meta = ALGO.ALGO_META[viewer3dAlgoId] || ALGO.ALGO_META.astar;
+    viewer3dLastTotal = trace.found ? trace.path.length : 0;
+
+    viewer3dCtrl.setShowVisited(viewer3dShowVisited);
+    viewer3dCtrl.loadScene({
+      grid: state.grid,
+      rows: state.rows,
+      cols: state.cols,
+      geometry: state.geometry,
+      start: state.start,
+      goal: state.goal,
+      checkpoints: state.checkpoints,
+      trace,
+      meta,
+    });
+    viewer3dCtrl.setSpeed(viewer3dSpeed);
+    viewer3dCtrl.setCameraMode(viewer3dMode);
+
+    if (el.viewer3dHud) {
+      const geomLbl = state.geometry === 'hex' ? 'Hexagonal' : 'Cuadrada';
+      const costLbl = trace.found ? `Costo: ${trace.pathCost}` : 'Sin ruta';
+      el.viewer3dHud.innerHTML = `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${meta.color};"></span>${escapeHtml(meta.name)}</span><span class="text-slate-400">·</span><span>${escapeHtml(geomLbl)} ${state.cols}×${state.rows}</span><span class="text-slate-400">·</span><span class="text-yellow-300">${escapeHtml(costLbl)}</span><span class="text-slate-400">·</span><span class="text-cyan-200">Vis: ${trace.visitedCount}</span>`;
+    }
+    updateViewer3DModeUI();
+  }
+
+  function openViewer3D() {
+    if (!el.viewer3dModal) return;
+    closeAllDropdowns();
+    if (sim.running && !sim.paused) {
+      sim.paused = true;
+      if (sim.rafId != null) {
+        cancelAnimationFrame(sim.rafId);
+        sim.rafId = null;
+      }
+      updateRunButtonUI();
+    }
+    viewer3dOpen = true;
+    viewer3dMode = 'orbit';
+    el.viewer3dModal.classList.remove('hidden');
+    el.viewer3dModal.classList.add('flex');
+
+    if (!VIEWER3D || !VIEWER3D.isSupported()) {
+      if (el.viewer3dFallback) el.viewer3dFallback.classList.remove('hidden');
+      return;
+    }
+    if (el.viewer3dFallback) el.viewer3dFallback.classList.add('hidden');
+
+    if (!viewer3dCtrl) {
+      viewer3dCtrl = VIEWER3D.createController(el.viewer3dCanvas, {
+        onProgress: (t, total) => {
+          viewer3dLastTotal = total || viewer3dLastTotal;
+          const pct = Math.round(Math.max(0, Math.min(1, t)) * 100);
+          if (el.viewer3dProgress) el.viewer3dProgress.value = String(Math.round(Math.max(0, Math.min(1, t)) * 1000));
+          const stepIdx = viewer3dLastTotal > 0 ? Math.round(t * viewer3dLastTotal) : 0;
+          if (el.viewer3dStepLabel) el.viewer3dStepLabel.textContent = `${pct}% · Paso ${stepIdx}/${viewer3dLastTotal}`;
+        },
+        onPlayState: (isPlaying) => {
+          viewer3dPlaying = Boolean(isPlaying);
+          updateViewer3DPlayUI();
+        },
+      });
+    }
+
+    requestAnimationFrame(() => {
+      if (!viewer3dOpen || !viewer3dCtrl) return;
+      viewer3dCtrl.resize();
+      loadActiveAlgoInto3D();
+      viewer3dCtrl.startLoop();
+    });
+  }
+
+  function closeViewer3D() {
+    if (!el.viewer3dModal) return;
+    viewer3dOpen = false;
+    viewer3dPlaying = false;
+    if (viewer3dCtrl) {
+      viewer3dCtrl.setPlaying(false);
+      viewer3dCtrl.stopLoop();
+    }
+    el.viewer3dModal.classList.add('hidden');
+    el.viewer3dModal.classList.remove('flex');
+    updateViewer3DPlayUI();
+  }
+
   function switchGeometry(nextGeom) {
     const geom = nextGeom === 'hex' ? 'hex' : 'square';
     if (state.geometry === geom) return;
@@ -2397,6 +2563,95 @@
     el.btnRunPause.addEventListener('click', toggleRunPause);
     el.btnStep.addEventListener('click', stepOnce);
     if (el.btnInspector) el.btnInspector.addEventListener('click', toggleInspector);
+    if (el.btnViewer3d) el.btnViewer3d.addEventListener('click', openViewer3D);
+    if (el.viewer3dCloseX) el.viewer3dCloseX.addEventListener('click', closeViewer3D);
+    if (el.viewer3dAlgoTabs) {
+      el.viewer3dAlgoTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-3d-algo]');
+        if (!tab) return;
+        viewer3dAlgoId = tab.getAttribute('data-3d-algo');
+        loadActiveAlgoInto3D();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dModeOrbit) {
+      el.btn3dModeOrbit.addEventListener('click', () => {
+        viewer3dMode = 'orbit';
+        if (viewer3dCtrl) viewer3dCtrl.setCameraMode('orbit');
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dModeFpv) {
+      el.btn3dModeFpv.addEventListener('click', () => {
+        viewer3dMode = 'fpv';
+        if (viewer3dCtrl) {
+          viewer3dCtrl.setCameraMode('fpv');
+          if (viewer3dLastTotal > 1) viewer3dCtrl.setPlaying(true);
+        }
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dVisited) {
+      el.btn3dVisited.addEventListener('click', () => {
+        viewer3dShowVisited = !viewer3dShowVisited;
+        if (viewer3dCtrl) viewer3dCtrl.setShowVisited(viewer3dShowVisited);
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dResetCam) {
+      el.btn3dResetCam.addEventListener('click', () => {
+        if (viewer3dCtrl) viewer3dCtrl.resetCamera();
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dShot) {
+      el.btn3dShot.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        const a = document.createElement('a');
+        a.download = 'laberinto-3d-v2.0-rdev.png';
+        a.href = viewer3dCtrl.capturePngDataUrl();
+        a.click();
+        AUDIO.click();
+        showToast('Captura PNG 3D descargada.');
+      });
+    }
+    if (el.btn3dPlay) {
+      el.btn3dPlay.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        viewer3dCtrl.setPlaying(!viewer3dPlaying);
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dRestart) {
+      el.btn3dRestart.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        viewer3dCtrl.setProgress(0);
+        viewer3dCtrl.setPlaying(false);
+        AUDIO.click();
+      });
+    }
+    if (el.viewer3dProgress) {
+      el.viewer3dProgress.addEventListener('input', (e) => {
+        if (!viewer3dCtrl) return;
+        viewer3dCtrl.setPlaying(false);
+        viewer3dCtrl.setProgress(Number(e.target.value) / 1000);
+      });
+    }
+    document.querySelectorAll('[data-3d-speed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const s = Number(btn.getAttribute('data-3d-speed'));
+        if (!Number.isFinite(s)) return;
+        viewer3dSpeed = s;
+        if (viewer3dCtrl) viewer3dCtrl.setSpeed(s);
+        document.querySelectorAll('[data-3d-speed]').forEach((b) => {
+          b.classList.toggle('is-active', Number(b.getAttribute('data-3d-speed')) === s);
+        });
+        AUDIO.click();
+      });
+    });
     if (el.stepInspector) {
       el.stepInspector.addEventListener('click', (e) => {
         const tab = e.target.closest('[data-insp-algo]');
@@ -2770,7 +3025,9 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (el.shareModal && !el.shareModal.classList.contains('hidden')) {
+        if (viewer3dOpen) {
+          closeViewer3D();
+        } else if (el.shareModal && !el.shareModal.classList.contains('hidden')) {
           closeShareModal();
         } else if (el.challengesModal && !el.challengesModal.classList.contains('hidden')) {
           closeChallengesModal();
@@ -2784,6 +3041,14 @@
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
       if (editing) return;
+
+      if (viewer3dOpen) {
+        if (e.code === 'Space' && tag !== 'BUTTON') {
+          e.preventDefault();
+          if (viewer3dCtrl) viewer3dCtrl.setPlaying(!viewer3dPlaying);
+        }
+        return;
+      }
 
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
@@ -2809,6 +3074,7 @@
       resizeTimer = setTimeout(() => {
         resizeTimer = null;
         resizeAndDrawAll();
+        if (viewer3dOpen && viewer3dCtrl) viewer3dCtrl.resize();
       }, 90);
     };
     window.addEventListener('resize', scheduleResize);

@@ -562,6 +562,91 @@ select {
   font-weight: 700;
 }
 
+/* =========================================================================
+   v2.0 · VISOR 3D (ORBITAL Y PRIMERA PERSONA)
+   ========================================================================= */
+.pf-3d-mode-btn {
+  padding: 5px 12px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  transition: all 0.14s ease;
+  cursor: pointer;
+}
+
+.pf-3d-mode-btn:hover {
+  color: #f8fafc;
+}
+
+.pf-3d-mode-btn.is-active {
+  background: linear-gradient(90deg, rgba(6, 182, 212, 0.9), rgba(52, 211, 153, 0.9));
+  color: #020617;
+  font-weight: 900;
+}
+
+.pf-3d-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  pointer-events: none;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(5, 8, 18, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pf-3d-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(5, 8, 18, 0.72);
+  border: 1px solid rgba(71, 85, 105, 0.65);
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.pf-3d-speed-pill {
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(71, 85, 105, 0.75);
+  background: rgba(15, 23, 42, 0.85);
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pf-3d-speed-pill:hover {
+  color: #f8fafc;
+}
+
+.pf-3d-speed-pill.is-active {
+  border-color: rgba(34, 211, 238, 0.7);
+  background: rgba(6, 182, 212, 0.22);
+  color: #cffafe;
+}
+
+.pf-3d-range {
+  accent-color: #22d3ee;
+  height: 5px;
+  cursor: pointer;
+}
+
 .rdev-hub-back {
   position: fixed;
   bottom: 6px;
