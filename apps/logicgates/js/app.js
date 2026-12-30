@@ -80,6 +80,12 @@
   }
 
   const GRID_STEPS = [24, 12, 6, 2];
+  const GRID_UNITS = {
+    px: { label: 'px', factor: 1, values: [1, 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48] },
+    mm: { label: 'mm', factor: 3.78, values: [1, 2, 2.54, 4, 5, 10] },
+    cm: { label: 'cm', factor: 37.8, values: [0.25, 0.5, 1, 2] },
+    mil: { label: 'mil', factor: 0.096, values: [25, 50, 100, 200, 250] },
+  };
   const state = {
     nodes: [],
     wires: [],
@@ -91,8 +97,17 @@
     presetId: 'half_adder',
     snapToGrid: true,
     gridStep: 12,
+    gridUnit: 'px',
+    gridSizeValue: 12,
+    powerMode: false,
     completedChallenges: [],
   };
+
+  function getEffectiveGridStepPx() {
+    const unitCfg = GRID_UNITS[state.gridUnit] || GRID_UNITS.px;
+    const val = Number(state.gridSizeValue) || 12;
+    return Math.max(1, val * unitCfg.factor);
+  }
 
   function getNodeDef(node) {
     return CIRCUITS.getNodeDef(node, state.customChips);
@@ -154,7 +169,13 @@
   const prevBuzzerState = Object.create(null);
   let capturingHotkeyForNodeId = null;
   let activeExportTab = 'json';
+  let colorPickerOpen = false;
   let labelEditCancel = false;
+
+  function isColorPickerActive() {
+    const ae = document.activeElement;
+    return Boolean(colorPickerOpen || (ae && ae.tagName === 'INPUT' && ae.type === 'color'));
+  }
 
   const camera = {
     x: 24,
@@ -195,6 +216,15 @@
     toolbarExtraControls: document.getElementById('toolbar-extra-controls'),
     btnModeGrid: document.getElementById('btn-mode-grid'),
     btnModeFree: document.getElementById('btn-mode-free'),
+    btnPowerMode: document.getElementById('btn-power-mode'),
+    gridSizeDropdown: document.getElementById('grid-size-dropdown'),
+    gridSizeTrigger: document.getElementById('grid-size-trigger'),
+    gridSizeLabel: document.getElementById('grid-size-label'),
+    gridSizeMenu: document.getElementById('grid-size-menu'),
+    gridUnitDropdown: document.getElementById('grid-unit-dropdown'),
+    gridUnitTrigger: document.getElementById('grid-unit-trigger'),
+    gridUnitLabel: document.getElementById('grid-unit-label'),
+    gridUnitMenu: document.getElementById('grid-unit-menu'),
     gridStepGroup: document.getElementById('grid-step-group'),
     btnClockToggle: document.getElementById('btn-clock-toggle'),
     btnClockFreq: document.getElementById('btn-clock-freq'),
@@ -302,24 +332,62 @@
 
   function snapVal(v) {
     if (!state.snapToGrid) return Math.round(v);
-    const step = GRID_STEPS.includes(state.gridStep) ? state.gridStep : 12;
+    const step = getEffectiveGridStepPx();
     return Math.round(v / step) * step;
   }
 
-  function clampNodeX(x, w) {
-    return Math.max(24, Math.min(WORLD_W - w - 24, x));
+  function clampNodeX(x) {
+    return Math.max(-25000, Math.min(25000, x));
   }
 
-  function clampNodeY(y, h) {
-    return Math.max(24, Math.min(WORLD_H - h - 24, y));
+  function clampNodeY(y) {
+    return Math.max(-25000, Math.min(25000, y));
   }
 
   function clampWireX(x) {
-    return Math.max(12, Math.min(WORLD_W - 12, x));
+    return Math.max(-25000, Math.min(25000, x));
   }
 
   function clampWireY(y) {
-    return Math.max(12, Math.min(WORLD_H - 12, y));
+    return Math.max(-25000, Math.min(25000, y));
+  }
+
+  function renderGridDropdowns() {
+    const unitCfg = GRID_UNITS[state.gridUnit] || GRID_UNITS.px;
+    if (el.gridUnitLabel) el.gridUnitLabel.textContent = unitCfg.label;
+    if (el.gridSizeLabel) el.gridSizeLabel.textContent = String(state.gridSizeValue);
+    if (el.gridSizeMenu) {
+      el.gridSizeMenu.innerHTML = unitCfg.values.map((val) => {
+        const active = Math.abs(val - Number(state.gridSizeValue)) < 0.001;
+        return `<button type="button" data-pick-grid-size="${val}" class="custom-dropdown-item ${active ? 'is-active' : ''}" role="option" aria-selected="${active}">${val}</button>`;
+      }).join('');
+    }
+    if (el.gridUnitMenu) {
+      el.gridUnitMenu.innerHTML = Object.keys(GRID_UNITS).map((u) => {
+        const active = u === state.gridUnit;
+        return `<button type="button" data-pick-grid-unit="${u}" class="custom-dropdown-item ${active ? 'is-active' : ''}" role="option" aria-selected="${active}">${GRID_UNITS[u].label}</button>`;
+      }).join('');
+    }
+  }
+
+  function closeGridDropdowns() {
+    [
+      [el.gridSizeDropdown, el.gridSizeMenu, el.gridSizeTrigger],
+      [el.gridUnitDropdown, el.gridUnitMenu, el.gridUnitTrigger],
+    ].forEach(([dd, menu, trig]) => {
+      if (dd) dd.classList.remove('is-open');
+      if (menu) menu.classList.add('hidden');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function updatePowerModeUI() {
+    if (!el.btnPowerMode) return;
+    el.btnPowerMode.classList.toggle('is-active', Boolean(state.powerMode));
+    el.btnPowerMode.setAttribute('aria-pressed', String(Boolean(state.powerMode)));
+    el.btnPowerMode.title = state.powerMode
+      ? 'Modo Energía Realista: ACTIVO (LEDs y chips requieren VCC/GND)'
+      : 'Modo Energía Realista: desactivado (clic para exigir VCC y GND en LEDs/chips)';
   }
 
   function updateMoveModeUI() {
@@ -331,18 +399,13 @@
       el.btnModeFree.classList.toggle('is-active', !state.snapToGrid);
       el.btnModeFree.setAttribute('aria-pressed', String(!state.snapToGrid));
     }
-    if (el.gridStepGroup) {
-      el.gridStepGroup.classList.toggle('is-disabled', !state.snapToGrid);
-      el.gridStepGroup.querySelectorAll('[data-grid-step]').forEach((btn) => {
-        const s = parseInt(btn.getAttribute('data-grid-step'), 10);
-        const active = s === state.gridStep;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
-      });
-    }
+    if (el.gridSizeDropdown) el.gridSizeDropdown.classList.toggle('is-disabled', !state.snapToGrid);
+    if (el.gridUnitDropdown) el.gridUnitDropdown.classList.toggle('is-disabled', !state.snapToGrid);
     if (el.stage) {
       el.stage.classList.toggle('is-free-mode', !state.snapToGrid);
     }
+    renderGridDropdowns();
+    updatePowerModeUI();
     applyCamera();
   }
 
@@ -425,6 +488,9 @@
       presetId: state.presetId,
       snapToGrid: state.snapToGrid,
       gridStep: state.gridStep,
+      gridUnit: state.gridUnit,
+      gridSizeValue: state.gridSizeValue,
+      powerMode: state.powerMode,
       completedChallenges: state.completedChallenges,
     };
     try {
@@ -442,6 +508,9 @@
             presetId: state.presetId,
             snapToGrid: state.snapToGrid,
             gridStep: state.gridStep,
+            gridUnit: state.gridUnit,
+            gridSizeValue: state.gridSizeValue,
+            powerMode: state.powerMode,
             completedChallenges: state.completedChallenges,
           }),
           null,
@@ -536,6 +605,9 @@
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (typeof parsed.snapToGrid === 'boolean') state.snapToGrid = parsed.snapToGrid;
           if (GRID_STEPS.includes(parsed.gridStep)) state.gridStep = parsed.gridStep;
+          if (parsed.gridUnit && GRID_UNITS[parsed.gridUnit]) state.gridUnit = parsed.gridUnit;
+          if (typeof parsed.gridSizeValue === 'number' && parsed.gridSizeValue > 0) state.gridSizeValue = parsed.gridSizeValue;
+          if (typeof parsed.powerMode === 'boolean') state.powerMode = parsed.powerMode;
           if (parsed.presetId && CIRCUITS.PRESETS[parsed.presetId]) state.presetId = parsed.presetId;
           if (Array.isArray(parsed.completedChallenges)) state.completedChallenges = parsed.completedChallenges.filter((x) => typeof x === 'string');
           loaded = true;
@@ -562,6 +634,9 @@
         state.customChips = mergeWithDefaultChips(resp.data.customChips);
         if (typeof resp.data.snapToGrid === 'boolean') state.snapToGrid = resp.data.snapToGrid;
         if (GRID_STEPS.includes(resp.data.gridStep)) state.gridStep = resp.data.gridStep;
+        if (resp.data.gridUnit && GRID_UNITS[resp.data.gridUnit]) state.gridUnit = resp.data.gridUnit;
+        if (typeof resp.data.gridSizeValue === 'number' && resp.data.gridSizeValue > 0) state.gridSizeValue = resp.data.gridSizeValue;
+        if (typeof resp.data.powerMode === 'boolean') state.powerMode = resp.data.powerMode;
         if (resp.data.presetId && CIRCUITS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
         if (Array.isArray(resp.data.completedChallenges)) {
           const merged = new Set([...state.completedChallenges, ...resp.data.completedChallenges.filter((x) => typeof x === 'string')]);
@@ -583,9 +658,10 @@
 
   function applyCamera() {
     el.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
-    const major = VISUAL_GRID * camera.scale;
-    const step = state.gridStep || GRID_STEP;
-    const showMinor = state.snapToGrid && (step === 12 || step === 6) && (step * camera.scale >= 5);
+    const step = getEffectiveGridStepPx();
+    const majorPx = step >= 16 ? step : (step >= 8 ? step * 2 : VISUAL_GRID);
+    const major = majorPx * camera.scale;
+    const showMinor = state.snapToGrid && (step * camera.scale >= 5) && Math.abs(majorPx - step) > 0.5;
     if (showMinor) {
       const minor = step * camera.scale;
       el.stage.style.backgroundImage =
@@ -675,6 +751,14 @@
         return `<svg width="${w}" height="${h}" viewBox="0 0 32 22"><circle cx="16" cy="11" r="8" fill="${fill}" stroke="#fbbf24" stroke-width="2.5"/><circle cx="16" cy="11" r="3.5" fill="#fbbf24"/></svg>`;
       case 'CLOCK':
         return `<svg width="${w}" height="${h}" viewBox="0 0 36 22"><path d="M2 16h6V6h8v10h8V6h10" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+      case 'VCC':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+      case 'GND':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="4" x2="12" y2="13"/><line x1="5" y1="13" x2="19" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="10.5" y1="20.5" x2="13.5" y2="20.5"/></svg>`;
+      case 'BATTERY':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2"/><line x1="21" y1="10" x2="21" y2="14"/><line x1="8" y1="12" x2="12" y2="12"/><line x1="10" y1="10" x2="10" y2="14"/></svg>`;
+      case 'CAPACITOR':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.3" stroke-linecap="round"><line x1="2" y1="12" x2="9" y2="12"/><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/><line x1="15" y1="12" x2="22" y2="12"/></svg>`;
       case 'BUFFER':
         return `<svg width="${w}" height="${h}" viewBox="0 0 60 36"><polygon points="14 4 46 18 14 32" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/></svg>`;
       case 'NOT':
@@ -738,6 +822,13 @@
       items: ['INPUT', 'NOT', 'AND', 'OR', 'NAND', 'XOR', 'LED'],
     },
     {
+      id: 'power',
+      label: 'Energía',
+      pwrTab: true,
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      items: ['VCC', 'GND', 'BATTERY', 'CAPACITOR'],
+    },
+    {
       id: 'inputs',
       label: 'Entradas',
       icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/></svg>',
@@ -799,7 +890,7 @@
       el.paletteTabs.innerHTML = PALETTE_GROUPS.map((g) => {
         const isActive = g.id === activePaletteGroup;
         const count = g.chipsTab ? state.customChips.length : g.items.length;
-        const extraCls = g.special ? 'palette-tab-special' : (g.chipsTab ? 'palette-tab-chips' : (g.ttlTab ? 'palette-tab-ttl' : ''));
+        const extraCls = g.special ? 'palette-tab-special' : (g.chipsTab ? 'palette-tab-chips' : (g.ttlTab ? 'palette-tab-ttl' : (g.pwrTab ? 'palette-tab-pwr' : '')));
         const divider = g.special ? '<span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>' : '';
         const title = g.special ? 'Especiales (BUF, IMPLY, NIMPLY)' : (g.chipsTab ? 'Chips IC (reutilizables)' : g.label);
         return `${divider}<button type="button" role="tab" aria-selected="${isActive}" aria-label="${escapeHtml(title)}" data-palette-group="${g.id}" class="palette-tab ${extraCls} ${isActive ? 'is-active' : ''}" title="${escapeHtml(title)}">
@@ -822,6 +913,20 @@
         </button>`;
       }).join('');
       el.paletteBar.innerHTML = createBtn + chipBtns;
+      return;
+    }
+
+    if (group.id === 'outputs') {
+      const scopeBtn = `<button id="btn-palette-scope" type="button" aria-pressed="${scopeOpen}" class="px-2.5 py-1 rounded-xl ${scopeOpen ? 'bg-cyan-500/35 border-cyan-300/75 text-white' : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/45 text-cyan-100'} border text-[11px] font-extrabold inline-flex items-center gap-1 transition active:scale-95"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 6 5 11 5 11 19 16 19 16 10 22 10"/></svg><span>Osciloscopio</span></button>`;
+      el.paletteBar.innerHTML = scopeBtn + group.items.map((item) => {
+        const def = CIRCUITS.NODE_TYPES[item];
+        return `
+          <button type="button" data-add-node="${item}" class="palette-btn px-2.5 py-1 rounded-xl text-[11px] font-bold" title="${escapeHtml(def.name)}">
+            ${gateSymbolSvg(item, false, true)}
+            <span>${escapeHtml(def.label)}</span>
+          </button>
+        `;
+      }).join('');
       return;
     }
 
@@ -1233,7 +1338,7 @@
     el.wireToolbar.querySelectorAll('[data-wire-color]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.getAttribute('data-wire-color') === activeColor);
     });
-    if (el.wireColorRgb) {
+    if (el.wireColorRgb && !isColorPickerActive()) {
       el.wireColorRgb.value = HEX_COLOR_RE.test(activeColor) ? activeColor : (WIRE_COLORS[activeColor] ? WIRE_COLORS[activeColor].on : '#22d3ee');
     }
     if (el.btnWireReset) {
@@ -1243,6 +1348,9 @@
 
   function updateNodeToolbar() {
     if (!el.nodeToolbar) return;
+    if (isColorPickerActive() && el.nodeToolbar.contains(document.activeElement) && document.activeElement.type === 'color') {
+      return;
+    }
     if (selectedWireId || selectedIds.size !== 1) {
       el.nodeToolbar.classList.add('hidden');
       capturingHotkeyForNodeId = null;
@@ -1304,15 +1412,25 @@
     });
 
     let selectedBadgeInfo = null;
+    const bridgeOverlays = [];
 
     const parts = wireInfos.map((info) => {
       const { wire, netKey, isOn, pts } = info;
       const isSelected = selectedWireId === wire.id;
-      const d = buildWirePathWithBridges(pts, wireInfos, netKey, hasJunction);
+      const bridgeData = CIRCUITS && typeof CIRCUITS.computeWireBridgeData === 'function'
+        ? CIRCUITS.computeWireBridgeData(pts, wireInfos, netKey, hasJunction, CORNER_R, BRIDGE_R)
+        : { d: buildWirePathWithBridges(pts, wireInfos, netKey, hasJunction), bridges: [] };
+      const d = bridgeData.d;
       const wStyle = getWireStyle(wire, isOn);
       const inlineStyle = !isSelected && wStyle.key !== 'auto'
         ? ` style="stroke:${wStyle.stroke};${wStyle.glow ? `filter:drop-shadow(0 0 6px ${wStyle.glow});` : ''}"`
         : '';
+
+      if (bridgeData.bridges && bridgeData.bridges.length) {
+        bridgeData.bridges.forEach((bp) => {
+          bridgeOverlays.push({ bp, isOn, isSelected, inlineStyle });
+        });
+      }
 
       const hitLines = [];
       let bestLen = -1;
@@ -1343,6 +1461,14 @@
         </g>
       `;
     });
+
+    if (bridgeOverlays.length) {
+      const bHtml = bridgeOverlays.map((ov) => `
+        <path d="${ov.bp}" class="wire-bridge-halo"></path>
+        <path d="${ov.bp}" class="wire-path ${ov.isOn ? 'wire-on' : 'wire-off'} ${ov.isSelected ? 'is-selected' : ''}"${ov.inlineStyle}></path>
+      `).join('');
+      parts.push(`<g class="wire-bridges-overlay">${bHtml}</g>`);
+    }
 
     if (dots.length) {
       const circles = dots.map((dot) => {
@@ -1518,13 +1644,40 @@
       if (!def) return '';
       const outs = lastEval.nodeOutputs[n.id] || [];
       const ins = lastEval.nodeInputs[n.id] || [];
-      const isOn = def.category === 'out'
-        ? (n.type === 'LED' ? Boolean(ins[0]) : ins.some(Boolean))
-        : ((def.category === 'ic' || def.category === 'dip') ? outs.some(Boolean) : Boolean(outs[0]));
+      const powered = !state.powerMode || !lastEval.nodePowered || lastEval.nodePowered[n.id] !== false;
+      const isOn = powered && (def.category === 'out'
+        ? (n.type === 'LED' || n.type === 'BUZZER' || n.type === 'PROBE' ? Boolean(ins[0]) : ins.some(Boolean))
+        : ((def.category === 'ic' || def.category === 'dip') ? outs.some(Boolean) : Boolean(outs[0])));
       const isSelected = selectedIds.has(n.id);
 
       let innerHtml = '';
-      if (n.type === 'INPUT') {
+      if (n.type === 'VCC') {
+        innerHtml = `
+          <div class="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-400/65 text-xs font-black text-red-200">+5V</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-bold text-red-300 mt-1 truncate max-w-[74px]">${escapeHtml(n.label || 'VCC')}</span>
+        `;
+      } else if (n.type === 'GND') {
+        innerHtml = `
+          <div class="px-2.5 py-1 rounded-lg bg-emerald-500/18 border border-emerald-400/60 text-xs font-black text-emerald-200">GND</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-bold text-emerald-300/90 mt-1 truncate max-w-[74px]">${escapeHtml(n.label || '0V')}</span>
+        `;
+      } else if (n.type === 'BATTERY') {
+        const val = n.value !== 0 ? 1 : 0;
+        innerHtml = `
+          <button type="button" data-toggle-input="${escapeHtml(n.id)}" class="switch-row" title="Encender o apagar fuente DC">
+            <span class="switch-led ${val ? 'is-on' : ''}"></span>
+            <span class="switch-track ${val ? 'is-on' : ''}"><span class="switch-thumb"></span></span>
+          </button>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-black ${val ? 'text-amber-300' : 'text-slate-400'} mt-1 truncate max-w-[88px]">${escapeHtml(n.label || 'BAT 5V')}</span>
+        `;
+      } else if (n.type === 'CAPACITOR') {
+        const charge = (lastEval.seqState && lastEval.seqState[n.id] && lastEval.seqState[n.id].charge) || 0;
+        const pct = Math.round((charge / 3) * 100);
+        innerHtml = `
+          <div class="cap-bar-track"><div class="cap-bar-fill" style="width:${pct}%;"></div></div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-black ${charge > 0 ? 'text-amber-300' : 'text-slate-400'} mt-1.5 tabular-nums">${escapeHtml(n.label || 'CAP')} · ${pct}%</span>
+        `;
+      } else if (n.type === 'INPUT') {
         const val = n.value ? 1 : 0;
         innerHtml = `
           <button type="button" data-toggle-input="${escapeHtml(n.id)}" class="switch-row" title="Alternar switch ${val ? '1 → 0' : '0 → 1'}">
@@ -1550,15 +1703,16 @@
       } else if (n.type === 'LED') {
         const lCol = n.color && HEX_COLOR_RE.test(n.color) ? n.color : '#34d399';
         const lRgb = hexToRgb(lCol);
-        const bulbStyle = ins[0]
+        const lit = powered && Boolean(ins[0]);
+        const bulbStyle = lit
           ? `style="background:radial-gradient(circle at 35% 30%, #ffffff, ${lCol} 48%, ${darkenHex(lCol, 0.52)} 100%);border-color:${lCol};box-shadow:0 0 22px rgba(${lRgb.r},${lRgb.g},${lRgb.b},0.9),0 0 42px rgba(${lRgb.r},${lRgb.g},${lRgb.b},0.45);"`
           : '';
         innerHtml = `
-          <div class="led-bulb ${ins[0] ? 'led-bulb-on' : ''}" ${bulbStyle}></div>
-          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${ins[0] ? 'text-white' : 'text-slate-400'} mt-1 truncate max-w-[76px]"${ins[0] ? ` style="color:${lCol};"` : ''}>${escapeHtml(n.label || 'LED')}</span>
+          <div class="led-bulb ${lit ? 'led-bulb-on' : ''}" ${bulbStyle}></div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${lit ? 'text-white' : 'text-slate-400'} mt-1 truncate max-w-[76px]"${lit ? ` style="color:${lCol};"` : ''}>${escapeHtml(n.label || 'LED')}</span>
         `;
       } else if (n.type === 'LED_RGB') {
-        const rgb = CIRCUITS.decodeRgbChannels(ins[0], ins[1], ins[2]);
+        const rgb = powered ? CIRCUITS.decodeRgbChannels(ins[0], ins[1], ins[2]) : { hex: '#1e293b', glow: null, label: 'OFF', on: false };
         const bulbSt = rgb.on
           ? `style="background:radial-gradient(circle at 35% 30%, #ffffff, ${rgb.hex} 58%, ${darkenHex(rgb.hex, 0.5)} 100%);border-color:${rgb.hex};box-shadow:0 0 24px ${rgb.glow};"`
           : 'style="background:#0f172a;"';
@@ -1583,15 +1737,15 @@
           <span data-node-label="${escapeHtml(n.id)}" class="text-[9px] font-black text-cyan-300 tabular-nums mt-0.5">${escapeHtml(n.label || 'BAR8')} · 0x${byteVal.toString(16).toUpperCase().padStart(2, '0')}</span>
         `;
       } else if (n.type === 'SEVEN_SEG') {
-        const decoded = CIRCUITS.decodeSevenSeg(ins);
+        const decoded = CIRCUITS.decodeSevenSeg(ins.slice(0, 4));
         const segTitle = n.label && n.label !== '7-SEG' ? n.label : '';
-        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(decoded.segments, decoded.hex, segTitle, n.color)}</div>`;
+        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(powered ? decoded.segments : [0,0,0,0,0,0,0], powered ? decoded.hex : '-', segTitle, powered ? n.color : '#334155')}</div>`;
       } else if (n.type === 'SEVEN_SEG_RGB') {
         const decoded = CIRCUITS.decodeSevenSeg(ins.slice(0, 4));
-        const rgb = CIRCUITS.decodeRgbChannels(ins[4], ins[5], ins[6]);
+        const rgb = powered ? CIRCUITS.decodeRgbChannels(ins[4], ins[5], ins[6]) : { hex: '#334155', label: 'OFF', on: false };
         const segCol = rgb.on ? rgb.hex : '#334155';
         const segTitle = n.label && n.label !== '7-RGB' ? n.label : rgb.label;
-        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(decoded.segments, decoded.hex, segTitle, segCol)}</div>`;
+        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(powered ? decoded.segments : [0,0,0,0,0,0,0], powered ? decoded.hex : '-', segTitle, segCol)}</div>`;
       } else if (n.type === 'LED_MATRIX') {
         const mCol = n.color && HEX_COLOR_RE.test(n.color) ? n.color : '#34d399';
         const mRgb = hexToRgb(mCol);
@@ -1607,7 +1761,7 @@
           <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-black mt-1.5" style="color:${isOn ? mCol : '#94a3b8'};">${escapeHtml(n.label || 'MTX 4x4')}</span>
         `;
       } else if (n.type === 'BUZZER') {
-        const on = Boolean(ins[0]);
+        const on = powered && Boolean(ins[0]);
         innerHtml = `
           <div class="buzzer-cone ${on ? 'is-on' : ''}">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
@@ -1673,18 +1827,18 @@
           const xStyle = isLeft ? 'left:0;' : 'left:100%;';
           const numStyle = isLeft ? `left:10px; top:${py}px;` : `right:10px; top:${py}px; text-align:right;`;
           if (p.dir === 'pwr') {
-            const pwrCls = p.role === 'vcc' ? 'dip-pwr-vcc' : (p.role === 'gnd' ? 'dip-pwr-gnd' : '');
-            return `<span class="dip-pwr-pin ${pwrCls}" style="${xStyle} top:${py}px;" title="Pin ${p.num}: ${escapeHtml(p.label)}"></span><span class="dip-pin-num" style="${numStyle}">${p.role === 'vcc' || p.role === 'gnd' ? escapeHtml(p.label) : p.num}</span>`;
+            return `<span class="dip-pwr-pin" style="${xStyle} top:${py}px;" title="Pin ${p.num}: ${escapeHtml(p.label)}"></span><span class="dip-pin-num" style="${numStyle}">${p.num}</span>`;
           }
           const active = p.dir === 'out' ? Boolean(outs[p.idx]) : Boolean(ins[p.idx]);
           const pending = pendingWire && pendingWire.anchorSide === p.dir && pendingWire.nodeId === n.id && pendingWire.pinIdx === p.idx;
           const attr = p.dir === 'out' ? `data-pin-out="${escapeHtml(n.id)}:${p.idx}"` : `data-pin-in="${escapeHtml(n.id)}:${p.idx}"`;
+          const pwrRoleCls = p.role === 'vcc' ? 'dip-pwr-vcc' : (p.role === 'gnd' ? 'dip-pwr-gnd' : '');
           const title = `Pin ${p.num} (${p.label}) · ${p.dir === 'out' ? 'Salida' : 'Entrada'}`;
-          return `<button type="button" ${attr} class="pin-dot ${active ? 'pin-on' : ''} ${pending ? 'pin-pending' : ''}" style="${xStyle} top:${py}px;" title="${escapeHtml(title)}"></button><span class="dip-pin-num" style="${numStyle}">${p.num}</span>`;
+          return `<button type="button" ${attr} class="pin-dot ${pwrRoleCls} ${active && !pwrRoleCls ? 'pin-on' : ''} ${pending ? 'pin-pending' : ''}" style="${xStyle} top:${py}px;" title="${escapeHtml(title)}"></button><span class="dip-pin-num" style="${numStyle}">${p.role === 'vcc' || p.role === 'gnd' ? escapeHtml(p.label) : p.num}</span>`;
         }).join('');
       } else {
-        const showInLabels = n.type === 'SEVEN_SEG' || n.type === 'SEVEN_SEG_RGB' || n.type === 'LED_RGB' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
-        const showOutLabels = def.category === 'seq' || def.category === 'ic';
+        const showInLabels = n.type === 'LED' || n.type === 'BUZZER' || n.type === 'CAPACITOR' || n.type === 'SEVEN_SEG' || n.type === 'SEVEN_SEG_RGB' || n.type === 'LED_RGB' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
+        const showOutLabels = n.type === 'BATTERY' || def.category === 'seq' || def.category === 'ic';
         const inPins = def.inputs.map((lbl, idx) => {
           const count = def.inputs.length;
           const topPct = ((idx + 1) / (count + 1)) * 100;
@@ -1713,7 +1867,8 @@
       const inputRotStyle = rot ? ` style="top:50%; bottom:auto; transform:translate(-50%,-50%) rotate(${-rot}deg);"` : '';
       const icCustomBorder = def.category === 'ic' && HEX_COLOR_RE.test(def.color || '') ? ` border-color:${def.color};` : '';
       const icClass = def.category === 'ic' ? `gate-node-ic ${HEX_COLOR_RE.test(def.color || '') ? '' : `ic-color-${def.color || 'cyan'}`}` : (def.category === 'dip' ? 'gate-node-dip' : '');
-      const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
+      const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', !powered ? 'gate-node-unpowered' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
+      const unpoweredBadge = !powered ? `<span class="node-unpowered-badge">Sin VCC/GND</span>` : '';
       const hotkeyBadge = (n.type === 'INPUT' || n.type === 'BUTTON') && n.hotkey
         ? `<span class="node-hotkey-badge" title="Tecla asignada: ${escapeHtml(n.hotkey)}">${escapeHtml(n.hotkey)}</span>`
         : '';
@@ -1744,6 +1899,7 @@
           ${pinsHtml}
           ${innerHtml}
           ${editInput}
+          ${unpoweredBadge}
         </div>
       `;
     }).join('');
@@ -1795,10 +1951,11 @@
   }
 
   function recomputeAndRender() {
-    lastEval = CIRCUITS.evaluateCircuit(state.nodes, state.wires, state.clockState, lastEval.nodeOutputs, lastEval.seqState, state.customChips, 0);
+    lastEval = CIRCUITS.evaluateCircuit(state.nodes, state.wires, state.clockState, lastEval.nodeOutputs, lastEval.seqState, state.customChips, 0, state.powerMode);
     state.nodes.forEach((n) => {
       if (n.type !== 'BUZZER') return;
-      const on = Boolean(lastEval.nodeInputs[n.id] && lastEval.nodeInputs[n.id][0]);
+      const powered = !state.powerMode || !lastEval.nodePowered || lastEval.nodePowered[n.id] !== false;
+      const on = powered && Boolean(lastEval.nodeInputs[n.id] && lastEval.nodeInputs[n.id][0]);
       if (on && !prevBuzzerState[n.id] && AUDIO && typeof AUDIO.buzzer === 'function') {
         AUDIO.buzzer();
       }
@@ -2040,7 +2197,7 @@
       label: type === 'INPUT' ? `SW ${countOfType}` : (type === 'BUTTON' ? `BTN ${countOfType}` : (type === 'LED' ? `LED ${countOfType}` : def.label)),
       x: clampNodeX(snapVal(center.x - def.width / 2 + (Math.random() - 0.5) * 80), def.width),
       y: clampNodeY(snapVal(center.y - def.height / 2 + (Math.random() - 0.5) * 80), def.height),
-      value: 0,
+      value: type === 'BATTERY' ? 1 : 0,
     };
     state.nodes.push(node);
     selectedIds.clear();
@@ -2273,6 +2430,7 @@
       requestAnimationFrame(() => renderOscilloscope());
       AUDIO.click();
     }
+    if (activePaletteGroup === 'outputs') renderPalette();
   }
 
   const KMAP_COLORS = ['#22d3ee', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#38bdf8'];
@@ -2404,8 +2562,12 @@
   }
 
   function updateClockUI() {
-    el.clockDot.className = state.clockRunning ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' : 'w-2 h-2 rounded-full bg-slate-500';
-    el.clockLabel.textContent = state.clockRunning ? 'Reloj' : 'Pausado';
+    if (el.clockDot) {
+      el.clockDot.className = state.clockRunning ? 'clock-dot-corner bg-emerald-400 animate-pulse' : 'clock-dot-corner bg-slate-500';
+    }
+    if (el.btnClockToggle) {
+      el.btnClockToggle.title = state.clockRunning ? 'Reloj activo (clic para pausar)' : 'Reloj pausado (clic para iniciar)';
+    }
     if (el.btnClockFreq) el.btnClockFreq.textContent = `${state.clockFreqHz} Hz`;
   }
 
@@ -2420,8 +2582,8 @@
     const intervalMs = Math.max(125, Math.round(1000 / (state.clockFreqHz || 1)));
     clockTimer = setInterval(() => {
       if (!state.clockRunning) return;
-      if (editingNodeId) return;
-      const hasClk = state.nodes.some((n) => n.type === 'CLOCK' || n.type === 'IC_555');
+      if (editingNodeId || isColorPickerActive()) return;
+      const hasClk = state.nodes.some((n) => n.type === 'CLOCK' || n.type === 'IC_555' || n.type === 'CAPACITOR');
       if (!hasClk && !scopeOpen) return;
       stepClockOnce();
     }, intervalMs);
@@ -2479,15 +2641,32 @@
         exportNetColors[info.netKey] = info.wire.color;
       }
     });
+    const exportBridges = [];
     exportWireInfos.forEach((info) => {
-      const d = buildWirePathWithBridges(info.pts, exportWireInfos, info.netKey, exportJunctions.hasJunction);
-      const path2d = new Path2D(d);
+      const bd = CIRCUITS && typeof CIRCUITS.computeWireBridgeData === 'function'
+        ? CIRCUITS.computeWireBridgeData(info.pts, exportWireInfos, info.netKey, exportJunctions.hasJunction, CORNER_R, BRIDGE_R)
+        : { d: buildWirePathWithBridges(info.pts, exportWireInfos, info.netKey, exportJunctions.hasJunction), bridges: [] };
+      const path2d = new Path2D(bd.d);
       const ws = getWireStyle(info.wire, info.isOn);
       ctx.strokeStyle = ws.stroke;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke(path2d);
+      if (bd.bridges && bd.bridges.length) {
+        bd.bridges.forEach((bp) => exportBridges.push({ bp, stroke: ws.stroke }));
+      }
+    });
+    exportBridges.forEach((ov) => {
+      const p2 = new Path2D(ov.bp);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#070b14';
+      ctx.lineWidth = 7.5;
+      ctx.stroke(p2);
+      ctx.strokeStyle = ov.stroke;
+      ctx.lineWidth = 3;
+      ctx.stroke(p2);
     });
     exportJunctions.dots.forEach((dot) => {
       const nc = exportNetColors[dot.netKey];
@@ -2924,21 +3103,71 @@
       if (state.soundEnabled) AUDIO.click();
     });
 
-    // Movement mode toggle (Grid vs Free) & grid step selector
+    // Movement mode toggle (Grid vs Free), Power Mode & custom Grid Size/Unit dropdowns
     if (el.btnModeGrid) el.btnModeGrid.addEventListener('click', () => setSnapMode(true, true));
     if (el.btnModeFree) el.btnModeFree.addEventListener('click', () => setSnapMode(false, true));
-    if (el.gridStepGroup) {
-      el.gridStepGroup.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-grid-step]');
-        if (!btn) return;
-        const step = parseInt(btn.getAttribute('data-grid-step'), 10);
-        if (!GRID_STEPS.includes(step)) return;
-        state.gridStep = step;
-        state.snapToGrid = true;
-        updateMoveModeUI();
+    if (el.btnPowerMode) {
+      el.btnPowerMode.addEventListener('click', () => {
+        state.powerMode = !state.powerMode;
+        updatePowerModeUI();
+        recomputeAndRender();
+        saveState(true);
         AUDIO.click();
+        showToast(state.powerMode ? 'Modo Energía Realista: ACTIVO (exige VCC/GND)' : 'Modo Energía Realista: desactivado');
+      });
+    }
+    if (el.gridSizeTrigger) {
+      el.gridSizeTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closePresetMenu();
+        if (el.gridUnitDropdown) el.gridUnitDropdown.classList.remove('is-open');
+        if (el.gridUnitMenu) el.gridUnitMenu.classList.add('hidden');
+        const open = el.gridSizeDropdown.classList.toggle('is-open');
+        el.gridSizeMenu.classList.toggle('hidden', !open);
+        el.gridSizeTrigger.setAttribute('aria-expanded', String(open));
+      });
+    }
+    if (el.gridSizeMenu) {
+      el.gridSizeMenu.addEventListener('click', (e) => {
+        const item = e.target.closest('[data-pick-grid-size]');
+        if (!item) return;
+        state.gridSizeValue = parseFloat(item.getAttribute('data-pick-grid-size')) || 12;
+        state.snapToGrid = true;
+        closeGridDropdowns();
+        updateMoveModeUI();
         saveState(false);
-        showToast(`Cuadrícula: ${step} px`);
+        AUDIO.click();
+        showToast(`Cuadrícula: ${state.gridSizeValue} ${state.gridUnit}`);
+      });
+    }
+    if (el.gridUnitTrigger) {
+      el.gridUnitTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closePresetMenu();
+        if (el.gridSizeDropdown) el.gridSizeDropdown.classList.remove('is-open');
+        if (el.gridSizeMenu) el.gridSizeMenu.classList.add('hidden');
+        const open = el.gridUnitDropdown.classList.toggle('is-open');
+        el.gridUnitMenu.classList.toggle('hidden', !open);
+        el.gridUnitTrigger.setAttribute('aria-expanded', String(open));
+      });
+    }
+    if (el.gridUnitMenu) {
+      el.gridUnitMenu.addEventListener('click', (e) => {
+        const item = e.target.closest('[data-pick-grid-unit]');
+        if (!item) return;
+        const nextUnit = item.getAttribute('data-pick-grid-unit');
+        if (!GRID_UNITS[nextUnit]) return;
+        state.gridUnit = nextUnit;
+        const vals = GRID_UNITS[nextUnit].values;
+        if (!vals.some((v) => Math.abs(v - Number(state.gridSizeValue)) < 0.001)) {
+          state.gridSizeValue = vals[Math.min(2, vals.length - 1)];
+        }
+        state.snapToGrid = true;
+        closeGridDropdowns();
+        updateMoveModeUI();
+        saveState(false);
+        AUDIO.click();
+        showToast(`Unidad: ${state.gridSizeValue} ${state.gridUnit}`);
       });
     }
 
@@ -2957,6 +3186,9 @@
     });
     document.addEventListener('click', (e) => {
       if (!el.presetDropdown.contains(e.target)) closePresetMenu();
+      if (el.gridSizeDropdown && !el.gridSizeDropdown.contains(e.target) && el.gridUnitDropdown && !el.gridUnitDropdown.contains(e.target)) {
+        closeGridDropdowns();
+      }
     });
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
     el.btnOpenChips && el.btnOpenChips.addEventListener('click', openChipModal);
@@ -3218,6 +3450,10 @@
     }
 
     el.paletteBar.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-palette-scope')) {
+        toggleOscilloscope();
+        return;
+      }
       if (e.target.closest('#btn-palette-create-chip')) {
         openChipModal();
         return;
@@ -3893,11 +4129,23 @@
       }
     }, { passive: false });
 
-    // Capture-phase outside click commits & unfocuses any active inline node label editor
+    // Capture-phase outside click commits inline labels & tracks open native RGB color pickers
     document.addEventListener('pointerdown', (e) => {
+      const isColorInput = e.target && e.target.tagName === 'INPUT' && e.target.type === 'color';
+      if (isColorInput) colorPickerOpen = true;
+      else if (colorPickerOpen) colorPickerOpen = false;
       if (editingNodeId && !e.target.closest('[data-label-input]')) {
         commitLabelEdit(false);
       }
+    }, true);
+    document.addEventListener('focusin', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'color') colorPickerOpen = true;
+    }, true);
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'color') colorPickerOpen = false;
+    }, true);
+    document.addEventListener('blur', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'color') colorPickerOpen = false;
     }, true);
 
     // Global keyboard shortcuts
@@ -3916,6 +4164,7 @@
         else if (el.chipModal && !el.chipModal.classList.contains('hidden')) closeChipModal();
         else if (!el.truthModal.classList.contains('hidden')) closeTruthTable();
         else if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
+        else if ((el.gridSizeDropdown && el.gridSizeDropdown.classList.contains('is-open')) || (el.gridUnitDropdown && el.gridUnitDropdown.classList.contains('is-open'))) closeGridDropdowns();
         else if (pendingWire) {
           pendingWire = null;
           activeWireDrag = null;

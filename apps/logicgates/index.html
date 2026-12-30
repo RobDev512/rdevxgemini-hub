@@ -161,14 +161,6 @@
 
           <div id="toolbar-extra-controls" class="toolbar-extra-controls flex flex-wrap items-center gap-2 w-full md:w-auto">
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <button id="btn-open-chips" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/45 text-violet-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Empaquetar el circuito o selección como Chip IC reutilizable">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
-                <span>+ Chip IC</span>
-              </button>
-              <button id="btn-oscilloscope" type="button" aria-pressed="false" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Mostrar u ocultar osciloscopio digital / diagrama de tiempos">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 6 5 11 5 11 19 16 19 16 10 22 10"/></svg>
-                <span>Osciloscopio</span>
-              </button>
               <button id="btn-challenges" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Retos guiados interactivos con validación automática por tabla de verdad">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
                 <span>Retos</span>
@@ -181,27 +173,38 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button id="btn-power-mode" type="button" aria-pressed="false" class="toolbar-icon-btn" title="Modo Energía Realista: desactivado (clic para exigir VCC y GND en LEDs/chips)" aria-label="Modo Energía Realista">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </button>
+
               <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de movimiento">
-                <button id="btn-mode-grid" type="button" class="mode-btn is-active" title="Ajustar a cuadrícula (G)" aria-pressed="true">
+                <button id="btn-mode-grid" type="button" class="mode-btn is-active" title="Ajustar a cuadrícula (G)" aria-label="Cuadrícula" aria-pressed="true">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                  <span class="hidden sm:inline">Cuadrícula</span>
                 </button>
-                <button id="btn-mode-free" type="button" class="mode-btn" title="Movimiento libre sin cuadrícula (G)" aria-pressed="false">
+                <button id="btn-mode-free" type="button" class="mode-btn" title="Movimiento libre sin cuadrícula (G)" aria-label="Libre" aria-pressed="false">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
-                  <span class="hidden sm:inline">Libre</span>
                 </button>
               </div>
 
-              <div id="grid-step-group" class="grid-step-group inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Medida de cuadrícula">
-                <button type="button" data-grid-step="24" class="grid-step-btn" title="Cuadrícula grande (24 px)">24px</button>
-                <button type="button" data-grid-step="12" class="grid-step-btn is-active" title="Cuadrícula media (12 px)">12px</button>
-                <button type="button" data-grid-step="6" class="grid-step-btn" title="Cuadrícula fina (6 px)">6px</button>
-                <button type="button" data-grid-step="2" class="grid-step-btn" title="Cuadrícula micro (2 px)">2px</button>
+              <div id="grid-size-dropdown" class="custom-dropdown custom-dropdown-sm">
+                <button id="grid-size-trigger" type="button" class="custom-dropdown-btn" aria-haspopup="listbox" aria-expanded="false" title="Tamaño de cuadrícula">
+                  <span id="grid-size-label" class="tabular-nums">12</span>
+                  <svg class="custom-dropdown-chevron w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div id="grid-size-menu" class="custom-dropdown-menu custom-scroll hidden" role="listbox"></div>
               </div>
 
-              <button id="btn-clock-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-200 inline-flex items-center gap-1.5 transition" title="Iniciar o pausar señal de reloj">
-                <span id="clock-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span id="clock-label">Reloj</span>
+              <div id="grid-unit-dropdown" class="custom-dropdown custom-dropdown-sm">
+                <button id="grid-unit-trigger" type="button" class="custom-dropdown-btn" aria-haspopup="listbox" aria-expanded="false" title="Unidad de cuadrícula">
+                  <span id="grid-unit-label">px</span>
+                  <svg class="custom-dropdown-chevron w-3.5 h-3.5 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div id="grid-unit-menu" class="custom-dropdown-menu custom-scroll hidden" role="listbox"></div>
+              </div>
+
+              <button id="btn-clock-toggle" type="button" class="toolbar-icon-btn" title="Iniciar o pausar señal de reloj" aria-label="Reloj">
+                <svg class="w-4 h-4 text-cyan-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                <span id="clock-dot" class="clock-dot-corner bg-emerald-400"></span>
               </button>
               <button id="btn-clock-freq" type="button" class="px-2 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 tabular-nums transition" title="Cambiar frecuencia del reloj (0.5 / 1 / 2 / 4 Hz)">
                 1 Hz
@@ -286,7 +289,7 @@
       <div id="node-toolbar" class="node-toolbar hidden" role="toolbar" aria-label="Opciones del componente seleccionado"></div>
 
       <div id="logic-world" class="logic-world">
-        <svg id="logic-wires-svg" class="logic-wires-svg" viewBox="0 0 6000 4000"></svg>
+        <svg id="logic-wires-svg" class="logic-wires-svg"></svg>
         <div id="logic-nodes-layer"></div>
       </div>
     </div>

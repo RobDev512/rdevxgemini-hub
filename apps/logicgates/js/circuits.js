@@ -28,13 +28,17 @@ window.LOGIC_CIRCUITS = (function () {
     JK_FF: { type: 'JK_FF', label: 'JK-FF', name: 'Flip-Flop JK (flanco ↑)', category: 'seq', inputs: ['J', 'CLK', 'K'], outputs: ['Q', '¬Q'], width: 114, height: 102 },
     T_FF: { type: 'T_FF', label: 'T-FF', name: 'Flip-Flop T (flanco ↑)', category: 'seq', inputs: ['T', 'CLK'], outputs: ['Q', '¬Q'], width: 112, height: 84 },
     COUNTER4: { type: 'COUNTER4', label: 'CNT4', name: 'Contador Binario 4 bits', category: 'seq', inputs: ['CLK', 'RST'], outputs: ['8', '4', '2', '1'], width: 124, height: 146 },
-    LED: { type: 'LED', label: 'LED', name: 'Salida LED', category: 'out', inputs: ['D'], outputs: [], width: 92, height: 68 },
-    LED_RGB: { type: 'LED_RGB', label: 'RGB', name: 'LED RGB (R, G, B)', category: 'out', inputs: ['R', 'G', 'B'], outputs: [], width: 108, height: 88 },
+    VCC: { type: 'VCC', label: '+5V', name: 'Fuente +5V (VCC)', category: 'pwr', inputs: [], outputs: ['+5V'], width: 88, height: 64 },
+    GND: { type: 'GND', label: 'GND', name: 'Tierra (GND 0V)', category: 'pwr', inputs: [], outputs: ['GND'], width: 88, height: 64 },
+    BATTERY: { type: 'BATTERY', label: 'BAT 5V', name: 'Batería / Fuente DC (+ / -)', category: 'pwr', inputs: [], outputs: ['+', '-'], width: 112, height: 82 },
+    CAPACITOR: { type: 'CAPACITOR', label: 'CAP', name: 'Capacitor (Retardo / Filtro RC)', category: 'pwr', inputs: ['+', '-'], outputs: ['OUT'], gndPin: 1, width: 110, height: 74 },
+    LED: { type: 'LED', label: 'LED', name: 'Salida LED', category: 'out', inputs: ['+', '-'], outputs: [], gndPin: 1, width: 96, height: 74 },
+    LED_RGB: { type: 'LED_RGB', label: 'RGB', name: 'LED RGB (R, G, B, -)', category: 'out', inputs: ['R', 'G', 'B', '-'], outputs: [], gndPin: 3, width: 112, height: 102 },
     LED_BAR: { type: 'LED_BAR', label: 'BAR8', name: 'Barra de 8 LEDs (Byte)', category: 'out', inputs: ['7', '6', '5', '4', '3', '2', '1', '0'], outputs: [], width: 112, height: 214 },
-    SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1'], outputs: [], width: 120, height: 146 },
-    SEVEN_SEG_RGB: { type: 'SEVEN_SEG_RGB', label: '7-RGB', name: 'Display 7-Seg RGB (Hex + R,G,B)', category: 'out', inputs: ['8', '4', '2', '1', 'R', 'G', 'B'], outputs: [], width: 128, height: 196 },
+    SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1', '-'], outputs: [], gndPin: 4, width: 122, height: 162 },
+    SEVEN_SEG_RGB: { type: 'SEVEN_SEG_RGB', label: '7-RGB', name: 'Display 7-Seg RGB (Hex + R,G,B)', category: 'out', inputs: ['8', '4', '2', '1', 'R', 'G', 'B', '-'], outputs: [], gndPin: 7, width: 130, height: 210 },
     LED_MATRIX: { type: 'LED_MATRIX', label: 'MTX4', name: 'Matriz LED 4×4 (Filas + Cols)', category: 'out', inputs: ['R0', 'R1', 'R2', 'R3', 'C0', 'C1', 'C2', 'C3'], outputs: [], width: 148, height: 214 },
-    BUZZER: { type: 'BUZZER', label: 'BUZ', name: 'Zumbador / Buzzer Activo', category: 'out', inputs: ['IN'], outputs: [], width: 102, height: 74 },
+    BUZZER: { type: 'BUZZER', label: 'BUZ', name: 'Zumbador / Buzzer Activo', category: 'out', inputs: ['+', '-'], outputs: [], gndPin: 1, width: 104, height: 78 },
     PROBE: { type: 'PROBE', label: 'H/L', name: 'Sonda Lógica (HIGH / LOW)', category: 'out', inputs: ['IN'], outputs: [], width: 96, height: 64 },
   };
 
@@ -48,8 +52,8 @@ window.LOGIC_CIRCUITS = (function () {
         { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
         { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '2A' },
         { num: 6, side: 'left', row: 5, dir: 'in', idx: 3, label: '2B' },
-        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
-        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 7, side: 'left', row: 6, dir: 'in', idx: 8, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'in', idx: 9, label: 'VCC', role: 'vcc' },
         { num: 13, side: 'right', row: 1, dir: 'out', idx: 3, label: '4Y' },
         { num: 12, side: 'right', row: 2, dir: 'in', idx: 7, label: '4B' },
         { num: 11, side: 'right', row: 3, dir: 'in', idx: 6, label: '4A' },
@@ -65,8 +69,8 @@ window.LOGIC_CIRCUITS = (function () {
         { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
         { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '2A' },
         { num: 6, side: 'left', row: 5, dir: 'in', idx: 3, label: '2B' },
-        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
-        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 7, side: 'left', row: 6, dir: 'in', idx: 8, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'in', idx: 9, label: 'VCC', role: 'vcc' },
         { num: 13, side: 'right', row: 1, dir: 'in', idx: 6, label: '4A' },
         { num: 12, side: 'right', row: 2, dir: 'in', idx: 7, label: '4B' },
         { num: 11, side: 'right', row: 3, dir: 'out', idx: 3, label: '4Y' },
@@ -82,8 +86,8 @@ window.LOGIC_CIRCUITS = (function () {
         { num: 4, side: 'left', row: 3, dir: 'in', idx: 2, label: '2A' },
         { num: 5, side: 'left', row: 4, dir: 'in', idx: 3, label: '2B' },
         { num: 6, side: 'left', row: 5, dir: 'out', idx: 1, label: '2Y' },
-        { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
-        { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+        { num: 7, side: 'left', row: 6, dir: 'in', idx: 8, label: 'GND', role: 'gnd' },
+        { num: 14, side: 'right', row: 0, dir: 'in', idx: 9, label: 'VCC', role: 'vcc' },
         { num: 13, side: 'right', row: 1, dir: 'in', idx: 7, label: '4B' },
         { num: 12, side: 'right', row: 2, dir: 'in', idx: 6, label: '4A' },
         { num: 11, side: 'right', row: 3, dir: 'out', idx: 3, label: '4Y' },
@@ -105,8 +109,10 @@ window.LOGIC_CIRCUITS = (function () {
       rowStep: 28,
       width: 176,
       height: 220,
-      inputs: ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B'],
+      inputs: ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', 'GND', 'VCC'],
       outputs: ['1Y', '2Y', '3Y', '4Y'],
+      gndPin: 8,
+      vccPin: 9,
       gates: [
         { kind: gateKind, inIdxs: [0, 1], outIdx: 0 },
         { kind: gateKind, inIdxs: [2, 3], outIdx: 1 },
@@ -136,8 +142,10 @@ window.LOGIC_CIRCUITS = (function () {
     rowStep: 28,
     width: 176,
     height: 220,
-    inputs: ['1A', '2A', '3A', '4A', '5A', '6A'],
+    inputs: ['1A', '2A', '3A', '4A', '5A', '6A', 'GND', 'VCC'],
     outputs: ['1Y', '2Y', '3Y', '4Y', '5Y', '6Y'],
+    gndPin: 6,
+    vccPin: 7,
     gates: [
       { kind: 'NOT', inIdxs: [0], outIdx: 0 },
       { kind: 'NOT', inIdxs: [1], outIdx: 1 },
@@ -153,8 +161,8 @@ window.LOGIC_CIRCUITS = (function () {
       { num: 4, side: 'left', row: 3, dir: 'out', idx: 1, label: '2Y' },
       { num: 5, side: 'left', row: 4, dir: 'in', idx: 2, label: '3A' },
       { num: 6, side: 'left', row: 5, dir: 'out', idx: 2, label: '3Y' },
-      { num: 7, side: 'left', row: 6, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
-      { num: 14, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+      { num: 7, side: 'left', row: 6, dir: 'in', idx: 6, label: 'GND', role: 'gnd' },
+      { num: 14, side: 'right', row: 0, dir: 'in', idx: 7, label: 'VCC', role: 'vcc' },
       { num: 13, side: 'right', row: 1, dir: 'in', idx: 5, label: '6A' },
       { num: 12, side: 'right', row: 2, dir: 'out', idx: 5, label: '6Y' },
       { num: 11, side: 'right', row: 3, dir: 'in', idx: 4, label: '5A' },
@@ -176,14 +184,16 @@ window.LOGIC_CIRCUITS = (function () {
     rowStep: 30,
     width: 164,
     height: 138,
-    inputs: ['TRIG', 'RST'],
+    inputs: ['TRIG', 'RST', 'GND', 'VCC'],
     outputs: ['OUT'],
+    gndPin: 2,
+    vccPin: 3,
     pins: [
-      { num: 1, side: 'left', row: 0, dir: 'pwr', idx: -1, label: 'GND', role: 'gnd' },
+      { num: 1, side: 'left', row: 0, dir: 'in', idx: 2, label: 'GND', role: 'gnd' },
       { num: 2, side: 'left', row: 1, dir: 'in', idx: 0, label: 'TRIG' },
       { num: 3, side: 'left', row: 2, dir: 'out', idx: 0, label: 'OUT' },
       { num: 4, side: 'left', row: 3, dir: 'in', idx: 1, label: 'RST' },
-      { num: 8, side: 'right', row: 0, dir: 'pwr', idx: -1, label: 'VCC', role: 'vcc' },
+      { num: 8, side: 'right', row: 0, dir: 'in', idx: 3, label: 'VCC', role: 'vcc' },
       { num: 7, side: 'right', row: 1, dir: 'pwr', idx: -1, label: 'DIS', role: 'aux' },
       { num: 6, side: 'right', row: 2, dir: 'pwr', idx: -1, label: 'THR', role: 'aux' },
       { num: 5, side: 'right', row: 3, dir: 'pwr', idx: -1, label: 'CTRL', role: 'aux' },
@@ -498,20 +508,45 @@ window.LOGIC_CIRCUITS = (function () {
     return [q, q ? 0 : 1];
   }
 
-  function evaluateCircuit(nodes, wires, clockState, seedOutputs, prevSeqState, customChips, depth) {
+  function evaluateCircuit(nodes, wires, clockState, seedOutputs, prevSeqState, customChips, depth, powerMode) {
     const curDepth = depth || 0;
+    const requirePower = Boolean(powerMode);
     const nodeOutputs = Object.create(null);
     const nodeInputs = Object.create(null);
     const wireValues = Object.create(null);
     const seqState = Object.create(null);
+    const nodeRailOut = Object.create(null);
+    const nodeRailIn = Object.create(null);
+    const nodePowered = Object.create(null);
     const baseInnerSeq = Object.create(null);
     const curInnerOut = Object.create(null);
 
     nodes.forEach((n) => {
       const def = getNodeDef(n, customChips);
       if (!def) return;
+      nodeRailOut[n.id] = new Array(def.outputs.length).fill(null);
+      nodeRailIn[n.id] = new Array(def.inputs.length).fill(null);
+      nodePowered[n.id] = true;
+
       if (n.type === 'INPUT' || n.type === 'BUTTON') {
         nodeOutputs[n.id] = [n.value ? 1 : 0];
+      } else if (n.type === 'VCC') {
+        nodeOutputs[n.id] = [1];
+        nodeRailOut[n.id] = ['vcc'];
+      } else if (n.type === 'GND') {
+        nodeOutputs[n.id] = [0];
+        nodeRailOut[n.id] = ['gnd'];
+      } else if (n.type === 'BATTERY') {
+        const active = n.value !== 0;
+        nodeOutputs[n.id] = [active ? 1 : 0, 0];
+        nodeRailOut[n.id] = active ? ['vcc', 'gnd'] : [null, null];
+      } else if (n.type === 'CAPACITOR') {
+        const prev = prevSeqState && prevSeqState[n.id];
+        seqState[n.id] = {
+          charge: prev && typeof prev.charge === 'number' ? prev.charge : 0,
+          prevClk: prev && prev.prevClk ? 1 : 0,
+        };
+        nodeOutputs[n.id] = [seqState[n.id].charge > 0 ? 1 : 0];
       } else if (n.type === 'CLOCK') {
         nodeOutputs[n.id] = [clockState ? 1 : 0];
       } else if (def.category === 'dip') {
@@ -563,6 +598,15 @@ window.LOGIC_CIRCUITS = (function () {
       inputMap[`${w.to}:${w.toPin}`] = w;
     });
 
+    const checkPowered = (n, def) => {
+      if (!requirePower) return true;
+      const rIn = nodeRailIn[n.id];
+      if (!rIn) return true;
+      const hasVcc = def.vccPin == null || rIn[def.vccPin] === 'vcc';
+      const hasGnd = def.gndPin == null || rIn[def.gndPin] === 'gnd';
+      return hasVcc && hasGnd;
+    };
+
     const evalIcNode = (n, def, commitSeq) => {
       if (!def.chip || curDepth >= 6) return false;
       const chip = def.chip;
@@ -579,7 +623,8 @@ window.LOGIC_CIRCUITS = (function () {
         curInnerOut[n.id],
         baseInnerSeq[n.id],
         customChips,
-        curDepth + 1
+        curDepth + 1,
+        false
       );
       curInnerOut[n.id] = innerRes.nodeOutputs;
       if (commitSeq) {
@@ -607,19 +652,35 @@ window.LOGIC_CIRCUITS = (function () {
           const def = getNodeDef(n, customChips);
           if (!def) return;
           const ins = nodeInputs[n.id];
+          const rIn = nodeRailIn[n.id];
           for (let p = 0; p < def.inputs.length; p += 1) {
             const w = inputMap[`${n.id}:${p}`];
             if (w && nodeOutputs[w.from]) {
-              const v = nodeOutputs[w.from][w.fromPin || 0] ? 1 : 0;
+              const fp = w.fromPin || 0;
+              const v = nodeOutputs[w.from][fp] ? 1 : 0;
+              const rail = nodeRailOut[w.from] ? (nodeRailOut[w.from][fp] || null) : null;
               if (ins[p] !== v) {
                 ins[p] = v;
                 changed = true;
               }
-            } else if (ins[p] !== 0) {
-              ins[p] = 0;
-              changed = true;
+              if (rIn[p] !== rail) {
+                rIn[p] = rail;
+                changed = true;
+              }
+            } else {
+              if (ins[p] !== 0) {
+                ins[p] = 0;
+                changed = true;
+              }
+              if (rIn[p] !== null) {
+                rIn[p] = null;
+                changed = true;
+              }
             }
           }
+          const powered = checkPowered(n, def);
+          nodePowered[n.id] = powered;
+
           if (def.category === 'gate') {
             const outVal = evalGate(n.type, ins);
             if (nodeOutputs[n.id][0] !== outVal) {
@@ -630,7 +691,7 @@ window.LOGIC_CIRCUITS = (function () {
             for (let gi = 0; gi < def.gates.length; gi += 1) {
               const g = def.gates[gi];
               const gIns = g.inIdxs.map((idx) => (ins[idx] ? 1 : 0));
-              const outVal = evalGate(g.kind, gIns);
+              const outVal = powered ? evalGate(g.kind, gIns) : 0;
               if (nodeOutputs[n.id][g.outIdx] !== outVal) {
                 nodeOutputs[n.id][g.outIdx] = outVal;
                 changed = true;
@@ -654,10 +715,33 @@ window.LOGIC_CIRCUITS = (function () {
           if (evalIcNode(n, def, true)) seqChanged = true;
           return;
         }
+        if (n.type === 'CAPACITOR') {
+          const st = seqState[n.id];
+          const ins = nodeInputs[n.id];
+          const powered = nodePowered[n.id] !== false;
+          const prevOut = nodeOutputs[n.id][0];
+          const clkNow = clockState ? 1 : 0;
+          const clkEdge = st.prevClk === 0 && clkNow === 1;
+          if (!powered) {
+            st.charge = 0;
+          } else if (ins[0]) {
+            st.charge = 3;
+          } else if (clkEdge && st.charge > 0) {
+            st.charge -= 1;
+          }
+          st.prevClk = clkNow;
+          const nextOut = st.charge > 0 ? 1 : 0;
+          if (nextOut !== prevOut) {
+            nodeOutputs[n.id] = [nextOut];
+            seqChanged = true;
+          }
+          return;
+        }
         if (n.type === 'IC_555') {
           const st = seqState[n.id];
           const ins = nodeInputs[n.id];
           const prevOut = st.out;
+          const powered = nodePowered[n.id] !== false;
           const rstConnected = Boolean(inputMap[`${n.id}:1`]);
           const rstLow = rstConnected && !ins[1];
           const clkNow = clockState ? 1 : 0;
@@ -665,7 +749,7 @@ window.LOGIC_CIRCUITS = (function () {
           const mode555 = n.mode === 'mono' ? 'mono' : 'astable';
           const clkEdge = st.prevClk === 0 && clkNow === 1;
 
-          if (rstLow) {
+          if (!powered || rstLow) {
             st.out = 0;
             st.monoTicks = 0;
           } else if (mode555 === 'mono') {
@@ -740,13 +824,14 @@ window.LOGIC_CIRCUITS = (function () {
     nodes.forEach((n) => {
       const def = getNodeDef(n, customChips);
       if (def && def.category === 'ic') evalIcNode(n, def, true);
+      nodePowered[n.id] = checkPowered(n, def || {});
     });
 
     wires.forEach((w) => {
       wireValues[w.id] = (nodeOutputs[w.from] && nodeOutputs[w.from][w.fromPin || 0]) ? 1 : 0;
     });
 
-    return { nodeOutputs, nodeInputs, wireValues, seqState };
+    return { nodeOutputs, nodeInputs, wireValues, seqState, nodePowered, nodeRailOut };
   }
 
   function computeTruthTable(nodes, wires, clockState, customChips) {
@@ -1530,6 +1615,34 @@ window.LOGIC_CIRCUITS = (function () {
         { id: 'ro24', from: 'scnt', fromPin: 0, to: 'o_buz', toPin: 0, color: '#fbbf24' },
       ],
     },
+    power_realistic_demo: {
+      id: 'power_realistic_demo',
+      name: 'Circuito Realista (+5V, GND, Cap, RGB)',
+      desc: 'Batería 5V, VCC/GND conectados al 7408, Capacitor de retardo, LED y LED RGB',
+      cpuGallery: true,
+      nodes: [
+        { id: 'p_bat', type: 'BATTERY', label: 'BAT 5V', x: 48, y: 60, value: 1 },
+        { id: 'p_sw', type: 'INPUT', label: 'Pulso', x: 48, y: 204, value: 1, hotkey: '1' },
+        { id: 'p_cap', type: 'CAPACITOR', label: 'C1 RC', x: 252, y: 204 },
+        { id: 'p_u1', type: 'IC_7408', label: '7408', x: 492, y: 96 },
+        { id: 'p_led', type: 'LED', label: 'Salida', x: 804, y: 72, color: '#34d399' },
+        { id: 'p_rgb', type: 'LED_RGB', label: 'RGB', x: 804, y: 228 },
+        { id: 'p_gnd', type: 'GND', label: 'GND', x: 48, y: 360 },
+      ],
+      wires: [
+        { id: 'pw1', from: 'p_bat', fromPin: 0, to: 'p_u1', toPin: 9, color: '#ef4444' },
+        { id: 'pw2', from: 'p_bat', fromPin: 1, to: 'p_u1', toPin: 8, color: '#10b981' },
+        { id: 'pw3', from: 'p_sw', fromPin: 0, to: 'p_cap', toPin: 0, color: '#fbbf24' },
+        { id: 'pw4', from: 'p_gnd', fromPin: 0, to: 'p_cap', toPin: 1, color: '#10b981' },
+        { id: 'pw5', from: 'p_bat', fromPin: 0, to: 'p_u1', toPin: 0, color: '#ef4444' },
+        { id: 'pw6', from: 'p_cap', fromPin: 0, to: 'p_u1', toPin: 1, color: '#fbbf24' },
+        { id: 'pw7', from: 'p_u1', fromPin: 0, to: 'p_led', toPin: 0, color: '#22d3ee' },
+        { id: 'pw8', from: 'p_gnd', fromPin: 0, to: 'p_led', toPin: 1, color: '#10b981' },
+        { id: 'pw9', from: 'p_u1', fromPin: 0, to: 'p_rgb', toPin: 0, color: '#ef4444' },
+        { id: 'pw10', from: 'p_cap', fromPin: 0, to: 'p_rgb', toPin: 2, color: '#3b82f6' },
+        { id: 'pw11', from: 'p_gnd', fromPin: 0, to: 'p_rgb', toPin: 3, color: '#10b981' },
+      ],
+    },
   };
 
   const SIDE_ORDER = ['right', 'bottom', 'left', 'top'];
@@ -1927,10 +2040,11 @@ window.LOGIC_CIRCUITS = (function () {
     return best ? best.pts : simplifyRoutePts([rP1, { x: s1x, y: rP1.y }, { x: s1x, y: rP2.y }, rP2]);
   }
 
-  function computeWireBridgePath(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR) {
-    if (!pts || pts.length < 2) return '';
+  function computeWireBridgeData(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR) {
+    if (!pts || pts.length < 2) return { d: '', bridges: [] };
     const cR = cornerR == null ? 8 : cornerR;
     const bR = bridgeR == null ? 7 : bridgeR;
+    const bridges = [];
     const radii = new Array(pts.length).fill(0);
     for (let i = 1; i < pts.length - 1; i += 1) {
       if (hasJunction && hasJunction(pts[i].x, pts[i].y, netKey)) {
@@ -1990,7 +2104,6 @@ window.LOGIC_CIRCUITS = (function () {
           }
         });
 
-        // Group closely spaced parallel vertical wires into a single wide bridge cluster
         const clusters = [];
         dedup.forEach((xc) => {
           if (!clusters.length || xc - clusters[clusters.length - 1].max > bR * 2 + 2) {
@@ -2012,19 +2125,27 @@ window.LOGIC_CIRCUITS = (function () {
 
           if (cl.max - cl.min < 1.5) {
             const xc = (cl.min + cl.max) / 2;
-            if (dir > 0) {
-              d += ` L ${(xc - r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${(xc + r).toFixed(1)} ${yH.toFixed(1)}`;
-              lastFoot = xc + r;
-            } else {
-              d += ` L ${(xc + r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${(xc - r).toFixed(1)} ${yH.toFixed(1)}`;
-              lastFoot = xc - r;
-            }
+            const xStart = dir > 0 ? xc - r : xc + r;
+            const xEnd = dir > 0 ? xc + r : xc - r;
+            const sweep = dir > 0 ? 1 : 0;
+            const segStr = `L ${xStart.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 ${sweep} ${xEnd.toFixed(1)} ${yH.toFixed(1)}`;
+            d += ` ${segStr}`;
+            bridges.push(`M ${xStart.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 ${sweep} ${xEnd.toFixed(1)} ${yH.toFixed(1)}`);
+            lastFoot = xEnd;
           } else if (dir > 0) {
-            d += ` L ${(cl.min - r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 1 ${(cl.max + r).toFixed(1)} ${yH.toFixed(1)}`;
-            lastFoot = cl.max + r;
+            const x0 = cl.min - r;
+            const x1 = cl.max + r;
+            const arch = `M ${x0.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 1 ${x1.toFixed(1)} ${yH.toFixed(1)}`;
+            d += ` L ${x0.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 1 ${x1.toFixed(1)} ${yH.toFixed(1)}`;
+            bridges.push(arch);
+            lastFoot = x1;
           } else {
-            d += ` L ${(cl.max + r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 0 ${(cl.min - r).toFixed(1)} ${yH.toFixed(1)}`;
-            lastFoot = cl.min - r;
+            const x0 = cl.max + r;
+            const x1 = cl.min - r;
+            const arch = `M ${x0.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 0 ${x1.toFixed(1)} ${yH.toFixed(1)}`;
+            d += ` L ${x0.toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 0 ${x1.toFixed(1)} ${yH.toFixed(1)}`;
+            bridges.push(arch);
+            lastFoot = x1;
           }
         });
       }
@@ -2043,7 +2164,11 @@ window.LOGIC_CIRCUITS = (function () {
         }
       }
     }
-    return d;
+    return { d, bridges };
+  }
+
+  function computeWireBridgePath(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR) {
+    return computeWireBridgeData(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR).d;
   }
 
   return {
@@ -2063,6 +2188,7 @@ window.LOGIC_CIRCUITS = (function () {
     getPinCoords,
     getPinSide,
     routeOrthogonalWire,
+    computeWireBridgeData,
     computeWireBridgePath,
   };
 })();

@@ -151,6 +151,17 @@ window.LOGIC_EXPORT = (function () {
         ports.push(`  input  wire ${pName}`);
         inputPorts.push(pName);
         if (n.type === 'CLOCK') hasClock = true;
+      } else if (n.type === 'VCC') {
+        outNet[`${n.id}:0`] = "1'b1";
+      } else if (n.type === 'GND') {
+        outNet[`${n.id}:0`] = "1'b0";
+      } else if (n.type === 'BATTERY') {
+        outNet[`${n.id}:0`] = n.value === 0 ? "1'b0" : "1'b1";
+        outNet[`${n.id}:1`] = "1'b0";
+      } else if (n.type === 'CAPACITOR') {
+        const wName = makeUniqueId(`${n.label || 'cap'}_out`, usedIds);
+        wireDecls.push(`  wire ${wName};`);
+        outNet[`${n.id}:0`] = wName;
       } else if (def.category === 'out') {
         const pName = makeUniqueId(n.label || n.id, usedIds);
         nodePortName[n.id] = pName;
@@ -205,6 +216,9 @@ window.LOGIC_EXPORT = (function () {
         const args = (def.inputs || []).map((_, idx) => getSrc(n.id, idx));
         const target = outNet[`${n.id}:0`];
         if (target) assigns.push(`  assign ${target} = ${gateExpr(n.type, args)}; // ${n.label || n.type}`);
+      } else if (n.type === 'CAPACITOR') {
+        const target = outNet[`${n.id}:0`];
+        if (target) assigns.push(`  assign ${target} = ${getSrc(n.id, 0)}; // CAPACITOR ${n.label || 'CAP'} (filtro RC)`);
       } else if (def.category === 'dip' && Array.isArray(def.gates)) {
         def.gates.forEach((g, gi) => {
           const args = g.inIdxs.map((idx) => getSrc(n.id, idx));
