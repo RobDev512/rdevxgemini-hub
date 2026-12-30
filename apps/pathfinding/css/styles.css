@@ -420,6 +420,65 @@ select {
   color: #fecdd3;
 }
 
+/* =========================================================================
+   v1.4 · TELEMETRÍA EN VIVO Y PANEL DE ESTADÍSTICAS AVANZADAS
+   ========================================================================= */
+.pf-telemetry-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 5px 10px;
+  border-radius: 11px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.pf-telemetry-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.pf-stats-chart-canvas {
+  display: block;
+  width: 100%;
+  height: 170px;
+  border-radius: 12px;
+  background: rgba(6, 10, 20, 0.9);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+}
+
+.pf-stat-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  overflow: hidden;
+}
+
+.pf-stat-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.25s ease;
+}
+
+.pf-insight-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(14, 116, 144, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  color: #cffafe;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .rdev-hub-back {
   position: fixed;
   bottom: 6px;

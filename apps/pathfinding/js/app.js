@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.3 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.4 · APP PRINCIPAL
+ * - Estadísticas avanzadas: tiempo real (ms), memoria de cola y factor de ramificación
  * - Galería de 8 retos, enlaces directos (#rdev) con RLE y exportar/importar JSON
  * - Checkpoints encadenados (1..6), costos configurables por terreno y guía informativa
  * - Geometrías: Cuadrada (4/8 vecinos) y Hexagonal (odd-r, 6 vecinos)
@@ -556,6 +557,18 @@
     updateRunButtonUI();
   }
 
+  function formatMs(ms) {
+    if (!Number.isFinite(ms)) return '—';
+    if (ms < 0.01) return '< 0.01 ms';
+    if (ms < 10) return `${ms.toFixed(2)} ms`;
+    return `${ms.toFixed(1)} ms`;
+  }
+
+  function formatBranching(b, bStar) {
+    const bStr = Number.isFinite(b) ? b.toFixed(2) : '—';
+    return bStar != null && Number.isFinite(bStar) ? `${bStr} / ${bStar.toFixed(2)}` : bStr;
+  }
+
   function makeEmptyRacerState(algoId, cardEl) {
     const total = state.rows * state.cols;
     return {
@@ -565,6 +578,7 @@
       cellState: new Uint8Array(total), // 0 untouched, 1 fwdFrontier, 2 fwdVisited, 3 revFrontier, 4 revVisited
       visitOrder: new Float32Array(total),
       visitedLive: 0,
+      peakFrontier: 0,
       pathReveal: 0,
       completedPaths: [],
       finished: false,
@@ -578,6 +592,9 @@
       stepsEl: cardEl.querySelector('[data-metric-steps]'),
       costEl: cardEl.querySelector('[data-metric-cost]'),
       statusEl: cardEl.querySelector('[data-metric-status]'),
+      timeEl: cardEl.querySelector('[data-metric-time]'),
+      queueEl: cardEl.querySelector('[data-metric-queue]'),
+      branchEl: cardEl.querySelector('[data-metric-branch]'),
     };
   }
 
@@ -632,6 +649,21 @@
             </div>
           </div>
 
+          <div class="pf-telemetry-bar">
+            <span class="pf-telemetry-item" title="Tiempo real de cálculo en tu navegador">
+              <span class="text-slate-500">Tiempo:</span>
+              <span data-metric-time class="text-emerald-200 font-black tabular-nums">—</span>
+            </span>
+            <span class="pf-telemetry-item" title="Máximo de casillas pendientes guardadas en cola/pila al mismo tiempo">
+              <span class="text-slate-500">Cola pico:</span>
+              <span data-metric-queue class="text-sky-200 font-black tabular-nums">0</span>
+            </span>
+            <span class="pf-telemetry-item" title="Factor de ramificación efectivo b* (1.00 sería ir directo a la meta)">
+              <span class="text-slate-500">Ramif.:</span>
+              <span data-metric-branch class="text-indigo-200 font-black tabular-nums">—</span>
+            </span>
+          </div>
+
           <canvas class="maze-canvas" data-algo-canvas="${id}"></canvas>
         </article>
       `;
@@ -649,7 +681,7 @@
   function resizeAndDrawAll() {
     const isHex = state.geometry === 'hex';
     const maxCanvasH = sim.racers.length === 1
-      ? Math.max(280, window.innerHeight - 390)
+      ? Math.max(260, window.innerHeight - 420)
       : Math.max(240, Math.round(window.innerHeight * 0.52));
 
     sim.racers.forEach((racer) => {
@@ -677,6 +709,10 @@
       racer.ctx.setTransform(scale, 0, 0, scale, 0, 0);
       drawRacer(racer);
     });
+
+    if (el.raceSummary && !el.raceSummary.classList.contains('hidden')) {
+      drawQueueMemoryChart();
+    }
   }
 
   function drawRacer(racer) {
@@ -960,6 +996,7 @@
       racer.cellState.fill(0);
       racer.visitOrder.fill(0);
       racer.visitedLive = 0;
+      racer.peakFrontier = 0;
       racer.pathReveal = 0;
       racer.finished = false;
       racer.found = false;
@@ -973,6 +1010,9 @@
       racer.costEl.textContent = '—';
       racer.statusEl.textContent = 'Listo';
       racer.statusEl.className = 'text-[10px] font-extrabold text-slate-300 truncate';
+      if (racer.timeEl) racer.timeEl.textContent = '—';
+      if (racer.queueEl) racer.queueEl.textContent = '0';
+      if (racer.branchEl) racer.branchEl.textContent = '—';
       drawRacer(racer);
     });
   }
@@ -993,6 +1033,7 @@
       racer.cellState.fill(0);
       racer.visitOrder.fill(0);
       racer.visitedLive = 0;
+      racer.peakFrontier = 0;
       racer.pathReveal = 0;
       racer.completedPaths = [];
       racer.finished = false;
@@ -1002,6 +1043,9 @@
       racer.badgeEl.className = 'hidden';
       racer.statusEl.textContent = 'Buscando';
       racer.statusEl.className = 'text-[10px] font-extrabold text-cyan-300 truncate';
+      if (racer.timeEl) racer.timeEl.textContent = formatMs(racer.trace.computeMs);
+      if (racer.queueEl) racer.queueEl.textContent = '0';
+      if (racer.branchEl) racer.branchEl.textContent = '—';
     });
   }
 
@@ -1033,6 +1077,10 @@
           racer.cellState[idx] = isRev ? 4 : 2;
           racer.visitedLive += 1;
           racer.visitOrder[idx] = racer.visitedLive;
+          if (typeof ev.q === 'number' && ev.q > racer.peakFrontier) {
+            racer.peakFrontier = ev.q;
+            if (racer.queueEl) racer.queueEl.textContent = String(racer.peakFrontier);
+          }
         }
         changed = true;
       } else if (trace.found && racer.pathReveal < trace.path.length) {
@@ -1043,6 +1091,13 @@
         racer.finished = true;
         racer.found = trace.found;
         racer.visitedEl.textContent = String(trace.visitedCount);
+        if (racer.timeEl) racer.timeEl.textContent = formatMs(trace.computeMs);
+        if (racer.queueEl) racer.queueEl.textContent = String(trace.maxFrontier || 0);
+        if (racer.branchEl) {
+          racer.branchEl.textContent = trace.effectiveBranching != null
+            ? `b* ${trace.effectiveBranching.toFixed(2)}`
+            : `b ${(trace.branchingFactor || 0).toFixed(2)}`;
+        }
         if (trace.found) {
           sim.finishCounter += 1;
           racer.finishRank = sim.finishCounter;
@@ -1077,11 +1132,104 @@
     return !racer.finished;
   }
 
+  function drawQueueMemoryChart() {
+    const canvas = document.getElementById('stats-queue-chart');
+    if (!canvas || !sim.racers.length) return;
+    const cssW = Math.max(240, Math.round(canvas.clientWidth || 460));
+    const cssH = 170;
+    const scale = getEffectiveCanvasScale(cssW, cssH);
+    canvas.width = Math.round(cssW * scale);
+    canvas.height = Math.round(cssH * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    ctx.fillStyle = '#060a14';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    const padL = 42;
+    const padR = 14;
+    const padT = 16;
+    const padB = 26;
+    const plotW = Math.max(40, cssW - padL - padR);
+    const plotH = Math.max(40, cssH - padT - padB);
+
+    const maxPeak = Math.max(
+      1,
+      sim.racers.reduce((acc, r) => Math.max(acc, (r.trace && r.trace.maxFrontier) || 0), 0)
+    );
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const ticks = 4;
+    for (let t = 0; t <= ticks; t += 1) {
+      const ratio = t / ticks;
+      const y = padT + plotH * (1 - ratio);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + plotW, y);
+      ctx.stroke();
+      ctx.fillText(String(Math.round(maxPeak * ratio)), padL - 6, y);
+    }
+
+    // X-axis caption
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('0%', padL, padT + plotH + 7);
+    ctx.textAlign = 'center';
+    ctx.fillText('Progreso de búsqueda', padL + plotW / 2, padT + plotH + 7);
+    ctx.textAlign = 'right';
+    ctx.fillText('100%', padL + plotW, padT + plotH + 7);
+
+    const isSingle = sim.racers.length === 1;
+    sim.racers.forEach((r) => {
+      if (!r.trace || !Array.isArray(r.trace.frontierSamples) || r.trace.frontierSamples.length < 2) return;
+      const meta = ALGO.ALGO_META[r.algoId];
+      const series = r.trace.frontierSamples;
+      const len = series.length;
+
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < len; i += 1) {
+        const x = padL + (i / (len - 1)) * plotW;
+        const y = padT + plotH * (1 - Math.min(1, series[i] / maxPeak));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      if (isSingle) {
+        ctx.lineTo(padL + plotW, padT + plotH);
+        ctx.lineTo(padL, padT + plotH);
+        ctx.closePath();
+        ctx.fillStyle = meta.visitedColor;
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    // Peak label badge
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '800 10px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`Pico máx.: ${maxPeak} nodos`, padL + plotW, 4);
+  }
+
   function renderRaceSummary() {
-    if (state.mode !== 'race' || sim.racers.length < 2) {
+    if (!sim.racers.length || sim.racers.some((r) => !r.trace)) {
       el.raceSummary.classList.add('hidden');
       return;
     }
+    const isRace = state.mode === 'race' && sim.racers.length >= 2;
     const sorted = sim.racers.slice().sort((a, b) => {
       if (a.found && !b.found) return -1;
       if (!a.found && b.found) return 1;
@@ -1089,6 +1237,11 @@
     });
     const bestCost = sorted.reduce((acc, r) => (r.found && r.trace.pathCost < acc ? r.trace.pathCost : acc), Infinity);
     const fewestVisited = sorted.reduce((acc, r) => (r.trace && r.trace.visitedCount < acc ? r.trace.visitedCount : acc), Infinity);
+    const fastestMs = sorted.reduce((acc, r) => (r.trace && Number.isFinite(r.trace.computeMs) && r.trace.computeMs < acc ? r.trace.computeMs : acc), Infinity);
+    const lowestQueue = sorted.reduce((acc, r) => (r.trace && (r.trace.maxFrontier || 0) < acc ? (r.trace.maxFrontier || 0) : acc), Infinity);
+    const maxQueueOverall = Math.max(1, sorted.reduce((acc, r) => Math.max(acc, (r.trace && r.trace.maxFrontier) || 0), 0));
+    const maxBStarOverall = Math.max(1.05, sorted.reduce((acc, r) => Math.max(acc, (r.trace && r.trace.effectiveBranching) || (r.trace && r.trace.branchingFactor) || 1), 1));
+
     const cpLabel = state.checkpoints.length ? ` · ${state.checkpoints.length} ${state.checkpoints.length === 1 ? 'checkpoint' : 'checkpoints'}` : '';
     const geomLabel = (state.geometry === 'hex'
       ? 'Malla Hexagonal (6 vecinos)'
@@ -1096,31 +1249,87 @@
 
     const rowsHtml = sorted.map((r) => {
       const m = ALGO.ALGO_META[r.algoId];
-      const costTag = r.found && r.trace.pathCost === bestCost
+      const tr = r.trace;
+      const kbEst = Math.max(0.1, Math.round(((tr.maxFrontier || 0) * 64) / 1024 * 10) / 10);
+      const costTag = isRace && r.found && tr.pathCost === bestCost
         ? '<span class="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">Óptimo</span>'
         : '';
-      const effTag = r.trace && r.trace.visitedCount === fewestVisited
+      const effTag = isRace && tr.visitedCount === fewestVisited
         ? '<span class="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">Menos nodos</span>'
+        : '';
+      const fastTag = isRace && tr.computeMs === fastestMs
+        ? '<span class="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40">Más rápido</span>'
+        : '';
+      const memTag = isRace && (tr.maxFrontier || 0) === lowestQueue
+        ? '<span class="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">Menor memoria</span>'
         : '';
       return `
         <tr class="border-t border-slate-800/80 text-xs">
-          <td class="py-2 pr-2 font-black ${r.finishRank === 1 ? 'text-yellow-300' : 'text-slate-400'} tabular-nums">${r.found ? `#${r.finishRank}` : '—'}</td>
+          ${isRace ? `<td class="py-2 pr-2 font-black ${r.finishRank === 1 ? 'text-yellow-300' : 'text-slate-400'} tabular-nums">${r.found ? `#${r.finishRank}` : '—'}</td>` : ''}
           <td class="py-2 pr-3 font-bold text-white whitespace-nowrap">
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.name)}</span>
           </td>
-          <td class="py-2 pr-3 text-cyan-200 font-bold tabular-nums whitespace-nowrap">${r.trace ? r.trace.visitedCount : 0}${effTag}</td>
-          <td class="py-2 pr-3 text-yellow-200 font-bold tabular-nums">${r.found ? r.trace.pathLength : '—'}</td>
-          <td class="py-2 pr-3 text-amber-200 font-bold tabular-nums whitespace-nowrap">${r.found ? r.trace.pathCost : '∞'}${costTag}</td>
-          <td class="py-2 text-slate-400 text-[11px] hidden md:table-cell">${escapeHtml(m.desc)}</td>
+          <td class="py-2 pr-3 text-cyan-200 font-bold tabular-nums whitespace-nowrap">${tr.visitedCount}${effTag}</td>
+          <td class="py-2 pr-3 text-yellow-200 font-bold tabular-nums">${r.found ? tr.pathLength : '—'}</td>
+          <td class="py-2 pr-3 text-amber-200 font-bold tabular-nums whitespace-nowrap">${r.found ? tr.pathCost : '∞'}${costTag}</td>
+          <td class="py-2 pr-3 text-emerald-200 font-bold tabular-nums whitespace-nowrap">${escapeHtml(formatMs(tr.computeMs))}${fastTag}</td>
+          <td class="py-2 pr-3 text-sky-200 font-bold tabular-nums whitespace-nowrap">${tr.maxFrontier || 0} <span class="text-[10px] text-slate-400 font-semibold">(~${kbEst} KB)</span>${memTag}</td>
+          <td class="py-2 pr-3 text-indigo-200 font-bold tabular-nums whitespace-nowrap">${escapeHtml(formatBranching(tr.branchingFactor, tr.effectiveBranching))}</td>
+          <td class="py-2 text-slate-200 font-bold tabular-nums whitespace-nowrap">${r.found ? `${(tr.efficiencyPct || 0).toFixed(1)}%` : '—'}</td>
         </tr>
       `;
     }).join('');
+
+    const barsHtml = sorted.map((r) => {
+      const m = ALGO.ALGO_META[r.algoId];
+      const tr = r.trace;
+      const qPct = Math.max(4, Math.round(((tr.maxFrontier || 0) / maxQueueOverall) * 100));
+      const bVal = tr.effectiveBranching != null ? tr.effectiveBranching : (tr.branchingFactor || 0);
+      const bPct = Math.max(6, Math.round((bVal / maxBStarOverall) * 100));
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-bold text-slate-200 inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.short)}
+            </span>
+            <span class="text-[10px] text-slate-400 tabular-nums">Cola: <strong class="text-sky-200">${tr.maxFrontier || 0}</strong> · ${tr.effectiveBranching != null ? `b* <strong class="text-indigo-200">${tr.effectiveBranching.toFixed(2)}</strong>` : `b <strong class="text-indigo-200">${(tr.branchingFactor || 0).toFixed(2)}</strong>`}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div class="pf-stat-bar-track" title="Memoria pico en cola"><div class="pf-stat-bar-fill" style="width:${qPct}%; background:${m.color};"></div></div>
+            <div class="pf-stat-bar-track" title="Factor de ramificación"><div class="pf-stat-bar-fill" style="width:${bPct}%; background:${m.color}; opacity:0.65;"></div></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const legendHtml = sorted.map((r) => {
+      const m = ALGO.ALGO_META[r.algoId];
+      return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-300"><span class="w-2.5 h-1 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.short)}</span>`;
+    }).join('');
+
+    let insightText = '';
+    if (isRace) {
+      const bestMem = sorted.find((r) => (r.trace.maxFrontier || 0) === lowestQueue);
+      const bestFast = sorted.find((r) => r.trace.computeMs === fastestMs);
+      const bestEff = sorted.find((r) => r.trace.visitedCount === fewestVisited);
+      const parts = [];
+      if (bestEff) parts.push(`<strong>${escapeHtml(ALGO.ALGO_META[bestEff.algoId].short)}</strong> exploró menos nodos (${bestEff.trace.visitedCount})`);
+      if (bestMem) parts.push(`<strong>${escapeHtml(ALGO.ALGO_META[bestMem.algoId].short)}</strong> usó menos memoria pico (${bestMem.trace.maxFrontier || 0} en cola)`);
+      if (bestFast) parts.push(`<strong>${escapeHtml(ALGO.ALGO_META[bestFast.algoId].short)}</strong> fue el más rápido (${escapeHtml(formatMs(bestFast.trace.computeMs))})`);
+      insightText = parts.join(' · ') + '.';
+    } else {
+      const r = sorted[0];
+      const tr = r.trace;
+      insightText = r.found
+        ? `<strong>${escapeHtml(ALGO.ALGO_META[r.algoId].name)}</strong> completó la ruta con una eficiencia de <strong>${(tr.efficiencyPct || 0).toFixed(1)}%</strong> (pasos/visitados), pico de cola de <strong>${tr.maxFrontier || 0}</strong> nodos y ramificación efectiva <strong>${tr.effectiveBranching != null ? tr.effectiveBranching.toFixed(2) : '—'}</strong>.`
+        : `<strong>${escapeHtml(ALGO.ALGO_META[r.algoId].name)}</strong> no encontró ruta disponible tras explorar <strong>${tr.visitedCount}</strong> nodos y llegar a <strong>${tr.maxFrontier || 0}</strong> en cola.`;
+    }
 
     el.raceSummary.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-black text-white flex items-center gap-2">
           <svg class="w-4 h-4 text-yellow-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-          <span>Resultados de la Carrera</span>
+          <span>${isRace ? 'Resultados y Estadísticas Avanzadas' : 'Estadísticas Avanzadas del Recorrido'}</span>
         </h3>
         <span class="text-[11px] font-semibold text-slate-400">${escapeHtml(geomLabel)}</span>
       </div>
@@ -1128,19 +1337,42 @@
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-              <th class="pb-2 pr-2">#</th>
+              ${isRace ? '<th class="pb-2 pr-2">#</th>' : ''}
               <th class="pb-2 pr-3">Algoritmo</th>
               <th class="pb-2 pr-3">Visitados</th>
               <th class="pb-2 pr-3">Pasos</th>
               <th class="pb-2 pr-3">Costo</th>
-              <th class="pb-2 hidden md:table-cell">Comportamiento</th>
+              <th class="pb-2 pr-3">Tiempo real</th>
+              <th class="pb-2 pr-3">Memoria cola</th>
+              <th class="pb-2 pr-3">Ramif. (b / b*)</th>
+              <th class="pb-2">Eficiencia</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-sky-300">Curva de memoria de cola</p>
+            <div class="flex flex-wrap items-center gap-2.5">${legendHtml}</div>
+          </div>
+          <canvas id="stats-queue-chart" class="pf-stats-chart-canvas"></canvas>
+        </div>
+        <div class="space-y-2.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-black uppercase tracking-wider text-indigo-300">Memoria pico vs Ramificación</p>
+              <span class="text-[10px] text-slate-500 font-semibold">Izq: cola · Der: b*</span>
+            </div>
+            <div class="space-y-2">${barsHtml}</div>
+          </div>
+          <div class="pf-insight-box">${insightText}</div>
+        </div>
+      </div>
     `;
     el.raceSummary.classList.remove('hidden');
+    drawQueueMemoryChart();
   }
 
   function tickLoop(now) {
@@ -1411,7 +1643,7 @@
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos v1.3 · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v1.4 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
     const subGeom = state.geometry === 'hex'
@@ -1445,8 +1677,10 @@
       ctx.fillText(meta.name + (racer.finishRank ? ` (#${racer.finishRank})` : ''), x + cardPad + 22, y + 31);
 
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '700 13px Inter, system-ui, sans-serif';
-      const statsText = `Visitados: ${racer.visitedLive}  ·  Pasos: ${racer.found ? racer.trace.pathLength : '—'}  ·  Costo: ${racer.found ? racer.trace.pathCost : '—'}`;
+      ctx.font = '700 12px Inter, system-ui, sans-serif';
+      const timeTxt = racer.trace ? formatMs(racer.trace.computeMs) : '—';
+      const queueTxt = racer.trace ? (racer.trace.maxFrontier || 0) : 0;
+      const statsText = `Vis: ${racer.visitedLive} · Pasos: ${racer.found ? racer.trace.pathLength : '—'} · Costo: ${racer.found ? racer.trace.pathCost : '—'} · ${timeTxt} · Cola: ${queueTxt}`;
       const metricsW = ctx.measureText(statsText).width;
       ctx.fillText(statsText, x + cardPad + tileW - metricsW, y + 31);
 
@@ -1454,7 +1688,7 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-v1.3-rdev.png';
+    link.download = 'carrera-laberintos-v1.4-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();

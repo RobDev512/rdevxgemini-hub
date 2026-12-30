@@ -1,7 +1,8 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.2 · MOTOR PURO (window.PATH_ALGO)
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.4 · MOTOR PURO (window.PATH_ALGO)
  * - Celdas: 0 = libre (costo 1), 1 = muro, 2 = lodo, 3 = arena, 4 = pantano
+ * - Métricas avanzadas: tiempo real (ms), memoria de cola (pico) y ramificación (b / b*)
  * - Costos configurables por terreno (rango 2..25) y checkpoints encadenados (hasta 6)
  * - Geometrías: 'square' (4 u 8 direcciones) y 'hex' (malla hexagonal odd-r, 6 vecinos)
  * - Algoritmos: A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy Best-First y DFS
@@ -142,6 +143,54 @@ window.PATH_ALGO = (function () {
     return (typeof performance !== 'undefined' && typeof performance.now === 'function')
       ? performance.now()
       : Date.now();
+  }
+
+  function computeEffectiveBranching(visitedCount, pathLength) {
+    if (!Number.isFinite(visitedCount) || !Number.isFinite(pathLength) || pathLength <= 0 || visitedCount <= 0) {
+      return null;
+    }
+    if (visitedCount <= pathLength) {
+      return 1;
+    }
+    const evalGeom = (b, d) => {
+      if (Math.abs(b - 1) < 1e-12) return d;
+      const p = Math.pow(b, d);
+      if (!Number.isFinite(p)) return Infinity;
+      return (b * (p - 1)) / (b - 1);
+    };
+    let lo = 1.0;
+    let hi = Math.max(1.0001, Math.pow(visitedCount + 1, 1 / pathLength) * 1.15);
+    while (hi < 1e6 && evalGeom(hi, pathLength) < visitedCount) {
+      hi *= 2;
+    }
+    let mid = lo;
+    for (let i = 0; i < 36; i += 1) {
+      mid = (lo + hi) * 0.5;
+      const val = evalGeom(mid, pathLength);
+      if (val >= visitedCount) hi = mid;
+      else lo = mid;
+    }
+    return Math.round(mid * 100) / 100;
+  }
+
+  function downsampleSeries(arr, maxPoints) {
+    if (!Array.isArray(arr) || !arr.length) return [];
+    const limit = Math.max(2, maxPoints || 48);
+    if (arr.length <= limit) return arr.slice();
+    const out = new Array(limit);
+    out[0] = arr[0];
+    const span = (arr.length - 1) / (limit - 1);
+    for (let i = 1; i < limit - 1; i += 1) {
+      const start = Math.floor((i - 0.5) * span);
+      const end = Math.min(arr.length - 1, Math.ceil((i + 0.5) * span));
+      let peak = arr[Math.max(0, start)];
+      for (let j = Math.max(0, start); j <= end; j += 1) {
+        if (arr[j] > peak) peak = arr[j];
+      }
+      out[i] = peak;
+    }
+    out[limit - 1] = arr[arr.length - 1];
+    return out;
   }
 
   class MinHeap {
@@ -702,13 +751,18 @@ window.PATH_ALGO = (function () {
     let found = false;
     let meetingPoint = null;
     let path = [];
+    let maxFrontier = 0;
+    let generatedCount = 0;
+    const frontierTrace = [];
 
     const cellWeight = (r, c) => getCellWeight(grid[r][c], terrainCosts);
 
     if (startK === goalK) {
       found = true;
       path = [{ r: start.r, c: start.c }];
-      events.push({ type: 'visit', r: start.r, c: start.c, side: 'f' });
+      maxFrontier = 1;
+      events.push({ type: 'visit', r: start.r, c: start.c, side: 'f', q: 1 });
+      frontierTrace.push(1);
       visitedCount = 1;
     } else if (algoId === 'bi_bfs') {
       const qF = [startK];
@@ -725,6 +779,7 @@ window.PATH_ALGO = (function () {
 
       events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
       events.push({ type: 'frontier', r: goal.r, c: goal.c, side: 'b' });
+      maxFrontier = 2;
 
       while (headF < qF.length && headB < qB.length && meetKey === -1) {
         const expandForward = (qF.length - headF) <= (qB.length - headB);
@@ -734,7 +789,10 @@ window.PATH_ALGO = (function () {
             const curK = qF[headF++];
             const r = Math.floor(curK / cols);
             const c = curK % cols;
-            events.push({ type: 'visit', r, c, side: 'f' });
+            const qNow = (qF.length - headF) + (qB.length - headB);
+            if (qNow > maxFrontier) maxFrontier = qNow;
+            events.push({ type: 'visit', r, c, side: 'f', q: qNow });
+            frontierTrace.push(qNow);
             visitedCount += 1;
             const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
             for (let i = 0; i < nbrs.length; i += 1) {
@@ -748,6 +806,9 @@ window.PATH_ALGO = (function () {
                 break;
               }
               qF.push(nk);
+              generatedCount += 1;
+              const qAfter = (qF.length - headF) + (qB.length - headB);
+              if (qAfter > maxFrontier) maxFrontier = qAfter;
               events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
             }
           }
@@ -757,7 +818,10 @@ window.PATH_ALGO = (function () {
             const curK = qB[headB++];
             const r = Math.floor(curK / cols);
             const c = curK % cols;
-            events.push({ type: 'visit', r, c, side: 'b' });
+            const qNow = (qF.length - headF) + (qB.length - headB);
+            if (qNow > maxFrontier) maxFrontier = qNow;
+            events.push({ type: 'visit', r, c, side: 'b', q: qNow });
+            frontierTrace.push(qNow);
             visitedCount += 1;
             const nbrs = getNeighbors(r, c, rows, cols, grid, useDiag, geom);
             for (let i = 0; i < nbrs.length; i += 1) {
@@ -771,6 +835,9 @@ window.PATH_ALGO = (function () {
                 break;
               }
               qB.push(nk);
+              generatedCount += 1;
+              const qAfter = (qF.length - headF) + (qB.length - headB);
+              if (qAfter > maxFrontier) maxFrontier = qAfter;
               events.push({ type: 'frontier', r: nr, c: nc, side: 'b' });
             }
           }
@@ -801,6 +868,7 @@ window.PATH_ALGO = (function () {
       heapB.push({ k: goalK, r: goal.r, c: goal.c, g: 0, h: hStart, f: hStart, seq: seq++ });
       events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
       events.push({ type: 'frontier', r: goal.r, c: goal.c, side: 'b' });
+      maxFrontier = 2;
 
       let bestMu = Infinity;
       let meetKey = -1;
@@ -817,7 +885,10 @@ window.PATH_ALGO = (function () {
           const cur = heapF.pop();
           if (closedF[cur.k]) continue;
           closedF[cur.k] = 1;
-          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f' });
+          const qNow = heapF.size + heapB.size;
+          if (qNow > maxFrontier) maxFrontier = qNow;
+          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f', q: qNow });
+          frontierTrace.push(qNow);
           visitedCount += 1;
 
           if (gB[cur.k] < Infinity && cur.g + gB[cur.k] < bestMu) {
@@ -837,6 +908,9 @@ window.PATH_ALGO = (function () {
               cameF[nk] = cur.k;
               const h = heuristic(nr, nc, goal.r, goal.c, useDiag, geom);
               heapF.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: tentativeG + h, seq: seq++ });
+              generatedCount += 1;
+              const qAfter = heapF.size + heapB.size;
+              if (qAfter > maxFrontier) maxFrontier = qAfter;
               events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
               if (gB[nk] < Infinity && tentativeG + gB[nk] < bestMu) {
                 bestMu = tentativeG + gB[nk];
@@ -848,7 +922,10 @@ window.PATH_ALGO = (function () {
           const cur = heapB.pop();
           if (closedB[cur.k]) continue;
           closedB[cur.k] = 1;
-          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'b' });
+          const qNow = heapF.size + heapB.size;
+          if (qNow > maxFrontier) maxFrontier = qNow;
+          events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'b', q: qNow });
+          frontierTrace.push(qNow);
           visitedCount += 1;
 
           if (gF[cur.k] < Infinity && gF[cur.k] + cur.g < bestMu) {
@@ -868,6 +945,9 @@ window.PATH_ALGO = (function () {
               cameB[nk] = cur.k;
               const h = heuristic(nr, nc, start.r, start.c, useDiag, geom);
               heapB.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: tentativeG + h, seq: seq++ });
+              generatedCount += 1;
+              const qAfter = heapF.size + heapB.size;
+              if (qAfter > maxFrontier) maxFrontier = qAfter;
               events.push({ type: 'frontier', r: nr, c: nc, side: 'b' });
               if (gF[nk] < Infinity && gF[nk] + tentativeG < bestMu) {
                 bestMu = gF[nk] + tentativeG;
@@ -888,12 +968,16 @@ window.PATH_ALGO = (function () {
       let head = 0;
       visited[startK] = 1;
       events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
+      maxFrontier = 1;
 
       while (head < queue.length) {
         const curK = queue[head++];
         const r = Math.floor(curK / cols);
         const c = curK % cols;
-        events.push({ type: 'visit', r, c, side: 'f' });
+        const qNow = queue.length - head;
+        if (qNow > maxFrontier) maxFrontier = qNow;
+        events.push({ type: 'visit', r, c, side: 'f', q: qNow });
+        frontierTrace.push(qNow);
         visitedCount += 1;
         if (curK === goalK) {
           found = true;
@@ -907,6 +991,9 @@ window.PATH_ALGO = (function () {
           visited[nk] = 1;
           cameFrom[nk] = curK;
           queue.push(nk);
+          generatedCount += 1;
+          const qAfter = queue.length - head;
+          if (qAfter > maxFrontier) maxFrontier = qAfter;
           events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
         }
       }
@@ -915,6 +1002,7 @@ window.PATH_ALGO = (function () {
       const seen = new Uint8Array(total);
       seen[startK] = 1;
       events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
+      maxFrontier = 1;
 
       while (stack.length) {
         const curK = stack.pop();
@@ -922,7 +1010,10 @@ window.PATH_ALGO = (function () {
         visited[curK] = 1;
         const r = Math.floor(curK / cols);
         const c = curK % cols;
-        events.push({ type: 'visit', r, c, side: 'f' });
+        const qNow = stack.length;
+        if (qNow > maxFrontier) maxFrontier = qNow;
+        events.push({ type: 'visit', r, c, side: 'f', q: qNow });
+        frontierTrace.push(qNow);
         visitedCount += 1;
         if (curK === goalK) {
           found = true;
@@ -938,6 +1029,8 @@ window.PATH_ALGO = (function () {
             cameFrom[nk] = curK;
           }
           stack.push(nk);
+          generatedCount += 1;
+          if (stack.length > maxFrontier) maxFrontier = stack.length;
           events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
         }
       }
@@ -957,12 +1050,16 @@ window.PATH_ALGO = (function () {
         seq: seq++,
       });
       events.push({ type: 'frontier', r: start.r, c: start.c, side: 'f' });
+      maxFrontier = 1;
 
       while (heap.size) {
         const cur = heap.pop();
         if (visited[cur.k]) continue;
         visited[cur.k] = 1;
-        events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f' });
+        const qNow = heap.size;
+        if (qNow > maxFrontier) maxFrontier = qNow;
+        events.push({ type: 'visit', r: cur.r, c: cur.c, side: 'f', q: qNow });
+        frontierTrace.push(qNow);
         visitedCount += 1;
         if (cur.k === goalK) {
           found = true;
@@ -979,6 +1076,8 @@ window.PATH_ALGO = (function () {
               cameFrom[nk] = cur.k;
               const h = heuristic(nr, nc, goal.r, goal.c, useDiag, geom);
               heap.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f: h, seq: seq++ });
+              generatedCount += 1;
+              if (heap.size > maxFrontier) maxFrontier = heap.size;
               events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
             }
           } else if (tentativeG < gScore[nk]) {
@@ -987,6 +1086,8 @@ window.PATH_ALGO = (function () {
             const h = algoId === 'astar' ? heuristic(nr, nc, goal.r, goal.c, useDiag, geom) : 0;
             const f = tentativeG + h;
             heap.push({ k: nk, r: nr, c: nc, g: tentativeG, h, f, seq: seq++ });
+            generatedCount += 1;
+            if (heap.size > maxFrontier) maxFrontier = heap.size;
             events.push({ type: 'frontier', r: nr, c: nc, side: 'f' });
           }
         }
@@ -1023,6 +1124,9 @@ window.PATH_ALGO = (function () {
       meetingPoint,
       visitedCount,
       pathCost,
+      maxFrontier,
+      generatedCount,
+      frontierTrace,
     };
   }
 
@@ -1057,7 +1161,10 @@ window.PATH_ALGO = (function () {
     const fullPath = [];
     const segmentPaths = [];
     const meetingPoints = [];
+    const allFrontierTrace = [];
     let totalVisited = 0;
+    let totalGenerated = 0;
+    let maxFrontier = 0;
     let totalCost = 0;
     let found = true;
     let failedSegment = -1;
@@ -1072,7 +1179,12 @@ window.PATH_ALGO = (function () {
       }
       const leg = computeSingleSegment(algoId, grid, waypoints[s], waypoints[s + 1], useDiag, geom, terrainCosts);
       for (let i = 0; i < leg.events.length; i += 1) allEvents.push(leg.events[i]);
+      if (Array.isArray(leg.frontierTrace)) {
+        for (let i = 0; i < leg.frontierTrace.length; i += 1) allFrontierTrace.push(leg.frontierTrace[i]);
+      }
       totalVisited += leg.visitedCount;
+      totalGenerated += leg.generatedCount || 0;
+      if ((leg.maxFrontier || 0) > maxFrontier) maxFrontier = leg.maxFrontier || 0;
       if (leg.meetingPoint) meetingPoints.push(leg.meetingPoint);
       if (!leg.found) {
         found = false;
@@ -1086,6 +1198,15 @@ window.PATH_ALGO = (function () {
       }
     }
 
+    const computeMs = Math.round((nowMs() - t0) * 1000) / 1000;
+    const pathLength = found && fullPath.length > 0 ? fullPath.length - 1 : 0;
+    const branchingFactor = totalVisited > 0 ? Math.round((totalGenerated / totalVisited) * 100) / 100 : 0;
+    const effectiveBranching = found && pathLength > 0 ? computeEffectiveBranching(totalVisited, pathLength) : null;
+    const efficiencyPct = found && pathLength > 0 && totalVisited > 0
+      ? Math.min(100, Math.round((pathLength / totalVisited) * 1000) / 10)
+      : 0;
+    const frontierSamples = downsampleSeries(allFrontierTrace, 48);
+
     return {
       algoId,
       geometry: geom,
@@ -1097,10 +1218,16 @@ window.PATH_ALGO = (function () {
       meetingPoint: meetingPoints.length ? meetingPoints[meetingPoints.length - 1] : null,
       meetingPoints,
       visitedCount: totalVisited,
-      pathLength: found && fullPath.length > 0 ? fullPath.length - 1 : 0,
+      pathLength,
       pathCost: found ? Math.round(totalCost * 10) / 10 : 0,
       checkpointsCount: validCps.length,
-      computeMs: Math.round((nowMs() - t0) * 100) / 100,
+      computeMs,
+      maxFrontier,
+      generatedCount: totalGenerated,
+      branchingFactor,
+      effectiveBranching,
+      efficiencyPct,
+      frontierSamples,
     };
   }
 
@@ -1120,6 +1247,7 @@ window.PATH_ALGO = (function () {
     createEmptyGrid,
     generateMaze,
     computeTrace,
+    computeEffectiveBranching,
     ensureEndpointsClear,
     shuffle,
   };

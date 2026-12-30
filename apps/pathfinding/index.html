@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Carrera de Algoritmos en Laberintos v1.3 · RDev × Gemini • Hub</title>
+  <title>Carrera de Algoritmos en Laberintos v1.4 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Carrera de Algoritmos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.3</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Retos &amp; Enlaces #rdev</span>
+              <span>v1.4</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Estadísticas Avanzadas</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Galería de retos, compartir por link (#rdev), checkpoints, terrenos y 7 algoritmos
+            Tiempo real, memoria de cola, factor de ramificación, retos, enlaces #rdev y 7 algoritmos
           </p>
         </div>
       </div>
@@ -400,6 +400,13 @@
           <p><strong>Checkpoints (1–6):</strong> son paradas obligatorias en orden antes de llegar a la Meta. Puedes arrastrar Inicio, Meta y cada Checkpoint por todo el mapa.</p>
           <p><strong>Atajos:</strong> <strong>Espacio</strong> inicia o pausa · <strong>Ctrl+Z</strong> deshace un trazo · <strong>Supr/Retroceso</strong> borra solo el recorrido dejando tu laberinto.</p>
         </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5 text-xs">
+          <p class="text-[11px] font-black uppercase tracking-wider text-rose-300">¿Qué significan las estadísticas avanzadas?</p>
+          <p><strong>Tiempo real (ms):</strong> cuánto tardó el algoritmo en calcular toda la ruta dentro de tu navegador.</p>
+          <p><strong>Memoria de cola (pico):</strong> la mayor cantidad de casillas pendientes que tuvo que recordar al mismo tiempo mientras exploraba.</p>
+          <p><strong>Factor de ramificación (b / b*):</strong> promedio de caminos nuevos que abre por casilla (<strong>b</strong>) y factor efectivo (<strong>b*</strong>), donde <strong>1.00</strong> sería caminar directo hacia la meta sin desviarse.</p>
+        </div>
       </div>
 
       <div class="pt-2 border-t border-slate-800/80 flex justify-end">
@@ -484,7 +491,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.3 · Retos &amp; Enlaces #rdev</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
+    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 · Estadísticas Avanzadas</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></a>
