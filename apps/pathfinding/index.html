@@ -92,7 +92,7 @@
           id="btn-clear-all"
           type="button"
           class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 transition active:scale-95 shrink-0"
-          title="Limpiar todo el tablero"
+          title="Limpiar todo el tablero (muros, checkpoints, costos y restablecer Inicio/Meta)"
           aria-label="Limpiar todo el tablero"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>
@@ -267,10 +267,6 @@
 
           <button type="button" data-tool="erase" class="tool-pill w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0" title="Borrador" aria-label="Borrador">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.8 2.4c.8-.8 2-.8 2.8 0L21.6 7.4c.8.8.8 2 0 2.8L11 20"/></svg>
-          </button>
-
-          <button id="btn-reset-positions" type="button" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:border-cyan-400/60 transition active:scale-95 shrink-0" title="Restablecer posiciones originales (Inicio, Meta, sin checkpoints y costos por defecto)" aria-label="Restablecer posiciones originales">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><circle cx="8" cy="8" r="2" fill="#34d399" stroke="none"/><circle cx="16" cy="16" r="2" fill="#fb7185" stroke="none"/><path d="M10 10l4 4" stroke-dasharray="2 2"/></svg>
           </button>
         </div>
 

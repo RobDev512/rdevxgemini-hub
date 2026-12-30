@@ -128,7 +128,6 @@
     toolTerrainLabel: document.getElementById('tool-terrain-label'),
     btnToolTerrain: document.getElementById('btn-tool-terrain'),
     btnResetCosts: document.getElementById('btn-reset-costs'),
-    btnResetPositions: document.getElementById('btn-reset-positions'),
     checkpointCountBadge: document.getElementById('checkpoint-count-badge'),
     btnClearCheckpoints: document.getElementById('btn-clear-checkpoints'),
     ddMazeLabel: document.getElementById('dd-maze-label'),
@@ -1941,13 +1940,18 @@
     });
     el.btnClearAll.addEventListener('click', () => {
       pushGridHistory();
+      const pts = defaultEndpoints(state.rows, state.cols);
       state.grid = ALGO.createEmptyGrid(state.rows, state.cols);
+      state.start = pts.start;
+      state.goal = pts.goal;
       state.checkpoints = [];
+      state.terrainCosts = ALGO.sanitizeTerrainCosts(ALGO.DEFAULT_TERRAIN_COSTS);
+      currentMazeTitle = '';
       syncControlsUI();
       resetPathsOnly();
       saveState(true);
       AUDIO.click();
-      showToast('Tablero limpio. Dibuja muros o genera un laberinto.');
+      showToast('Tablero limpio y posiciones/costos originales restaurados.');
     });
     if (el.btnClearCheckpoints) {
       el.btnClearCheckpoints.addEventListener('click', () => {
@@ -2137,23 +2141,6 @@
         saveState(true);
         AUDIO.click();
         showToast('Costos restaurados (Arena ×3, Lodo ×5, Pantano ×10).');
-      });
-    }
-    if (el.btnResetPositions) {
-      el.btnResetPositions.addEventListener('click', () => {
-        pushGridHistory();
-        const pts = defaultEndpoints(state.rows, state.cols);
-        state.start = pts.start;
-        state.goal = pts.goal;
-        state.checkpoints = [];
-        state.terrainCosts = ALGO.sanitizeTerrainCosts(ALGO.DEFAULT_TERRAIN_COSTS);
-        currentMazeTitle = '';
-        ALGO.ensureEndpointsClear(state.grid, state.start, state.goal, state.geometry, state.checkpoints);
-        syncControlsUI();
-        resetPathsOnly();
-        saveState(true);
-        AUDIO.click();
-        showToast('Posiciones originales y costos restaurados.');
       });
     }
     el.btnExportPng.addEventListener('click', exportArenaPNG);
