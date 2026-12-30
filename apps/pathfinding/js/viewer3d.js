@@ -339,6 +339,25 @@ window.PATH_VIEWER3D = (function () {
     return Math.max(-1.15, Math.min(1.50, v));
   }
 
+  function clampTouchStick(dx, dy, maxR) {
+    const r = Math.max(1, Number(maxR) || 34);
+    const x = Number(dx) || 0;
+    const y = Number(dy) || 0;
+    const dist = Math.hypot(x, y);
+    if (dist <= 0.0001) return { x: 0, y: 0, nx: 0, ny: 0 };
+    const clamped = Math.min(dist, r);
+    const scale = clamped / dist;
+    const ox = x * scale;
+    const oy = y * scale;
+    let nx = ox / r;
+    let ny = oy / r;
+    if (Math.hypot(nx, ny) < 0.08) {
+      nx = 0;
+      ny = 0;
+    }
+    return { x: ox, y: oy, nx, ny };
+  }
+
   function computeTpvCameraRay(pivotX, pivotY, pivotZ, yaw, elev, idealDist, grid, geometry) {
     const WALL_CLEAR_Y = 1.48;
     const CRANE_Y = 1.54;
@@ -554,7 +573,36 @@ window.PATH_VIEWER3D = (function () {
       freeActive: false,
     };
     const keysDown = new Set();
+    const touchInput = { moveX: 0, moveY: 0, sprint: false };
+    const activeTouchPts = new Map();
+    let pinchLastDist = 0;
     let pointerState = null;
+
+    function setTouchMove(x, y) {
+      const mx = Number(x) || 0;
+      const my = Number(y) || 0;
+      const len = Math.hypot(mx, my);
+      if (len < 0.08) {
+        touchInput.moveX = 0;
+        touchInput.moveY = 0;
+      } else if (len > 1) {
+        touchInput.moveX = mx / len;
+        touchInput.moveY = my / len;
+      } else {
+        touchInput.moveX = mx;
+        touchInput.moveY = my;
+      }
+    }
+
+    function setTouchSprint(active) {
+      touchInput.sprint = Boolean(active);
+    }
+
+    function clearTouchInput() {
+      touchInput.moveX = 0;
+      touchInput.moveY = 0;
+      touchInput.sprint = false;
+    }
 
     function disposeGroup(group) {
       if (!group) return;
@@ -752,6 +800,7 @@ window.PATH_VIEWER3D = (function () {
       goalTriggered = true;
       playing = false;
       keysDown.clear();
+      clearTouchInput();
       resetJumpState();
       // Auto-release pointer lock so user can click Replay / controls without pressing ESC
       exitPointerLock();
@@ -1433,6 +1482,7 @@ window.PATH_VIEWER3D = (function () {
       fpv.targetPitchOffset = 0;
       tpvInitialized = false;
       if (cameraMode !== 'game') {
+        clearTouchInput();
         resetJumpState();
       }
       if (cameraMode === 'orbit' && pointerLocked) {
@@ -1476,6 +1526,7 @@ window.PATH_VIEWER3D = (function () {
       playing = false;
       fpv.freeActive = true;
       tpvInitialized = false;
+      clearTouchInput();
       resetJumpState();
       if (currentScene && currentScene.start) {
         const sw = cellToWorld(currentScene.start.r, currentScene.start.c, currentScene.rows, currentScene.cols, currentScene.geometry);
@@ -1659,24 +1710,30 @@ window.PATH_VIEWER3D = (function () {
         }
       }
 
-      // Manual WASD + Shift sprint in Game mode with smooth push-out sliding collisions (frozen at Goal)
-      if (cameraMode === 'game' && !goalTriggered && currentScene && keysDown.size > 0) {
-        const hasMove = keysDown.has('w') || keysDown.has('s') || keysDown.has('a') || keysDown.has('d')
-          || keysDown.has('arrowup') || keysDown.has('arrowdown') || keysDown.has('arrowleft') || keysDown.has('arrowright');
-        if (hasMove) {
-          const sprint = keysDown.has('shift') ? 1.7 : 1.0;
-          const moveSpd = 5.0 * sprint * Math.min(2.6, Math.max(0.45, speedMult)) * dt;
+      // Manual WASD + Shift + analog touch joystick in Game mode with smooth push-out sliding collisions (frozen at Goal)
+      if (cameraMode === 'game' && !goalTriggered && currentScene) {
+        let kbX = 0;
+        let kbY = 0;
+        if (keysDown.has('w') || keysDown.has('arrowup')) kbY += 1;
+        if (keysDown.has('s') || keysDown.has('arrowdown')) kbY -= 1;
+        if (keysDown.has('d') || keysDown.has('arrowright')) kbX += 1;
+        if (keysDown.has('a') || keysDown.has('arrowleft')) kbX -= 1;
+        const inX = kbX + touchInput.moveX;
+        const inY = kbY + touchInput.moveY;
+        const rawLen = Math.hypot(inX, inY);
+        if (rawLen > 0.01) {
+          const mag = Math.min(1, rawLen);
+          const sprint = (keysDown.has('shift') || touchInput.sprint) ? 1.7 : 1.0;
+          const moveSpd = 5.0 * sprint * Math.min(2.6, Math.max(0.45, speedMult)) * mag * dt;
           const yawTotal = fpv.yaw + fpv.yawOffset;
           const fwdX = -Math.sin(yawTotal);
           const fwdZ = -Math.cos(yawTotal);
           const rightX = Math.cos(yawTotal);
           const rightZ = -Math.sin(yawTotal);
-          let mx = 0;
-          let mz = 0;
-          if (keysDown.has('w') || keysDown.has('arrowup')) { mx += fwdX; mz += fwdZ; }
-          if (keysDown.has('s') || keysDown.has('arrowdown')) { mx -= fwdX; mz -= fwdZ; }
-          if (keysDown.has('d') || keysDown.has('arrowright')) { mx += rightX; mz += rightZ; }
-          if (keysDown.has('a') || keysDown.has('arrowleft')) { mx -= rightX; mz -= rightZ; }
+          const nx = inX / rawLen;
+          const ny = inY / rawLen;
+          const mx = rightX * nx + fwdX * ny;
+          const mz = rightZ * nx + fwdZ * ny;
           const len = Math.hypot(mx, mz);
           if (len > 0) {
             fpv.freeActive = true;
@@ -1794,7 +1851,7 @@ window.PATH_VIEWER3D = (function () {
         camera.rotation.set(tpvPitch, yawTotal, 0, 'YXZ');
       } else {
         const isMoving = (cameraMode === 'tour' && playing)
-          || (cameraMode === 'game' && !goalTriggered && playerGrounded && fpv.freeActive && keysDown.size > 0);
+          || (cameraMode === 'game' && !goalTriggered && playerGrounded && fpv.freeActive && (keysDown.size > 0 || Math.hypot(touchInput.moveX, touchInput.moveY) > 0.08));
         const bob = isMoving ? Math.sin(clockTime * 8.2) * 0.028 : 0;
         const eyeY = fpv.pos.y + (cameraMode === 'game' ? playerY : 0) + bob;
         const pitch = Math.max(-1.15, Math.min(1.50, -0.05 + fpv.pitchOffset));
@@ -1832,6 +1889,9 @@ window.PATH_VIEWER3D = (function () {
         rafId = null;
       }
       keysDown.clear();
+      clearTouchInput();
+      activeTouchPts.clear();
+      pinchLastDist = 0;
     }
 
     function capturePngDataUrl() {
@@ -1863,17 +1923,37 @@ window.PATH_VIEWER3D = (function () {
     };
 
     const onPointerDown = (e) => {
+      if (e.pointerType === 'touch') {
+        activeTouchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPts.size === 2) {
+          const pts = Array.from(activeTouchPts.values());
+          pinchLastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        }
+      }
       pointerState = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         moved: 0,
         pan: e.button === 2 || e.shiftKey,
+        isTouch: e.pointerType === 'touch',
       };
       try { canvasEl.setPointerCapture(e.pointerId); } catch (_) {}
     };
 
     const onPointerMove = (e) => {
+      if (e.pointerType === 'touch' && activeTouchPts.has(e.pointerId)) {
+        activeTouchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (cameraMode === 'orbit' && activeTouchPts.size === 2) {
+          const pts = Array.from(activeTouchPts.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (pinchLastDist > 1 && dist > 1) {
+            orbit.radius = Math.max(orbit.minRadius, Math.min(orbit.maxRadius, orbit.radius * (pinchLastDist / dist)));
+          }
+          pinchLastDist = dist;
+          return;
+        }
+      }
       if (pointerLocked && (cameraMode === 'game' || cameraMode === 'tour')) return;
       if (!pointerState || pointerState.id !== e.pointerId) return;
       if (cameraMode === 'game' && goalTriggered) return;
@@ -1900,8 +1980,12 @@ window.PATH_VIEWER3D = (function () {
     };
 
     const onPointerUp = (e) => {
+      if (e.pointerType === 'touch') {
+        activeTouchPts.delete(e.pointerId);
+        if (activeTouchPts.size < 2) pinchLastDist = 0;
+      }
       if (pointerState && pointerState.id === e.pointerId && pointerState.moved < 5) {
-        if ((cameraMode === 'game' || cameraMode === 'tour') && !pointerLocked) {
+        if ((cameraMode === 'game' || cameraMode === 'tour') && !pointerLocked && e.pointerType !== 'touch') {
           if (!(cameraMode === 'game' && goalTriggered)) requestPointerLock();
         } else if (cameraMode === 'orbit' && currentScene) {
           const hit = raycastCell(e.clientX, e.clientY);
@@ -1988,6 +2072,9 @@ window.PATH_VIEWER3D = (function () {
       toggleGamePerspective,
       getGamePerspective,
       triggerJump,
+      setTouchMove,
+      setTouchSprint,
+      clearTouchInput,
       startTourFromBeginning,
       startGameFromBeginning,
       setMinimapMode,
@@ -2023,5 +2110,6 @@ window.PATH_VIEWER3D = (function () {
     clampPitchForMode,
     computeTpvCameraRay,
     stepAngleToward,
+    clampTouchStick,
   };
 })();

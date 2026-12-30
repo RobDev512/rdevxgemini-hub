@@ -104,6 +104,10 @@
   let viewer3dPickedLabel = '';
   let viewer3dLocked = false;
   let lastPointerUnlockAt = 0;
+  let viewer3dTouchEnabled = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+    || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && window.innerWidth <= 1024);
+  let viewer3dTouchSprint = false;
+  let joyPointerId = null;
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -114,8 +118,16 @@
     btnInspector: document.getElementById('btn-inspector'),
     btnViewer3d: document.getElementById('btn-viewer-3d'),
     viewer3dModal: document.getElementById('viewer3d-modal'),
+    viewer3dStage: document.getElementById('viewer3d-stage'),
     viewer3dCloseX: document.getElementById('viewer3d-close-x'),
     viewer3dCanvas: document.getElementById('viewer3d-canvas'),
+    viewer3dTouchControls: document.getElementById('viewer3d-touch-controls'),
+    viewer3dJoyBase: document.getElementById('viewer3d-joy-base'),
+    viewer3dJoyKnob: document.getElementById('viewer3d-joy-knob'),
+    btn3dTouchToggle: document.getElementById('btn-3d-touch-toggle'),
+    btn3dTouchJump: document.getElementById('btn-3d-touch-jump'),
+    btn3dTouchSprint: document.getElementById('btn-3d-touch-sprint'),
+    btn3dTouchPersp: document.getElementById('btn-3d-touch-persp'),
     viewer3dFallback: document.getElementById('viewer3d-fallback'),
     viewer3dAlgoTabs: document.getElementById('viewer3d-algo-tabs'),
     viewer3dHud: document.getElementById('viewer3d-hud'),
@@ -2485,6 +2497,19 @@
     }
   }
 
+  function resetViewer3DTouchUI() {
+    joyPointerId = null;
+    viewer3dTouchSprint = false;
+    if (el.viewer3dJoyKnob) el.viewer3dJoyKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+    if (el.btn3dTouchSprint) {
+      el.btn3dTouchSprint.classList.remove('is-active');
+      el.btn3dTouchSprint.setAttribute('aria-pressed', 'false');
+    }
+    if (viewer3dCtrl && typeof viewer3dCtrl.clearTouchInput === 'function') {
+      viewer3dCtrl.clearTouchInput();
+    }
+  }
+
   function updateViewer3DModeUI() {
     const isOrbit = viewer3dMode === 'orbit';
     const isTour = viewer3dMode === 'tour';
@@ -2497,6 +2522,16 @@
       el.btn3dPerspective.classList.toggle('pf-3d-persp-tpv', viewer3dPerspective === 'tpv');
       el.btn3dPerspective.textContent = viewer3dPerspective === 'tpv' ? '3ª Persona (C)' : '1ª Persona (C)';
     }
+    const showTouch = isGame && viewer3dTouchEnabled;
+    if (el.btn3dTouchToggle) {
+      el.btn3dTouchToggle.classList.toggle('hidden', !isGame);
+      el.btn3dTouchToggle.classList.toggle('is-active', viewer3dTouchEnabled);
+      el.btn3dTouchToggle.setAttribute('aria-pressed', String(viewer3dTouchEnabled));
+    }
+    if (el.viewer3dTouchControls) el.viewer3dTouchControls.classList.toggle('hidden', !showTouch);
+    if (el.viewer3dStage) el.viewer3dStage.classList.toggle('has-touch-controls', showTouch);
+    if (el.btn3dTouchPersp) el.btn3dTouchPersp.classList.toggle('is-active', viewer3dPerspective === 'tpv');
+    if (!showTouch) resetViewer3DTouchUI();
     if (el.viewer3dTourControls) el.viewer3dTourControls.classList.toggle('hidden', isGame);
     if (el.viewer3dGameControls) el.viewer3dGameControls.classList.toggle('hidden', !isGame);
     if (el.viewer3dHint) {
@@ -2639,6 +2674,7 @@
           updateViewer3DHud();
         },
         onGoalReached: ({ collectedOrbs, totalOrbs, mode }) => {
+          resetViewer3DTouchUI();
           if (AUDIO && typeof AUDIO.goal3d === 'function') AUDIO.goal3d();
           if (el.viewer3dGoalText) {
             const label = mode === 'game' ? '¡Llegaste a la meta jugando!' : 'Recorrido completado hasta la meta.';
@@ -2688,6 +2724,7 @@
     viewer3dOpen = false;
     viewer3dPlaying = false;
     viewer3dLocked = false;
+    resetViewer3DTouchUI();
     hideViewer3DGoalBanner();
     closeAllDropdowns();
     if (viewer3dCtrl) {
@@ -2786,6 +2823,86 @@
         if (!viewer3dCtrl) return;
         if (el.viewer3dGoalBanner && !el.viewer3dGoalBanner.classList.contains('hidden')) return;
         viewer3dCtrl.triggerJump();
+      });
+    }
+    if (el.btn3dTouchToggle) {
+      el.btn3dTouchToggle.addEventListener('click', () => {
+        viewer3dTouchEnabled = !viewer3dTouchEnabled;
+        updateViewer3DModeUI();
+        AUDIO.click();
+      });
+    }
+    if (el.viewer3dJoyBase) {
+      const updateJoyFromEvent = (e) => {
+        if (!viewer3dCtrl || !el.viewer3dJoyBase || !el.viewer3dJoyKnob) return;
+        if (el.viewer3dGoalBanner && !el.viewer3dGoalBanner.classList.contains('hidden')) return;
+        const rect = el.viewer3dJoyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = Math.max(24, rect.width * 0.34);
+        const res = VIEWER3D && typeof VIEWER3D.clampTouchStick === 'function'
+          ? VIEWER3D.clampTouchStick(e.clientX - cx, e.clientY - cy, maxR)
+          : { x: 0, y: 0, nx: 0, ny: 0 };
+        el.viewer3dJoyKnob.style.transform = `translate3d(${res.x.toFixed(1)}px, ${res.y.toFixed(1)}px, 0px)`;
+        viewer3dCtrl.setTouchMove(res.nx, -res.ny);
+      };
+      const releaseJoy = () => {
+        joyPointerId = null;
+        if (el.viewer3dJoyKnob) el.viewer3dJoyKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+        if (viewer3dCtrl && typeof viewer3dCtrl.setTouchMove === 'function') viewer3dCtrl.setTouchMove(0, 0);
+      };
+      el.viewer3dJoyBase.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        joyPointerId = e.pointerId;
+        try { el.viewer3dJoyBase.setPointerCapture(e.pointerId); } catch (_) {}
+        updateJoyFromEvent(e);
+      });
+      el.viewer3dJoyBase.addEventListener('pointermove', (e) => {
+        if (joyPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateJoyFromEvent(e);
+      });
+      el.viewer3dJoyBase.addEventListener('pointerup', (e) => {
+        if (joyPointerId !== e.pointerId) return;
+        e.stopPropagation();
+        releaseJoy();
+      });
+      el.viewer3dJoyBase.addEventListener('pointercancel', (e) => {
+        if (joyPointerId !== e.pointerId) return;
+        releaseJoy();
+      });
+    }
+    if (el.btn3dTouchJump) {
+      el.btn3dTouchJump.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!viewer3dCtrl) return;
+        if (el.viewer3dGoalBanner && !el.viewer3dGoalBanner.classList.contains('hidden')) return;
+        viewer3dCtrl.triggerJump();
+      });
+    }
+    if (el.btn3dTouchSprint) {
+      el.btn3dTouchSprint.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!viewer3dCtrl) return;
+        viewer3dTouchSprint = !viewer3dTouchSprint;
+        el.btn3dTouchSprint.classList.toggle('is-active', viewer3dTouchSprint);
+        el.btn3dTouchSprint.setAttribute('aria-pressed', String(viewer3dTouchSprint));
+        viewer3dCtrl.setTouchSprint(viewer3dTouchSprint);
+        AUDIO.click();
+      });
+    }
+    if (el.btn3dTouchPersp) {
+      el.btn3dTouchPersp.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!viewer3dCtrl || viewer3dMode !== 'game') return;
+        viewer3dPerspective = viewer3dCtrl.toggleGamePerspective();
+        updateViewer3DModeUI();
+        AUDIO.click();
       });
     }
     if (el.btn3dMinimapMode) {

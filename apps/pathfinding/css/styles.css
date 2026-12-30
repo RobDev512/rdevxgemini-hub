@@ -778,6 +778,136 @@ select {
   text-align: center;
 }
 
+#viewer3d-canvas {
+  touch-action: none;
+}
+
+.pf-3d-touch-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.pf-3d-joy-base {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 112px;
+  height: 112px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.36) 0%, rgba(15, 23, 42, 0.62) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.42);
+  box-shadow: inset 0 0 18px rgba(14, 165, 233, 0.16), 0 8px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pf-3d-joy-tick {
+  position: absolute;
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  pointer-events: none;
+}
+.pf-3d-joy-tick-n { top: 8px; left: 50%; width: 2px; height: 8px; transform: translateX(-50%); }
+.pf-3d-joy-tick-s { bottom: 8px; left: 50%; width: 2px; height: 8px; transform: translateX(-50%); }
+.pf-3d-joy-tick-w { left: 8px; top: 50%; width: 8px; height: 2px; transform: translateY(-50%); }
+.pf-3d-joy-tick-e { right: 8px; top: 50%; width: 8px; height: 2px; transform: translateY(-50%); }
+
+.pf-3d-joy-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #e0f2fe 0%, #22d3ee 48%, #0284c7 100%);
+  border: 2px solid rgba(224, 242, 254, 0.78);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.55), 0 4px 12px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pf-3d-touch-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pf-3d-touch-subrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pf-3d-touch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.68);
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.1s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pf-3d-touch-btn-sm {
+  width: 44px;
+  height: 44px;
+}
+
+.pf-3d-touch-btn-jump {
+  width: 62px;
+  height: 62px;
+  color: #f0f9ff;
+  background: linear-gradient(145deg, rgba(14, 165, 233, 0.68), rgba(6, 182, 212, 0.52));
+  border-color: rgba(125, 211, 252, 0.85);
+  box-shadow: 0 0 22px rgba(14, 165, 233, 0.42), 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.pf-3d-touch-btn:active {
+  transform: scale(0.91);
+}
+
+.pf-3d-touch-btn.is-active {
+  color: #fef3c7;
+  background: rgba(245, 158, 11, 0.38);
+  border-color: rgba(251, 191, 36, 0.9);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.48), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+#btn-3d-touch-toggle.is-active {
+  color: #cffafe;
+  border-color: rgba(34, 211, 238, 0.65);
+  background: rgba(6, 182, 212, 0.22);
+}
+
+#viewer3d-stage.has-touch-controls .pf-3d-minimap-wrap {
+  top: 10px;
+  right: 10px;
+  bottom: auto;
+}
+
+#viewer3d-stage.has-touch-controls .pf-3d-hint {
+  display: none;
+}
+
 @media (max-width: 639px) {
   .pf-3d-minimap-wrap {
     right: 8px;
@@ -786,6 +916,29 @@ select {
   .pf-3d-minimap {
     width: 128px;
     height: 90px;
+  }
+  .pf-3d-joy-base {
+    left: 12px;
+    bottom: 12px;
+    width: 98px;
+    height: 98px;
+  }
+  .pf-3d-joy-knob {
+    width: 40px;
+    height: 40px;
+  }
+  .pf-3d-touch-actions {
+    right: 12px;
+    bottom: 12px;
+    gap: 8px;
+  }
+  .pf-3d-touch-btn-sm {
+    width: 40px;
+    height: 40px;
+  }
+  .pf-3d-touch-btn-jump {
+    width: 56px;
+    height: 56px;
   }
 }
 

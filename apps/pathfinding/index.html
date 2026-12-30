@@ -545,6 +545,10 @@
             <button id="btn-3d-mode-game" type="button" class="pf-3d-mode-btn">Juego</button>
           </div>
           <button id="btn-3d-perspective" type="button" class="hidden px-2.5 py-1.5 rounded-xl border border-sky-400/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 text-[11px] font-bold transition" title="Cambiar entre 1ª y 3ª Persona (tecla C)">1ª Persona (C)</button>
+          <button id="btn-3d-touch-toggle" type="button" class="hidden px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px] font-bold transition inline-flex items-center gap-1" title="Mostrar u ocultar controles táctiles en pantalla" aria-label="Controles táctiles" aria-pressed="false">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="5"/></svg>
+            <span class="hidden sm:inline">Táctil</span>
+          </button>
           <div id="viewer3d-algo-tabs" class="flex flex-wrap items-center gap-1"></div>
         </div>
 
@@ -564,6 +568,28 @@
         <div id="viewer3d-hud" class="pf-3d-hud"></div>
         <div id="viewer3d-lock-banner" class="pf-3d-lock-banner hidden">Cámara fija al cursor · Pulsa <strong>ESC</strong> para liberar</div>
         <div id="viewer3d-crosshair" class="pf-3d-crosshair hidden" aria-hidden="true"></div>
+        <div id="viewer3d-touch-controls" class="pf-3d-touch-controls hidden" aria-label="Controles táctiles del juego 3D">
+          <div id="viewer3d-joy-base" class="pf-3d-joy-base" role="application" aria-label="Joystick de movimiento">
+            <span class="pf-3d-joy-tick pf-3d-joy-tick-n" aria-hidden="true"></span>
+            <span class="pf-3d-joy-tick pf-3d-joy-tick-s" aria-hidden="true"></span>
+            <span class="pf-3d-joy-tick pf-3d-joy-tick-w" aria-hidden="true"></span>
+            <span class="pf-3d-joy-tick pf-3d-joy-tick-e" aria-hidden="true"></span>
+            <div id="viewer3d-joy-knob" class="pf-3d-joy-knob"></div>
+          </div>
+          <div class="pf-3d-touch-actions">
+            <div class="pf-3d-touch-subrow">
+              <button id="btn-3d-touch-persp" type="button" class="pf-3d-touch-btn pf-3d-touch-btn-sm" title="Cambiar 1ª / 3ª persona" aria-label="Cambiar perspectiva 1ª o 3ª persona">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button id="btn-3d-touch-sprint" type="button" class="pf-3d-touch-btn pf-3d-touch-btn-sm" title="Activar o desactivar correr" aria-label="Correr" aria-pressed="false">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </button>
+            </div>
+            <button id="btn-3d-touch-jump" type="button" class="pf-3d-touch-btn pf-3d-touch-btn-jump" title="Saltar" aria-label="Saltar">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/><line x1="12" y1="9" x2="12" y2="21"/></svg>
+            </button>
+          </div>
+        </div>
         <div class="pf-3d-minimap-wrap">
           <button id="btn-3d-minimap-mode" type="button" class="pf-3d-minimap-toggle" title="Cambiar entre Radar cercano y Mapa completo (tecla M)">Radar (M)</button>
           <canvas id="viewer3d-minimap" class="pf-3d-minimap"></canvas>
