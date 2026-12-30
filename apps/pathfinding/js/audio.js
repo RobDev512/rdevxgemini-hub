@@ -11,6 +11,8 @@ window.PATH_AUDIO = (function () {
   let enabled = true;
   let lastStepAt = 0;
   let lastWallAt = 0;
+  let lastStep3dAt = 0;
+  let lastBump3dAt = 0;
 
   function ensureCtx() {
     if (!enabled) return null;
@@ -91,6 +93,49 @@ window.PATH_AUDIO = (function () {
     noPath() {
       tone(280, 0.18, 'sawtooth', 0.035, 0, 190);
       tone(200, 0.28, 'sawtooth', 0.035, 0.14, 110);
+    },
+    step3d(terrainVal, progressRatio) {
+      const now = performance.now();
+      if (now - lastStep3dAt < 95) return;
+      lastStep3dAt = now;
+      const r = Math.max(0, Math.min(1, Number(progressRatio) || 0));
+      if (terrainVal === 4) {
+        // Swamp: deep resonant thud
+        tone(125, 0.11, 'sine', 0.045, 0, 82);
+        tone(190, 0.08, 'triangle', 0.015, 0.02, 130);
+      } else if (terrainVal === 2) {
+        // Mud: low descending pulse
+        tone(175, 0.09, 'triangle', 0.038, 0, 118);
+      } else if (terrainVal === 3) {
+        // Sand: warm soft triangle
+        tone(280 + r * 90, 0.06, 'triangle', 0.026, 0, 230);
+      } else {
+        // Free path: subtle crystalline step scaled by progress
+        const idx = Math.min(PENTATONIC.length - 1, Math.floor(r * PENTATONIC.length));
+        tone(PENTATONIC[idx] * 0.5, 0.055, 'sine', 0.022, 0);
+      }
+    },
+    orb3d(collectedIdx, total) {
+      const ratio = total > 1 ? Math.max(0, Math.min(1, (collectedIdx - 1) / (total - 1))) : 0.5;
+      const base = 523.25 + ratio * 380;
+      tone(base, 0.11, 'sine', 0.05, 0, base * 1.15);
+      tone(base * 1.5, 0.14, 'triangle', 0.035, 0.045, base * 1.65);
+    },
+    goal3d() {
+      tone(523.25, 0.16, 'triangle', 0.065, 0);
+      tone(659.25, 0.18, 'triangle', 0.06, 0.06);
+      tone(783.99, 0.22, 'sine', 0.065, 0.12);
+      tone(1046.5, 0.36, 'sine', 0.07, 0.18);
+      tone(1318.5, 0.42, 'sine', 0.045, 0.24);
+    },
+    whoosh3d() {
+      tone(220, 0.11, 'sine', 0.03, 0, 460);
+    },
+    bump3d() {
+      const now = performance.now();
+      if (now - lastBump3dAt < 180) return;
+      lastBump3dAt = now;
+      tone(110, 0.08, 'square', 0.025, 0, 65);
     },
   };
 })();

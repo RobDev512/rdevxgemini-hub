@@ -2,9 +2,9 @@
  * =========================================================================
  * CARRERA DE ALGORITMOS EN LABERINTOS v2.0 · VISOR 3D (window.PATH_VIEWER3D)
  * - Motor Three.js r128 con InstancedMesh (60 FPS incluso en 111×67)
+ * - Atmósfera con partículas, orbes de energía coleccionables, flechas guía y chispas
+ * - Minimapa en vivo, raycasting interactivo en Orbital y Pointer Lock (ESC) en FPV
  * - Geometrías: Cuadrada (cubos) y Hexagonal odd-r (prismas hexagonales)
- * - Cámaras: Orbital suave (rotar/zoom/pan) y Primera Persona (recorrido FPV + WASD)
- * - Muros con tapa iluminada, terrenos (Arena/Lodo/Pantano), onda visitada y ruta neón
  * =========================================================================
  */
 window.PATH_VIEWER3D = (function () {
@@ -34,6 +34,46 @@ window.PATH_VIEWER3D = (function () {
       const w = cellToWorld(pt.r, pt.c, rows, cols, geometry);
       return { x: w.x, y, z: w.z };
     });
+  }
+
+  function generatePathOrbs(waypoints) {
+    if (!Array.isArray(waypoints) || waypoints.length < 4) return [];
+    const innerCount = waypoints.length - 2;
+    const step = Math.max(2, Math.ceil(innerCount / 14));
+    const orbs = [];
+    for (let i = 2; i < waypoints.length - 1; i += step) {
+      if (orbs.length >= 16) break;
+      orbs.push({
+        idx: orbs.length,
+        wpIndex: i,
+        x: waypoints[i].x,
+        y: 0.68,
+        z: waypoints[i].z,
+        collected: false,
+      });
+    }
+    if (orbs.length < 3 && innerCount >= 3) {
+      const seen = new Set(orbs.map((o) => o.wpIndex));
+      const picks = [
+        Math.max(1, Math.floor(waypoints.length * 0.25)),
+        Math.max(1, Math.floor(waypoints.length * 0.5)),
+        Math.max(1, Math.floor(waypoints.length * 0.75)),
+      ];
+      picks.forEach((wpIndex) => {
+        if (!seen.has(wpIndex) && wpIndex > 0 && wpIndex < waypoints.length - 1) {
+          seen.add(wpIndex);
+          orbs.push({
+            idx: orbs.length,
+            wpIndex,
+            x: waypoints[wpIndex].x,
+            y: 0.68,
+            z: waypoints[wpIndex].z,
+            collected: false,
+          });
+        }
+      });
+    }
+    return orbs.sort((a, b) => a.wpIndex - b.wpIndex).map((o, i) => ({ ...o, idx: i }));
   }
 
   function samplePathPose(waypoints, t) {
@@ -137,6 +177,8 @@ window.PATH_VIEWER3D = (function () {
   function createController(canvasEl, callbacks) {
     const THREE = window.THREE;
     const cb = callbacks && typeof callbacks === 'object' ? callbacks : {};
+    const minimapCanvas = cb.minimapCanvas || null;
+    const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
     const renderer = new THREE.WebGLRenderer({
       canvas: canvasEl,
@@ -149,33 +191,43 @@ window.PATH_VIEWER3D = (function () {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x050812);
-    scene.fog = new THREE.FogExp2(0x050812, 0.012);
+    scene.fog = new THREE.FogExp2(0x050812, 0.011);
 
-    const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 320);
+    const camera = new THREE.PerspectiveCamera(56, 16 / 9, 0.1, 320);
 
     // Lighting rig
-    const hemi = new THREE.HemisphereLight(0xa5f3fc, 0x0f172a, 0.92);
+    const hemi = new THREE.HemisphereLight(0xa5f3fc, 0x0f172a, 0.95);
     scene.add(hemi);
 
-    const dirMain = new THREE.DirectionalLight(0xe0f2fe, 1.05);
+    const dirMain = new THREE.DirectionalLight(0xe0f2fe, 1.08);
     dirMain.position.set(18, 36, 20);
     scene.add(dirMain);
 
-    const dirRim = new THREE.DirectionalLight(0x818cf8, 0.55);
+    const dirRim = new THREE.DirectionalLight(0x818cf8, 0.58);
     dirRim.position.set(-22, 18, -16);
     scene.add(dirRim);
 
-    const explorerLight = new THREE.PointLight(0xfacc15, 2.2, 11);
+    const explorerLight = new THREE.PointLight(0xfacc15, 2.5, 13);
     explorerLight.position.set(0, 1.4, 0);
     scene.add(explorerLight);
 
-    // Dynamic world root cleared on loadScene
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
     let visitedGroup = null;
     let animatedMarkers = [];
+    let orbItems = [];
+    let burstEffects = [];
+    let ambientPoints = null;
     let explorerMesh = null;
+    let selectionRing = null;
+    let visitedSet = new Set();
+
+    // Raycasting helpers
+    const raycaster = new THREE.Raycaster();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const pointerNdc = new THREE.Vector2();
+    const hitPoint = new THREE.Vector3();
 
     // Scene state
     let currentScene = null;
@@ -188,6 +240,11 @@ window.PATH_VIEWER3D = (function () {
     let rafId = null;
     let lastTs = 0;
     let clockTime = 0;
+    let collectedOrbs = 0;
+    let goalTriggered = false;
+    let lastCellKey = '';
+    let pointerLocked = false;
+    let lastClickAt = 0;
 
     // Orbit camera state
     const orbit = {
@@ -199,7 +256,7 @@ window.PATH_VIEWER3D = (function () {
       curPhi: 0.72,
       radius: 34,
       curRadius: 34,
-      minRadius: 5,
+      minRadius: 4,
       maxRadius: 150,
     };
 
@@ -212,8 +269,6 @@ window.PATH_VIEWER3D = (function () {
       freeActive: false,
     };
     const keysDown = new Set();
-
-    // Pointer interaction
     let pointerState = null;
 
     function disposeGroup(group) {
@@ -235,7 +290,36 @@ window.PATH_VIEWER3D = (function () {
       }
       visitedGroup = null;
       animatedMarkers = [];
+      orbItems = [];
+      burstEffects = [];
+      ambientPoints = null;
       explorerMesh = null;
+      selectionRing = null;
+      visitedSet = new Set();
+    }
+
+    function spawnBurst(x, y, z, colorHex, count) {
+      const n = count || 16;
+      const positions = new Float32Array(n * 3);
+      const velocities = [];
+      for (let i = 0; i < n; i += 1) {
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+        const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.4;
+        const spd = 1.6 + Math.random() * 2.4;
+        velocities.push({
+          vx: Math.cos(ang) * spd,
+          vy: 1.4 + Math.random() * 2.6,
+          vz: Math.sin(ang) * spd,
+        });
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({ color: colorHex, size: 0.24, transparent: true, opacity: 1 });
+      const pts = new THREE.Points(geo, mat);
+      worldGroup.add(pts);
+      burstEffects.push({ pts, geo, mat, velocities, age: 0, life: 0.72 });
     }
 
     function addInstancedTiles(cells, geom, mat, yPos, scaleY) {
@@ -261,11 +345,11 @@ window.PATH_VIEWER3D = (function () {
       const group = new THREE.Group();
       group.position.set(w.x, 0, w.z);
 
-      const ringGeo = new THREE.RingGeometry(0.28, 0.44, 24);
+      const ringGeo = new THREE.RingGeometry(0.28, 0.46, 28);
       const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.08;
+      ring.position.y = 0.082;
       group.add(ring);
 
       const crystalGeo = kind === 'meet'
@@ -292,6 +376,75 @@ window.PATH_VIEWER3D = (function () {
       animatedMarkers.push({ mesh: crystal, baseY: crystal.position.y, speed: kind === 'meet' ? 2.6 : 1.8, phase: r * 0.5 + c * 0.3 });
     }
 
+    function createAmbientParticles(spanW, spanH) {
+      const count = 320;
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const palette = [
+        new THREE.Color(0x22d3ee),
+        new THREE.Color(0x818cf8),
+        new THREE.Color(0xfacc15),
+        new THREE.Color(0x34d399),
+      ];
+      for (let i = 0; i < count; i += 1) {
+        positions[i * 3] = (Math.random() - 0.5) * (spanW * 1.45);
+        positions[i * 3 + 1] = 0.8 + Math.random() * 8.5;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * (spanH * 1.45);
+        const col = palette[i % palette.length];
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({ size: 0.22, vertexColors: true, transparent: true, opacity: 0.65 });
+      ambientPoints = new THREE.Points(geo, mat);
+      worldGroup.add(ambientPoints);
+    }
+
+    function notifyCellStep(wx, wz) {
+      if (!currentScene) return;
+      const cell = worldToCell(wx, wz, currentScene.rows, currentScene.cols, currentScene.geometry);
+      if (!cell) return;
+      const k = `${cell.r},${cell.c}`;
+      if (k !== lastCellKey) {
+        lastCellKey = k;
+        const terrainVal = currentScene.grid[cell.r][cell.c];
+        if (cb.onCellStep) cb.onCellStep(terrainVal, progress, cell);
+        if (currentScene.goal && cell.r === currentScene.goal.r && cell.c === currentScene.goal.c && !goalTriggered) {
+          triggerGoalReached();
+        }
+      }
+    }
+
+    function checkOrbCollection(wx, wz) {
+      if (!orbItems.length) return;
+      for (let i = 0; i < orbItems.length; i += 1) {
+        const orb = orbItems[i];
+        if (orb.collected) continue;
+        const d = Math.hypot(wx - orb.x, wz - orb.z);
+        if (d < 0.72) {
+          orb.collected = true;
+          orb.mesh.visible = false;
+          collectedOrbs += 1;
+          spawnBurst(orb.x, orb.y, orb.z, 0xfacc15, 16);
+          if (cb.onOrbCollect) cb.onOrbCollect(collectedOrbs, orbItems.length);
+        }
+      }
+    }
+
+    function triggerGoalReached() {
+      if (goalTriggered) return;
+      goalTriggered = true;
+      if (currentScene && currentScene.goal) {
+        const g = cellToWorld(currentScene.goal.r, currentScene.goal.c, currentScene.rows, currentScene.cols, currentScene.geometry);
+        spawnBurst(g.x, 1.0, g.z, 0xfacc15, 28);
+        spawnBurst(g.x, 1.2, g.z, 0xfb7185, 20);
+      }
+      if (cb.onGoalReached) cb.onGoalReached({ collectedOrbs, totalOrbs: orbItems.length });
+    }
+
     function resetCamera() {
       if (!currentScene) return;
       const { rows, cols, geometry } = currentScene;
@@ -304,7 +457,7 @@ window.PATH_VIEWER3D = (function () {
       orbit.radius = maxSpan * 1.06;
       orbit.minRadius = 4;
       orbit.maxRadius = maxSpan * 3.0;
-      scene.fog.density = Math.max(0.0025, Math.min(0.018, 0.42 / Math.max(18, maxSpan)));
+      scene.fog.density = Math.max(0.0022, Math.min(0.015, 0.38 / Math.max(18, maxSpan)));
       fpv.yawOffset = 0;
       fpv.pitchOffset = 0;
       fpv.freeActive = false;
@@ -319,12 +472,96 @@ window.PATH_VIEWER3D = (function () {
         if (explorerMesh) {
           explorerMesh.position.set(pose.x, 0.42, pose.z);
         }
-        explorerLight.position.set(pose.x, 1.25, pose.z);
+        explorerLight.position.set(pose.x, 1.35, pose.z);
       } else if (currentScene && currentScene.start) {
         const w = cellToWorld(currentScene.start.r, currentScene.start.c, currentScene.rows, currentScene.cols, currentScene.geometry);
         fpv.pos.set(w.x, 0.72, w.z);
         fpv.yaw = 0;
-        explorerLight.position.set(w.x, 1.25, w.z);
+        explorerLight.position.set(w.x, 1.35, w.z);
+      }
+    }
+
+    function drawMinimap() {
+      if (!minimapCtx || !minimapCanvas || !currentScene) return;
+      const w = minimapCanvas.width;
+      const h = minimapCanvas.height;
+      minimapCtx.fillStyle = 'rgba(5, 8, 18, 0.96)';
+      minimapCtx.fillRect(0, 0, w, h);
+
+      const { rows, cols, grid, trace, start, goal } = currentScene;
+      const pad = 5;
+      const cellW = (w - pad * 2) / cols;
+      const cellH = (h - pad * 2) / rows;
+      const cell = Math.min(cellW, cellH);
+      const ox = (w - cell * cols) * 0.5;
+      const oy = (h - cell * rows) * 0.5;
+
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const v = grid[r][c];
+          if (v === 0) continue;
+          if (v === 1) minimapCtx.fillStyle = '#334155';
+          else if (v === 2) minimapCtx.fillStyle = 'rgba(217,119,6,0.75)';
+          else if (v === 3) minimapCtx.fillStyle = 'rgba(250,204,21,0.55)';
+          else if (v === 4) minimapCtx.fillStyle = 'rgba(5,150,105,0.8)';
+          minimapCtx.fillRect(ox + c * cell, oy + r * cell, Math.max(1, cell), Math.max(1, cell));
+        }
+      }
+
+      if (trace && trace.found && Array.isArray(trace.path) && trace.path.length > 1) {
+        minimapCtx.strokeStyle = '#facc15';
+        minimapCtx.lineWidth = 1.6;
+        minimapCtx.beginPath();
+        for (let i = 0; i < trace.path.length; i += 1) {
+          const px = ox + (trace.path[i].c + 0.5) * cell;
+          const py = oy + (trace.path[i].r + 0.5) * cell;
+          if (i === 0) minimapCtx.moveTo(px, py);
+          else minimapCtx.lineTo(px, py);
+        }
+        minimapCtx.stroke();
+      }
+
+      // Remaining orbs
+      orbItems.forEach((orb) => {
+        if (orb.collected) return;
+        const cPt = worldToCell(orb.x, orb.z, rows, cols, currentScene.geometry);
+        if (!cPt) return;
+        minimapCtx.fillStyle = '#fde047';
+        minimapCtx.beginPath();
+        minimapCtx.arc(ox + (cPt.c + 0.5) * cell, oy + (cPt.r + 0.5) * cell, 2.0, 0, Math.PI * 2);
+        minimapCtx.fill();
+      });
+
+      // Start & Goal dots
+      minimapCtx.fillStyle = '#34d399';
+      minimapCtx.beginPath();
+      minimapCtx.arc(ox + (start.c + 0.5) * cell, oy + (start.r + 0.5) * cell, 2.7, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      minimapCtx.fillStyle = '#fb7185';
+      minimapCtx.beginPath();
+      minimapCtx.arc(ox + (goal.c + 0.5) * cell, oy + (goal.r + 0.5) * cell, 2.7, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      // Explorer direction triangle
+      const curCell = worldToCell(fpv.pos.x, fpv.pos.z, rows, cols, currentScene.geometry);
+      if (curCell) {
+        const px = ox + (curCell.c + 0.5) * cell;
+        const py = oy + (curCell.r + 0.5) * cell;
+        const yawTotal = fpv.yaw + fpv.yawOffset;
+        const fx = -Math.sin(yawTotal);
+        const fz = -Math.cos(yawTotal);
+        minimapCtx.save();
+        minimapCtx.translate(px, py);
+        minimapCtx.rotate(Math.atan2(fz, fx));
+        minimapCtx.fillStyle = '#ffffff';
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(4.6, 0);
+        minimapCtx.lineTo(-3, -2.6);
+        minimapCtx.lineTo(-3, 2.6);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+        minimapCtx.restore();
       }
     }
 
@@ -335,7 +572,6 @@ window.PATH_VIEWER3D = (function () {
       const { rows, cols, geometry, grid, trace, meta, start, goal, checkpoints } = sceneData;
       const isHex = geometry === 'hex';
 
-      // Base floor
       const spanW = (isHex ? cols * HEX_W + HEX_W : cols) + 1.4;
       const spanH = (isHex ? rows * HEX_R * 1.5 + HEX_R : rows) + 1.4;
       const floorGeo = new THREE.BoxGeometry(spanW, 0.3, spanH);
@@ -348,7 +584,8 @@ window.PATH_VIEWER3D = (function () {
       gridHelper.position.y = 0.008;
       worldGroup.add(gridHelper);
 
-      // Bucket cells by type
+      createAmbientParticles(spanW, spanH);
+
       const wallCells = [];
       const mudCells = [];
       const sandCells = [];
@@ -363,7 +600,6 @@ window.PATH_VIEWER3D = (function () {
         }
       }
 
-      // Walls + glowing top caps
       const wallGeo = isHex
         ? new THREE.CylinderGeometry(HEX_R * 0.94, HEX_R * 0.94, 1.32, 6)
         : new THREE.BoxGeometry(0.95, 1.32, 0.95);
@@ -377,14 +613,13 @@ window.PATH_VIEWER3D = (function () {
       const capMat = new THREE.MeshStandardMaterial({
         color: 0x334155,
         emissive: 0x0e7490,
-        emissiveIntensity: 0.22,
+        emissiveIntensity: 0.24,
         roughness: 0.45,
         metalness: 0.5,
       });
       const capMesh = addInstancedTiles(wallCells, capGeo, capMat, 1.355, 1);
       if (capMesh) worldGroup.add(capMesh);
 
-      // Terrain tiles
       const tileGeo = isHex
         ? new THREE.CylinderGeometry(HEX_R * 0.92, HEX_R * 0.92, 0.06, 6)
         : new THREE.BoxGeometry(0.94, 0.06, 0.94);
@@ -405,6 +640,7 @@ window.PATH_VIEWER3D = (function () {
       // Visited wave layer
       visitedGroup = new THREE.Group();
       visitedGroup.visible = showVisited;
+      visitedSet = new Set();
       if (trace && Array.isArray(trace.events)) {
         const fwdCells = [];
         const revCells = [];
@@ -414,6 +650,7 @@ window.PATH_VIEWER3D = (function () {
           const ev = trace.events[i];
           if (ev.type !== 'visit') continue;
           const k = ev.r * cols + ev.c;
+          visitedSet.add(k);
           if (ev.side === 'b') {
             if (!seenB.has(k)) { seenB.add(k); revCells.push({ r: ev.r, c: ev.c }); }
           } else {
@@ -435,7 +672,15 @@ window.PATH_VIEWER3D = (function () {
       }
       worldGroup.add(visitedGroup);
 
-      // Start, goal, checkpoints & meeting point beacons
+      // Selection ring for Orbital raycasting
+      const selGeo = new THREE.RingGeometry(0.42, 0.56, 24);
+      const selMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+      selectionRing = new THREE.Mesh(selGeo, selMat);
+      selectionRing.rotation.x = -Math.PI / 2;
+      selectionRing.position.y = 0.14;
+      selectionRing.visible = false;
+      worldGroup.add(selectionRing);
+
       createBeacon(start.r, start.c, 0x34d399, 'start');
       createBeacon(goal.r, goal.c, 0xfb7185, 'goal');
       if (Array.isArray(checkpoints)) {
@@ -445,7 +690,7 @@ window.PATH_VIEWER3D = (function () {
         trace.meetingPoints.forEach((mp) => createBeacon(mp.r, mp.c, 0xe0f2fe, 'meet'));
       }
 
-      // Optimal path golden neon tube
+      // Optimal path tube + directional chevrons + collectible orbs
       if (trace && trace.found && Array.isArray(trace.path) && trace.path.length >= 2) {
         pathWaypoints = buildPathWaypoints(trace.path, rows, cols, geometry, 0.24);
         const curvePts = pathWaypoints.map((p) => new THREE.Vector3(p.x, p.y, p.z));
@@ -455,20 +700,52 @@ window.PATH_VIEWER3D = (function () {
         const tubeMat = new THREE.MeshStandardMaterial({
           color: 0xfacc15,
           emissive: 0xfacc15,
-          emissiveIntensity: 0.9,
+          emissiveIntensity: 0.92,
           roughness: 0.2,
           metalness: 0.15,
         });
         worldGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-        const orbGeo = new THREE.SphereGeometry(0.24, 18, 18);
-        const orbMat = new THREE.MeshStandardMaterial({
+        // Collectible energy orbs
+        const orbDefs = generatePathOrbs(pathWaypoints);
+        const orbGeo = new THREE.OctahedronGeometry(0.19, 1);
+        orbDefs.forEach((def) => {
+          const orbMat = new THREE.MeshStandardMaterial({
+            color: 0xfef08a,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 1.05,
+            roughness: 0.15,
+            metalness: 0.4,
+          });
+          const mesh = new THREE.Mesh(orbGeo, orbMat);
+          mesh.position.set(def.x, def.y, def.z);
+          worldGroup.add(mesh);
+          orbItems.push({ ...def, mesh, baseY: def.y });
+        });
+
+        // Directional guide chevrons along the corridor
+        const arrowGeo = new THREE.ConeGeometry(0.12, 0.28, 4);
+        const arrowMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0.72 });
+        const arrowStep = Math.max(2, Math.floor(pathWaypoints.length / 18));
+        for (let i = 1; i < pathWaypoints.length - 1; i += arrowStep) {
+          const a = pathWaypoints[i];
+          const b = pathWaypoints[i + 1];
+          const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+          arrow.position.set(a.x, 0.36, a.z);
+          arrow.rotation.x = Math.PI / 2;
+          const dirAngle = Math.atan2(b.x - a.x, b.z - a.z);
+          arrow.rotation.z = -dirAngle;
+          worldGroup.add(arrow);
+        }
+
+        const expGeo = new THREE.SphereGeometry(0.24, 18, 18);
+        const expMat = new THREE.MeshStandardMaterial({
           color: 0xfef9c3,
           emissive: 0xfacc15,
           emissiveIntensity: 1.2,
           roughness: 0.15,
         });
-        explorerMesh = new THREE.Mesh(orbGeo, orbMat);
+        explorerMesh = new THREE.Mesh(expGeo, expMat);
         worldGroup.add(explorerMesh);
       } else {
         pathWaypoints = [];
@@ -476,13 +753,35 @@ window.PATH_VIEWER3D = (function () {
 
       progress = 0;
       playing = false;
+      collectedOrbs = 0;
+      goalTriggered = false;
+      lastCellKey = '';
       resetCamera();
       orbit.curTarget.copy(orbit.target);
       orbit.curTheta = orbit.theta;
       orbit.curPhi = orbit.phi;
       orbit.curRadius = orbit.radius;
+      if (cb.onOrbCollect) cb.onOrbCollect(0, orbItems.length);
       if (cb.onProgress) cb.onProgress(progress, pathWaypoints.length);
       if (cb.onPlayState) cb.onPlayState(playing);
+      renderOnce();
+    }
+
+    function resetOrbsAndReplay() {
+      collectedOrbs = 0;
+      goalTriggered = false;
+      lastCellKey = '';
+      orbItems.forEach((orb) => {
+        orb.collected = false;
+        orb.mesh.visible = true;
+      });
+      progress = 0;
+      fpv.freeActive = false;
+      fpv.yawOffset = 0;
+      fpv.pitchOffset = 0;
+      syncFpvFromProgress();
+      if (cb.onOrbCollect) cb.onOrbCollect(0, orbItems.length);
+      if (cb.onProgress) cb.onProgress(0, pathWaypoints.length);
       renderOnce();
     }
 
@@ -490,6 +789,9 @@ window.PATH_VIEWER3D = (function () {
       cameraMode = mode === 'fpv' ? 'fpv' : 'orbit';
       fpv.yawOffset = 0;
       fpv.pitchOffset = 0;
+      if (cameraMode === 'orbit' && pointerLocked) {
+        exitPointerLock();
+      }
       if (cameraMode === 'fpv') {
         fpv.freeActive = false;
         syncFpvFromProgress();
@@ -500,7 +802,7 @@ window.PATH_VIEWER3D = (function () {
     function setPlaying(val) {
       playing = Boolean(val);
       if (playing && progress >= 1 && pathWaypoints.length > 1) {
-        progress = 0;
+        resetOrbsAndReplay();
       }
       if (playing) fpv.freeActive = false;
       if (cb.onPlayState) cb.onPlayState(playing);
@@ -508,8 +810,10 @@ window.PATH_VIEWER3D = (function () {
 
     function setProgress(t) {
       progress = Math.max(0, Math.min(1, Number(t) || 0));
+      if (progress < 0.98) goalTriggered = false;
       fpv.freeActive = false;
       syncFpvFromProgress();
+      checkOrbCollection(fpv.pos.x, fpv.pos.z);
       if (cb.onProgress) cb.onProgress(progress, pathWaypoints.length);
       renderOnce();
     }
@@ -523,6 +827,28 @@ window.PATH_VIEWER3D = (function () {
       showVisited = Boolean(val);
       if (visitedGroup) visitedGroup.visible = showVisited;
       renderOnce();
+    }
+
+    function requestPointerLock() {
+      if (cameraMode !== 'fpv') return;
+      if (canvasEl && typeof canvasEl.requestPointerLock === 'function') {
+        try {
+          const p = canvasEl.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+    }
+
+    function exitPointerLock() {
+      if (document.pointerLockElement === canvasEl && typeof document.exitPointerLock === 'function') {
+        try {
+          document.exitPointerLock();
+        } catch (_) {}
+      }
+    }
+
+    function isPointerLocked() {
+      return pointerLocked;
     }
 
     function resize() {
@@ -539,14 +865,47 @@ window.PATH_VIEWER3D = (function () {
     function updateCameraAndWorld(dt) {
       clockTime += dt;
 
-      // Animate floating crystals
+      if (ambientPoints) {
+        ambientPoints.rotation.y += dt * 0.015;
+      }
+
       for (let i = 0; i < animatedMarkers.length; i += 1) {
         const am = animatedMarkers[i];
         am.mesh.rotation.y += dt * am.speed;
         am.mesh.position.y = am.baseY + Math.sin(clockTime * 2.4 + am.phase) * 0.1;
       }
 
-      // Advance path traversal when playing
+      for (let i = 0; i < orbItems.length; i += 1) {
+        const orb = orbItems[i];
+        if (orb.collected) continue;
+        orb.mesh.rotation.y += dt * 2.4;
+        orb.mesh.position.y = orb.baseY + Math.sin(clockTime * 3.1 + orb.idx * 0.8) * 0.09;
+      }
+
+      // Update spark burst particles
+      for (let i = burstEffects.length - 1; i >= 0; i -= 1) {
+        const b = burstEffects[i];
+        b.age += dt;
+        if (b.age >= b.life) {
+          worldGroup.remove(b.pts);
+          b.geo.dispose();
+          b.mat.dispose();
+          burstEffects.splice(i, 1);
+          continue;
+        }
+        const arr = b.geo.attributes.position.array;
+        for (let k = 0; k < b.velocities.length; k += 1) {
+          const vel = b.velocities[k];
+          arr[k * 3] += vel.vx * dt;
+          arr[k * 3 + 1] += vel.vy * dt;
+          arr[k * 3 + 2] += vel.vz * dt;
+          vel.vy -= 5.2 * dt;
+        }
+        b.geo.attributes.position.needsUpdate = true;
+        b.mat.opacity = Math.max(0, 1 - b.age / b.life);
+      }
+
+      // Auto-play traversal
       if (playing && pathWaypoints.length > 1) {
         const durationSec = Math.max(3.5, Math.min(22, pathWaypoints.length * 0.24));
         progress += (dt * speedMult) / durationSec;
@@ -554,33 +913,55 @@ window.PATH_VIEWER3D = (function () {
           progress = 1;
           playing = false;
           if (cb.onPlayState) cb.onPlayState(false);
+          syncFpvFromProgress();
+          checkOrbCollection(fpv.pos.x, fpv.pos.z);
+          notifyCellStep(fpv.pos.x, fpv.pos.z);
+          triggerGoalReached();
+        } else {
+          syncFpvFromProgress();
+          checkOrbCollection(fpv.pos.x, fpv.pos.z);
+          notifyCellStep(fpv.pos.x, fpv.pos.z);
         }
-        syncFpvFromProgress();
         if (cb.onProgress) cb.onProgress(progress, pathWaypoints.length);
       }
 
-      // Optional WASD free walk in FPV when paused or no path
-      if (cameraMode === 'fpv' && !playing && currentScene && keysDown.size > 0) {
-        const moveSpd = 5.5 * dt;
-        const yawTotal = fpv.yaw + fpv.yawOffset;
-        const fwdX = -Math.sin(yawTotal);
-        const fwdZ = -Math.cos(yawTotal);
-        const rightX = Math.cos(yawTotal);
-        const rightZ = -Math.sin(yawTotal);
-        let mx = 0;
-        let mz = 0;
-        if (keysDown.has('w') || keysDown.has('arrowup')) { mx += fwdX; mz += fwdZ; }
-        if (keysDown.has('s') || keysDown.has('arrowdown')) { mx -= fwdX; mz -= fwdZ; }
-        if (keysDown.has('d') || keysDown.has('arrowright')) { mx += rightX; mz += rightZ; }
-        if (keysDown.has('a') || keysDown.has('arrowleft')) { mx -= rightX; mz -= rightZ; }
-        const len = Math.hypot(mx, mz);
-        if (len > 0) {
-          fpv.freeActive = true;
-          const nx = fpv.pos.x + (mx / len) * moveSpd;
-          const nz = fpv.pos.z + (mz / len) * moveSpd;
-          if (!hasWallCollision(nx, fpv.pos.z, currentScene.grid, currentScene.geometry)) fpv.pos.x = nx;
-          if (!hasWallCollision(fpv.pos.x, nz, currentScene.grid, currentScene.geometry)) fpv.pos.z = nz;
-          explorerLight.position.set(fpv.pos.x, 1.25, fpv.pos.z);
+      // Manual WASD + Shift sprint in FPV
+      if (cameraMode === 'fpv' && currentScene && keysDown.size > 0) {
+        const hasMove = keysDown.has('w') || keysDown.has('s') || keysDown.has('a') || keysDown.has('d')
+          || keysDown.has('arrowup') || keysDown.has('arrowdown') || keysDown.has('arrowleft') || keysDown.has('arrowright');
+        if (hasMove) {
+          if (playing) {
+            playing = false;
+            if (cb.onPlayState) cb.onPlayState(false);
+          }
+          const sprint = keysDown.has('shift') ? 1.7 : 1.0;
+          const moveSpd = 5.4 * sprint * Math.min(2.5, Math.max(0.5, speedMult)) * dt;
+          const yawTotal = fpv.yaw + fpv.yawOffset;
+          const fwdX = -Math.sin(yawTotal);
+          const fwdZ = -Math.cos(yawTotal);
+          const rightX = Math.cos(yawTotal);
+          const rightZ = -Math.sin(yawTotal);
+          let mx = 0;
+          let mz = 0;
+          if (keysDown.has('w') || keysDown.has('arrowup')) { mx += fwdX; mz += fwdZ; }
+          if (keysDown.has('s') || keysDown.has('arrowdown')) { mx -= fwdX; mz -= fwdZ; }
+          if (keysDown.has('d') || keysDown.has('arrowright')) { mx += rightX; mz += rightZ; }
+          if (keysDown.has('a') || keysDown.has('arrowleft')) { mx -= rightX; mz -= rightZ; }
+          const len = Math.hypot(mx, mz);
+          if (len > 0) {
+            fpv.freeActive = true;
+            const nx = fpv.pos.x + (mx / len) * moveSpd;
+            const nz = fpv.pos.z + (mz / len) * moveSpd;
+            let bumped = false;
+            if (!hasWallCollision(nx, fpv.pos.z, currentScene.grid, currentScene.geometry)) fpv.pos.x = nx;
+            else bumped = true;
+            if (!hasWallCollision(fpv.pos.x, nz, currentScene.grid, currentScene.geometry)) fpv.pos.z = nz;
+            else bumped = true;
+            if (bumped && cb.onWallBump) cb.onWallBump();
+            explorerLight.position.set(fpv.pos.x, 1.35, fpv.pos.z);
+            checkOrbCollection(fpv.pos.x, fpv.pos.z);
+            notifyCellStep(fpv.pos.x, fpv.pos.z);
+          }
         }
       }
 
@@ -598,17 +979,19 @@ window.PATH_VIEWER3D = (function () {
         );
         camera.lookAt(orbit.curTarget);
       } else {
-        const bob = playing ? Math.sin(clockTime * 8.5) * 0.03 : 0;
+        const bob = (playing || fpv.freeActive && keysDown.size > 0) ? Math.sin(clockTime * 8.5) * 0.032 : 0;
         const yawTotal = fpv.yaw + fpv.yawOffset;
-        const pitch = Math.max(-0.65, Math.min(0.65, -0.06 + fpv.pitchOffset));
+        const pitch = Math.max(-0.62, Math.min(0.62, -0.05 + fpv.pitchOffset));
         camera.position.set(fpv.pos.x, fpv.pos.y + bob, fpv.pos.z);
-        const lookDist = 3.5;
+        const lookDist = 3.6;
         camera.lookAt(
           fpv.pos.x - Math.sin(yawTotal) * Math.cos(pitch) * lookDist,
           fpv.pos.y + bob + Math.sin(pitch) * lookDist,
           fpv.pos.z - Math.cos(yawTotal) * Math.cos(pitch) * lookDist
         );
       }
+
+      drawMinimap();
     }
 
     function renderOnce() {
@@ -644,21 +1027,42 @@ window.PATH_VIEWER3D = (function () {
       return canvasEl.toDataURL('image/png');
     }
 
-    // Event handlers
+    function raycastCell(clientX, clientY) {
+      if (!currentScene) return null;
+      const rect = canvasEl.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (!raycaster.ray.intersectPlane(groundPlane, hitPoint)) return null;
+      const cell = worldToCell(hitPoint.x, hitPoint.z, currentScene.rows, currentScene.cols, currentScene.geometry);
+      if (!cell) return null;
+      const w = cellToWorld(cell.r, cell.c, currentScene.rows, currentScene.cols, currentScene.geometry);
+      return { r: cell.r, c: cell.c, wx: w.x, wz: w.z };
+    }
+
     const onPointerDown = (e) => {
       pointerState = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: 0,
         pan: e.button === 2 || e.shiftKey,
       };
       try { canvasEl.setPointerCapture(e.pointerId); } catch (_) {}
     };
 
     const onPointerMove = (e) => {
+      if (pointerLocked && cameraMode === 'fpv') {
+        fpv.yawOffset -= (e.movementX || 0) * 0.0028;
+        fpv.pitchOffset = Math.max(-0.58, Math.min(0.58, fpv.pitchOffset - (e.movementY || 0) * 0.0024));
+        return;
+      }
       if (!pointerState || pointerState.id !== e.pointerId) return;
       const dx = e.clientX - pointerState.x;
       const dy = e.clientY - pointerState.y;
+      pointerState.moved += Math.hypot(dx, dy);
       pointerState.x = e.clientX;
       pointerState.y = e.clientY;
       if (cameraMode === 'orbit') {
@@ -674,11 +1078,43 @@ window.PATH_VIEWER3D = (function () {
         }
       } else {
         fpv.yawOffset -= dx * 0.006;
-        fpv.pitchOffset = Math.max(-0.55, Math.min(0.55, fpv.pitchOffset - dy * 0.005));
+        fpv.pitchOffset = Math.max(-0.58, Math.min(0.58, fpv.pitchOffset - dy * 0.005));
       }
     };
 
-    const onPointerUp = () => { pointerState = null; };
+    const onPointerUp = (e) => {
+      if (pointerState && pointerState.id === e.pointerId && pointerState.moved < 5) {
+        if (cameraMode === 'fpv' && !pointerLocked) {
+          requestPointerLock();
+        } else if (cameraMode === 'orbit' && currentScene) {
+          const hit = raycastCell(e.clientX, e.clientY);
+          if (hit) {
+            const now = performance.now();
+            const isDouble = now - lastClickAt < 320;
+            lastClickAt = now;
+            if (selectionRing) {
+              selectionRing.position.set(hit.wx, 0.14, hit.wz);
+              selectionRing.visible = true;
+            }
+            if (isDouble) {
+              orbit.target.set(hit.wx, 0, hit.wz);
+              orbit.radius = Math.max(orbit.minRadius + 2, orbit.radius * 0.65);
+            }
+            if (cb.onCellPick) {
+              const k = hit.r * currentScene.cols + hit.c;
+              cb.onCellPick({ r: hit.r, c: hit.c, cellVal: currentScene.grid[hit.r][hit.c], visited: visitedSet.has(k) });
+            }
+          }
+        }
+      }
+      pointerState = null;
+    };
+
+    const onPointerLockChange = () => {
+      pointerLocked = document.pointerLockElement === canvasEl;
+      if (cb.onPointerLockChange) cb.onPointerLockChange(pointerLocked);
+    };
+
     const onWheel = (e) => {
       if (cameraMode !== 'orbit') return;
       e.preventDefault();
@@ -687,7 +1123,7 @@ window.PATH_VIEWER3D = (function () {
     const onContextMenu = (e) => e.preventDefault();
     const onKeyDown = (e) => {
       const k = e.key.toLowerCase();
-      if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) {
+      if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === 'shift' || k.startsWith('arrow')) {
         keysDown.add(k);
       }
     };
@@ -701,10 +1137,12 @@ window.PATH_VIEWER3D = (function () {
     canvasEl.addEventListener('pointercancel', onPointerUp);
     canvasEl.addEventListener('wheel', onWheel, { passive: false });
     canvasEl.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
     function dispose() {
+      exitPointerLock();
       stopLoop();
       clearWorld();
       canvasEl.removeEventListener('pointerdown', onPointerDown);
@@ -713,6 +1151,7 @@ window.PATH_VIEWER3D = (function () {
       canvasEl.removeEventListener('pointercancel', onPointerUp);
       canvasEl.removeEventListener('wheel', onWheel);
       canvasEl.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       renderer.dispose();
@@ -726,6 +1165,10 @@ window.PATH_VIEWER3D = (function () {
       setSpeed,
       setShowVisited,
       resetCamera,
+      resetOrbsAndReplay,
+      requestPointerLock,
+      exitPointerLock,
+      isPointerLocked,
       resize,
       capturePngDataUrl,
       startLoop,
@@ -739,6 +1182,7 @@ window.PATH_VIEWER3D = (function () {
     createController,
     cellToWorld,
     buildPathWaypoints,
+    generatePathOrbs,
     samplePathPose,
     clampOrbitAngles,
     hasWallCollision,

@@ -97,6 +97,12 @@
   let viewer3dSpeed = 1;
   let viewer3dPlaying = false;
   let viewer3dLastTotal = 0;
+  let viewer3dOrbsCollected = 0;
+  let viewer3dOrbsTotal = 0;
+  let viewer3dLastTerrain = '';
+  let viewer3dPickedLabel = '';
+  let viewer3dLocked = false;
+  let lastPointerUnlockAt = 0;
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -122,6 +128,16 @@
     btn3dShot: document.getElementById('btn-3d-shot'),
     btn3dPlay: document.getElementById('btn-3d-play'),
     btn3dRestart: document.getElementById('btn-3d-restart'),
+    btn3dLock: document.getElementById('btn-3d-lock'),
+    viewer3dCrosshair: document.getElementById('viewer3d-crosshair'),
+    viewer3dLockBanner: document.getElementById('viewer3d-lock-banner'),
+    viewer3dMinimap: document.getElementById('viewer3d-minimap'),
+    viewer3dGoalBanner: document.getElementById('viewer3d-goal-banner'),
+    viewer3dGoalText: document.getElementById('viewer3d-goal-text'),
+    btn3dReplay: document.getElementById('btn-3d-replay'),
+    dd3dSpeedLabel: document.getElementById('dd-3d-speed-label'),
+    viewer3dSpeedRange: document.getElementById('viewer3d-speed-range'),
+    viewer3dSpeedVal: document.getElementById('viewer3d-speed-val'),
     btnClearPath: document.getElementById('btn-clear-path'),
     btnClearAll: document.getElementById('btn-clear-all'),
     btnExportPng: document.getElementById('btn-export-png'),
@@ -2406,19 +2422,72 @@
     el.challengesModal.classList.remove('flex');
   }
 
+  function updateViewer3DHud() {
+    if (!el.viewer3dHud) return;
+    const meta = ALGO.ALGO_META[viewer3dAlgoId] || ALGO.ALGO_META.astar;
+    const geomLbl = state.geometry === 'hex' ? 'Hexagonal' : 'Cuadrada';
+    const racer = sim.racers.find((r) => r.algoId === viewer3dAlgoId);
+    const trace = racer && racer.trace ? racer.trace : null;
+    const costLbl = trace ? (trace.found ? `Costo: ${trace.pathCost}` : 'Sin ruta') : '';
+    const visLbl = trace ? `Vis: ${trace.visitedCount}` : '';
+    const parts = [
+      `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${meta.color};"></span>${escapeHtml(meta.name)}</span>`,
+      `<span>${escapeHtml(geomLbl)} ${state.cols}×${state.rows}</span>`,
+    ];
+    if (costLbl) parts.push(`<span class="text-yellow-300">${escapeHtml(costLbl)}</span>`);
+    if (visLbl) parts.push(`<span class="text-cyan-200">${escapeHtml(visLbl)}</span>`);
+    if (viewer3dOrbsTotal > 0) parts.push(`<span class="text-amber-200 tabular-nums">Nodos: ${viewer3dOrbsCollected}/${viewer3dOrbsTotal}</span>`);
+    if (viewer3dMode === 'fpv' && viewer3dLastTerrain) parts.push(`<span class="text-emerald-200">${escapeHtml(viewer3dLastTerrain)}</span>`);
+    if (viewer3dMode === 'orbit' && viewer3dPickedLabel) parts.push(`<span class="text-sky-200">${escapeHtml(viewer3dPickedLabel)}</span>`);
+    el.viewer3dHud.innerHTML = parts.join('<span class="text-slate-500">·</span>');
+  }
+
+  function updateViewer3DSpeedUI(speedVal) {
+    const s = Math.max(0.25, Math.min(5, Math.round(Number(speedVal) * 4) / 4));
+    viewer3dSpeed = s;
+    const txt = `${s.toFixed(2)}×`;
+    if (el.dd3dSpeedLabel) el.dd3dSpeedLabel.textContent = `Vel: ${txt}`;
+    if (el.viewer3dSpeedVal) el.viewer3dSpeedVal.textContent = txt;
+    if (el.viewer3dSpeedRange) el.viewer3dSpeedRange.value = String(s);
+    document.querySelectorAll('[data-3d-speed-preset]').forEach((btn) => {
+      btn.classList.toggle('is-active', Math.abs(Number(btn.getAttribute('data-3d-speed-preset')) - s) < 0.01);
+    });
+    if (viewer3dCtrl) viewer3dCtrl.setSpeed(s);
+  }
+
+  function updateViewer3DLockUI() {
+    if (el.btn3dLock) {
+      el.btn3dLock.classList.toggle('hidden', viewer3dMode !== 'fpv');
+      el.btn3dLock.classList.toggle('pf-3d-lock-active', viewer3dLocked);
+      el.btn3dLock.textContent = viewer3dLocked ? 'Cursor fijo (ESC)' : 'Fijar cursor';
+    }
+    if (el.viewer3dCrosshair) {
+      el.viewer3dCrosshair.classList.toggle('hidden', !(viewer3dLocked && viewer3dMode === 'fpv'));
+    }
+    if (el.viewer3dLockBanner) {
+      el.viewer3dLockBanner.classList.toggle('hidden', !(viewer3dLocked && viewer3dMode === 'fpv'));
+    }
+  }
+
   function updateViewer3DModeUI() {
     if (el.btn3dModeOrbit) el.btn3dModeOrbit.classList.toggle('is-active', viewer3dMode === 'orbit');
     if (el.btn3dModeFpv) el.btn3dModeFpv.classList.toggle('is-active', viewer3dMode === 'fpv');
     if (el.viewer3dHint) {
       el.viewer3dHint.textContent = viewer3dMode === 'fpv'
-        ? 'Arrastra para mirar · Play/Pausa para recorrer · WASD en pausa'
-        : 'Arrastra para rotar · Rueda para zoom · Shift+arrastre para mover';
+        ? 'Clic para fijar cursor (ESC libera) · WASD + Shift para caminar · Play/Pausa para recorrer'
+        : 'Arrastra para rotar · Clic para inspeccionar · Doble clic para enfocar · Rueda para zoom';
     }
     if (el.btn3dVisited) {
       el.btn3dVisited.className = viewer3dShowVisited
         ? 'px-2.5 py-1.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 text-[11px] font-bold transition'
         : 'px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 text-[11px] font-bold transition';
     }
+    updateViewer3DLockUI();
+    updateViewer3DHud();
+  }
+
+  function hideViewer3DGoalBanner() {
+    if (el.viewer3dGoalBanner) el.viewer3dGoalBanner.classList.add('hidden');
   }
 
   function updateViewer3DPlayUI() {
@@ -2462,6 +2531,11 @@
         );
     const meta = ALGO.ALGO_META[viewer3dAlgoId] || ALGO.ALGO_META.astar;
     viewer3dLastTotal = trace.found ? trace.path.length : 0;
+    viewer3dOrbsCollected = 0;
+    viewer3dOrbsTotal = 0;
+    viewer3dLastTerrain = '';
+    viewer3dPickedLabel = '';
+    hideViewer3DGoalBanner();
 
     viewer3dCtrl.setShowVisited(viewer3dShowVisited);
     viewer3dCtrl.loadScene({
@@ -2475,14 +2549,8 @@
       trace,
       meta,
     });
-    viewer3dCtrl.setSpeed(viewer3dSpeed);
+    updateViewer3DSpeedUI(viewer3dSpeed);
     viewer3dCtrl.setCameraMode(viewer3dMode);
-
-    if (el.viewer3dHud) {
-      const geomLbl = state.geometry === 'hex' ? 'Hexagonal' : 'Cuadrada';
-      const costLbl = trace.found ? `Costo: ${trace.pathCost}` : 'Sin ruta';
-      el.viewer3dHud.innerHTML = `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${meta.color};"></span>${escapeHtml(meta.name)}</span><span class="text-slate-400">·</span><span>${escapeHtml(geomLbl)} ${state.cols}×${state.rows}</span><span class="text-slate-400">·</span><span class="text-yellow-300">${escapeHtml(costLbl)}</span><span class="text-slate-400">·</span><span class="text-cyan-200">Vis: ${trace.visitedCount}</span>`;
-    }
     updateViewer3DModeUI();
   }
 
@@ -2510,6 +2578,7 @@
 
     if (!viewer3dCtrl) {
       viewer3dCtrl = VIEWER3D.createController(el.viewer3dCanvas, {
+        minimapCanvas: el.viewer3dMinimap,
         onProgress: (t, total) => {
           viewer3dLastTotal = total || viewer3dLastTotal;
           const pct = Math.round(Math.max(0, Math.min(1, t)) * 100);
@@ -2520,6 +2589,43 @@
         onPlayState: (isPlaying) => {
           viewer3dPlaying = Boolean(isPlaying);
           updateViewer3DPlayUI();
+        },
+        onCellStep: (terrainVal, progressRatio) => {
+          viewer3dLastTerrain = terrainVal === 4 ? `Pantano (×${state.terrainCosts[4] || 10})`
+            : (terrainVal === 2 ? `Lodo (×${state.terrainCosts[2] || 5})`
+              : (terrainVal === 3 ? `Arena (×${state.terrainCosts[3] || 3})` : 'Libre (×1)'));
+          if (AUDIO && typeof AUDIO.step3d === 'function') AUDIO.step3d(terrainVal, progressRatio);
+          updateViewer3DHud();
+        },
+        onOrbCollect: (collected, total) => {
+          viewer3dOrbsCollected = collected;
+          viewer3dOrbsTotal = total;
+          if (collected > 0 && AUDIO && typeof AUDIO.orb3d === 'function') AUDIO.orb3d(collected, total);
+          updateViewer3DHud();
+        },
+        onGoalReached: ({ collectedOrbs, totalOrbs }) => {
+          if (AUDIO && typeof AUDIO.goal3d === 'function') AUDIO.goal3d();
+          if (el.viewer3dGoalText) {
+            el.viewer3dGoalText.textContent = totalOrbs > 0
+              ? `Nodos de energía recogidos: ${collectedOrbs} / ${totalOrbs}`
+              : 'Recorrido completado hasta la meta.';
+          }
+          if (el.viewer3dGoalBanner) el.viewer3dGoalBanner.classList.remove('hidden');
+        },
+        onWallBump: () => {
+          if (AUDIO && typeof AUDIO.bump3d === 'function') AUDIO.bump3d();
+        },
+        onCellPick: ({ r, c, cellVal, visited }) => {
+          const tName = cellVal === 1 ? 'Muro' : (cellVal === 2 ? 'Lodo' : (cellVal === 3 ? 'Arena' : (cellVal === 4 ? 'Pantano' : 'Libre')));
+          viewer3dPickedLabel = `(${r}, ${c}) ${tName}${visited ? ' · Visitada' : ''}`;
+          AUDIO.click();
+          updateViewer3DHud();
+        },
+        onPointerLockChange: (locked) => {
+          viewer3dLocked = Boolean(locked);
+          if (!viewer3dLocked) lastPointerUnlockAt = performance.now();
+          if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+          updateViewer3DLockUI();
         },
       });
     }
@@ -2536,12 +2642,17 @@
     if (!el.viewer3dModal) return;
     viewer3dOpen = false;
     viewer3dPlaying = false;
+    viewer3dLocked = false;
+    hideViewer3DGoalBanner();
+    closeAllDropdowns();
     if (viewer3dCtrl) {
+      viewer3dCtrl.exitPointerLock();
       viewer3dCtrl.setPlaying(false);
       viewer3dCtrl.stopLoop();
     }
     el.viewer3dModal.classList.add('hidden');
     el.viewer3dModal.classList.remove('flex');
+    updateViewer3DLockUI();
     updateViewer3DPlayUI();
   }
 
@@ -2579,18 +2690,26 @@
         viewer3dMode = 'orbit';
         if (viewer3dCtrl) viewer3dCtrl.setCameraMode('orbit');
         updateViewer3DModeUI();
-        AUDIO.click();
+        if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
       });
     }
     if (el.btn3dModeFpv) {
       el.btn3dModeFpv.addEventListener('click', () => {
         viewer3dMode = 'fpv';
+        hideViewer3DGoalBanner();
         if (viewer3dCtrl) {
           viewer3dCtrl.setCameraMode('fpv');
           if (viewer3dLastTotal > 1) viewer3dCtrl.setPlaying(true);
         }
         updateViewer3DModeUI();
-        AUDIO.click();
+        if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
+      });
+    }
+    if (el.btn3dLock) {
+      el.btn3dLock.addEventListener('click', () => {
+        if (!viewer3dCtrl || viewer3dMode !== 'fpv') return;
+        if (viewer3dCtrl.isPointerLocked()) viewer3dCtrl.exitPointerLock();
+        else viewer3dCtrl.requestPointerLock();
       });
     }
     if (el.btn3dVisited) {
@@ -2621,6 +2740,7 @@
     if (el.btn3dPlay) {
       el.btn3dPlay.addEventListener('click', () => {
         if (!viewer3dCtrl) return;
+        hideViewer3DGoalBanner();
         viewer3dCtrl.setPlaying(!viewer3dPlaying);
         AUDIO.click();
       });
@@ -2628,27 +2748,43 @@
     if (el.btn3dRestart) {
       el.btn3dRestart.addEventListener('click', () => {
         if (!viewer3dCtrl) return;
-        viewer3dCtrl.setProgress(0);
+        hideViewer3DGoalBanner();
+        viewer3dCtrl.resetOrbsAndReplay();
         viewer3dCtrl.setPlaying(false);
         AUDIO.click();
+      });
+    }
+    if (el.btn3dReplay) {
+      el.btn3dReplay.addEventListener('click', () => {
+        if (!viewer3dCtrl) return;
+        hideViewer3DGoalBanner();
+        viewer3dCtrl.resetOrbsAndReplay();
+        viewer3dCtrl.setCameraMode('fpv');
+        viewer3dMode = 'fpv';
+        viewer3dCtrl.setPlaying(true);
+        updateViewer3DModeUI();
+        if (AUDIO && typeof AUDIO.whoosh3d === 'function') AUDIO.whoosh3d();
       });
     }
     if (el.viewer3dProgress) {
       el.viewer3dProgress.addEventListener('input', (e) => {
         if (!viewer3dCtrl) return;
+        hideViewer3DGoalBanner();
         viewer3dCtrl.setPlaying(false);
         viewer3dCtrl.setProgress(Number(e.target.value) / 1000);
       });
     }
-    document.querySelectorAll('[data-3d-speed]').forEach((btn) => {
+    if (el.viewer3dSpeedRange) {
+      el.viewer3dSpeedRange.addEventListener('input', (e) => {
+        updateViewer3DSpeedUI(Number(e.target.value));
+      });
+    }
+    document.querySelectorAll('[data-3d-speed-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const s = Number(btn.getAttribute('data-3d-speed'));
+        const s = Number(btn.getAttribute('data-3d-speed-preset'));
         if (!Number.isFinite(s)) return;
-        viewer3dSpeed = s;
-        if (viewer3dCtrl) viewer3dCtrl.setSpeed(s);
-        document.querySelectorAll('[data-3d-speed]').forEach((b) => {
-          b.classList.toggle('is-active', Number(b.getAttribute('data-3d-speed')) === s);
-        });
+        updateViewer3DSpeedUI(s);
+        closeAllDropdowns();
         AUDIO.click();
       });
     });
@@ -3025,6 +3161,13 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (document.pointerLockElement) {
+          if (typeof document.exitPointerLock === 'function') document.exitPointerLock();
+          return;
+        }
+        if (performance.now() - lastPointerUnlockAt < 350) {
+          return;
+        }
         if (viewer3dOpen) {
           closeViewer3D();
         } else if (el.shareModal && !el.shareModal.classList.contains('hidden')) {
