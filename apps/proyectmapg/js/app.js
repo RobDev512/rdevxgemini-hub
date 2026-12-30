@@ -2622,6 +2622,29 @@
       }
     }
 
+    const logicgates = projects.find((p) => p && p.id === 'proj_logicgates');
+    if (logicgates) {
+      const lgDef = Array.isArray(DEFAULT_PROJECTS)
+        ? DEFAULT_PROJECTS.find((p) => p && p.id === 'proj_logicgates')
+        : null;
+      if (lgDef && (!logicgates.version || logicgates.version === 'v0.1' || logicgates.version === 'v1.0' || logicgates.version === 'v1.1' || logicgates.version === 'v1.2')) {
+        logicgates.version = lgDef.version;
+        logicgates.description = lgDef.description;
+        logicgates.tags = cloneDeep(lgDef.tags);
+        logicgates.tasks = cloneDeep(lgDef.tasks);
+        changed = true;
+      }
+      if (Array.isArray(logicgates.versions)) {
+        ['v1.1', 'v1.2', 'v1.3'].forEach((verTag) => {
+          const vNode = logicgates.versions.find((v) => v && v.ver === verTag);
+          if (vNode && vNode.status !== 'done') {
+            vNode.status = 'done';
+            changed = true;
+          }
+        });
+      }
+    }
+
     const cosmosIdx = projects.findIndex(isCosmosProject);
     if (cosmosIdx !== -1) {
       const cosmos = projects[cosmosIdx];

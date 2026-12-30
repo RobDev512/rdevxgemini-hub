@@ -45,6 +45,7 @@
   const state = {
     nodes: [],
     wires: [],
+    customChips: cloneDeep(CIRCUITS.DEFAULT_CHIPS),
     soundEnabled: true,
     clockRunning: true,
     clockState: 0,
@@ -52,6 +53,24 @@
     snapToGrid: true,
     gridStep: 12,
   };
+
+  function getNodeDef(node) {
+    return CIRCUITS.getNodeDef(node, state.customChips);
+  }
+
+  function mergeWithDefaultChips(list) {
+    const out = cloneDeep(CIRCUITS.DEFAULT_CHIPS);
+    const seen = new Set(out.map((c) => c.id));
+    if (Array.isArray(list)) {
+      list.forEach((c) => {
+        if (c && c.id && !seen.has(c.id)) {
+          seen.add(c.id);
+          out.push(cloneDeep(c));
+        }
+      });
+    }
+    return out;
+  }
 
   let lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
   let clockTimer = null;
@@ -67,9 +86,12 @@
   let pendingWire = null; // { anchorSide: 'out'|'in', nodeId, pinIdx, cursorX, cursorY }
   let activeWireDrag = null; // { anchorSide, nodeId, pinIdx, pointerId, startClientX, startClientY, moved }
 
-  // Multi-node drag & wire segment drag
+  // Multi-node drag, wire segment drag & marquee selection
   let draggingGroup = null; // { pointerId, startClientX, startClientY, origins: Map<id,{x,y}>, moved }
   let draggingWire = null; // { wireId, segIdx, isHoriz, initialPts, startClientX, startClientY, pointerId, moved, historyPushed }
+  let marquee = null; // { pointerId, startClientX, startClientY, rect }
+  let chipScope = 'all'; // 'all' | 'sel'
+  let chipColor = 'cyan';
   let lastWireInfos = [];
 
   const camera = {
@@ -102,6 +124,7 @@
     presetTriggerLabel: document.getElementById('preset-trigger-label'),
     presetMenu: document.getElementById('preset-menu'),
     btnLoadPreset: document.getElementById('btn-load-preset'),
+    btnOpenChips: document.getElementById('btn-open-chips'),
     btnModeGrid: document.getElementById('btn-mode-grid'),
     btnModeFree: document.getElementById('btn-mode-free'),
     gridStepGroup: document.getElementById('grid-step-group'),
@@ -119,9 +142,22 @@
     wiresSvg: document.getElementById('logic-wires-svg'),
     nodesLayer: document.getElementById('logic-nodes-layer'),
     wiringBanner: document.getElementById('wiring-banner'),
+    selectionMarquee: document.getElementById('selection-marquee'),
     wireToolbar: document.getElementById('wire-toolbar'),
     btnWireReset: document.getElementById('btn-wire-reset'),
     btnWireDelete: document.getElementById('btn-wire-delete'),
+
+    chipModal: document.getElementById('chip-modal'),
+    chipCloseX: document.getElementById('chip-close-x'),
+    chipCloseBtn: document.getElementById('chip-close-btn'),
+    chipNameInput: document.getElementById('chip-name-input'),
+    chipTitleInput: document.getElementById('chip-title-input'),
+    chipScopeAll: document.getElementById('chip-scope-all'),
+    chipScopeSel: document.getElementById('chip-scope-sel'),
+    chipPreviewBox: document.getElementById('chip-preview-box'),
+    chipFormError: document.getElementById('chip-form-error'),
+    btnSaveChip: document.getElementById('btn-save-chip'),
+    chipLibraryList: document.getElementById('chip-library-list'),
 
     truthModal: document.getElementById('truth-modal'),
     truthCloseX: document.getElementById('truth-close-x'),
@@ -204,6 +240,7 @@
     return {
       nodes: cloneDeep(state.nodes),
       wires: cloneDeep(state.wires),
+      customChips: cloneDeep(state.customChips),
     };
   }
 
@@ -222,6 +259,10 @@
   function applySnapshot(snap) {
     state.nodes = cloneDeep(snap.nodes);
     state.wires = cloneDeep(snap.wires);
+    if (Array.isArray(snap.customChips)) {
+      state.customChips = mergeWithDefaultChips(snap.customChips);
+      renderPalette();
+    }
     selectedIds.forEach((id) => {
       if (!state.nodes.some((n) => n.id === id)) selectedIds.delete(id);
     });
@@ -258,6 +299,7 @@
     const payload = {
       nodes: state.nodes,
       wires: state.wires,
+      customChips: state.customChips,
       soundEnabled: state.soundEnabled,
       presetId: state.presetId,
       snapToGrid: state.snapToGrid,
@@ -273,6 +315,7 @@
           () => ({
             nodes: state.nodes,
             wires: state.wires,
+            customChips: state.customChips,
             soundEnabled: state.soundEnabled,
             presetId: state.presetId,
             snapToGrid: state.snapToGrid,
@@ -361,6 +404,7 @@
         if (parsed && Array.isArray(parsed.nodes) && parsed.nodes.length) {
           state.nodes = parsed.nodes;
           state.wires = Array.isArray(parsed.wires) ? parsed.wires : [];
+          state.customChips = mergeWithDefaultChips(parsed.customChips);
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (typeof parsed.snapToGrid === 'boolean') state.snapToGrid = parsed.snapToGrid;
           if (GRID_STEPS.includes(parsed.gridStep)) state.gridStep = parsed.gridStep;
@@ -386,6 +430,7 @@
       if (resp && resp.ok && !resp.empty && resp.data && Array.isArray(resp.data.nodes) && resp.data.nodes.length) {
         state.nodes = resp.data.nodes;
         state.wires = Array.isArray(resp.data.wires) ? resp.data.wires : [];
+        state.customChips = mergeWithDefaultChips(resp.data.customChips);
         if (typeof resp.data.snapToGrid === 'boolean') state.snapToGrid = resp.data.snapToGrid;
         if (GRID_STEPS.includes(resp.data.gridStep)) state.gridStep = resp.data.gridStep;
         if (resp.data.presetId && CIRCUITS.PRESETS[resp.data.presetId]) state.presetId = resp.data.presetId;
@@ -393,6 +438,7 @@
         selectedWireId = null;
         pendingWire = null;
         updateMoveModeUI();
+        renderPalette();
         renderPresetMenu();
         recomputeAndRender();
         fitView();
@@ -435,7 +481,7 @@
     }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     state.nodes.forEach((n) => {
-      const def = CIRCUITS.NODE_TYPES[n.type];
+      const def = getNodeDef(n);
       if (!def) return;
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
@@ -562,6 +608,13 @@
       items: ['LED', 'SEVEN_SEG'],
     },
     {
+      id: 'chips',
+      label: 'Chips IC',
+      chipsTab: true,
+      icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+      items: [],
+    },
+    {
       id: 'special',
       label: 'Especiales',
       special: true,
@@ -572,20 +625,45 @@
 
   let activePaletteGroup = 'frequent';
 
+  const IC_DOT_COLORS = {
+    cyan: '#22d3ee',
+    emerald: '#34d399',
+    amber: '#fbbf24',
+    violet: '#a78bfa',
+    rose: '#fb7185',
+  };
+
   function renderPalette() {
     if (el.paletteTabs) {
       el.paletteTabs.innerHTML = PALETTE_GROUPS.map((g) => {
         const isActive = g.id === activePaletteGroup;
+        const count = g.chipsTab ? state.customChips.length : g.items.length;
+        const extraCls = g.special ? 'palette-tab-special' : (g.chipsTab ? 'palette-tab-chips' : '');
         const divider = g.special ? '<span class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:inline-block"></span>' : '';
-        return `${divider}<button type="button" role="tab" aria-selected="${isActive}" data-palette-group="${g.id}" class="palette-tab ${g.special ? 'palette-tab-special' : ''} ${isActive ? 'is-active' : ''}" title="${g.special ? 'Compuertas poco comunes (BUF, IMPLY, NIMPLY)' : g.label}">
+        return `${divider}<button type="button" role="tab" aria-selected="${isActive}" data-palette-group="${g.id}" class="palette-tab ${extraCls} ${isActive ? 'is-active' : ''}" title="${g.special ? 'Compuertas poco comunes (BUF, IMPLY, NIMPLY)' : (g.chipsTab ? 'Circuitos integrados reutilizables' : g.label)}">
           ${g.icon}
           <span>${escapeHtml(g.label)}</span>
-          <span class="text-[10px] opacity-65 tabular-nums">${g.items.length}</span>
+          <span class="text-[10px] opacity-65 tabular-nums">${count}</span>
         </button>`;
       }).join('');
     }
 
     const group = PALETTE_GROUPS.find((g) => g.id === activePaletteGroup) || PALETTE_GROUPS[0];
+    if (group.chipsTab) {
+      const createBtn = `<button id="btn-palette-create-chip" type="button" class="px-2.5 py-1 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/50 text-violet-100 text-[11px] font-extrabold inline-flex items-center gap-1 transition active:scale-95">+ Crear Chip IC</button>`;
+      const chipBtns = state.customChips.map((ch) => {
+        const col = IC_DOT_COLORS[ch.color] || '#22d3ee';
+        const pinSum = `${(ch.inputs || []).length}→${(ch.outputs || []).length}`;
+        return `<button type="button" data-add-ic="${escapeHtml(ch.id)}" class="palette-btn px-2.5 py-1 rounded-xl text-[11px] font-bold" title="${escapeHtml(ch.title || ch.name)} (${pinSum} pines)">
+          <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${col};"></span>
+          <span>${escapeHtml(ch.name)}</span>
+          <span class="text-[10px] text-slate-400 tabular-nums">${pinSum}</span>
+        </button>`;
+      }).join('');
+      el.paletteBar.innerHTML = createBtn + chipBtns;
+      return;
+    }
+
     const prefix = group.special
       ? '<span class="text-[11px] font-bold text-amber-300/85 mr-1">Poco comunes:</span>'
       : '<span class="text-[11px] font-bold text-slate-400 mr-1">Añadir:</span>';
@@ -684,8 +762,8 @@
       const fromNode = byId[w.from];
       const toNode = byId[w.to];
       if (!fromNode || !toNode) return;
-      const p1Raw = CIRCUITS.getPinCoords(fromNode, 'out', w.fromPin || 0);
-      const p2Raw = CIRCUITS.getPinCoords(toNode, 'in', w.toPin || 0);
+      const p1Raw = CIRCUITS.getPinCoords(fromNode, 'out', w.fromPin || 0, state.customChips);
+      const p2Raw = CIRCUITS.getPinCoords(toNode, 'in', w.toPin || 0, state.customChips);
       const p1 = { x: p1Raw.x + offX, y: p1Raw.y + offY };
       const p2 = { x: p2Raw.x + offX, y: p2Raw.y + offY };
       const netKey = `${w.from}:${w.fromPin || 0}`;
@@ -1147,7 +1225,7 @@
     }
 
     if (pendingWire && byId[pendingWire.nodeId]) {
-      const pAnchor = CIRCUITS.getPinCoords(byId[pendingWire.nodeId], pendingWire.anchorSide, pendingWire.pinIdx || 0);
+      const pAnchor = CIRCUITS.getPinCoords(byId[pendingWire.nodeId], pendingWire.anchorSide, pendingWire.pinIdx || 0, state.customChips);
       const d = pendingWire.anchorSide === 'out'
         ? orthogonalRoundedPath(pAnchor.x, pAnchor.y, pendingWire.cursorX, pendingWire.cursorY)
         : orthogonalRoundedPath(pendingWire.cursorX, pendingWire.cursorY, pAnchor.x, pAnchor.y);
@@ -1162,13 +1240,13 @@
 
   function renderNodes() {
     el.nodesLayer.innerHTML = state.nodes.map((n) => {
-      const def = CIRCUITS.NODE_TYPES[n.type];
+      const def = getNodeDef(n);
       if (!def) return '';
       const outs = lastEval.nodeOutputs[n.id] || [];
       const ins = lastEval.nodeInputs[n.id] || [];
       const isOn = def.category === 'out'
         ? (n.type === 'LED' ? Boolean(ins[0]) : ins.some(Boolean))
-        : Boolean(outs[0]);
+        : (def.category === 'ic' ? outs.some(Boolean) : Boolean(outs[0]));
       const isSelected = selectedIds.has(n.id);
 
       let innerHtml = '';
@@ -1228,6 +1306,16 @@
             <span class="px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums ${qVal ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/45' : 'bg-slate-900 text-slate-400 border border-slate-700'}">Q = ${qVal}</span>
           </div>
         `;
+      } else if (def.category === 'ic') {
+        const col = IC_DOT_COLORS[def.color] || '#22d3ee';
+        innerHtml = `
+          <div class="flex flex-col items-center justify-center gap-0.5 px-6 text-center">
+            <span class="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider" style="color:${col};">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:${col};"></span>IC
+            </span>
+            <span class="text-[11px] font-black tracking-wide text-white truncate max-w-[100px]">${escapeHtml(n.label || def.label)}</span>
+          </div>
+        `;
       } else {
         innerHtml = `
           ${gateSymbolSvg(n.type, isOn, false)}
@@ -1235,8 +1323,8 @@
         `;
       }
 
-      const showInLabels = n.type === 'SEVEN_SEG' || n.type === 'MUX2' || def.category === 'seq';
-      const showOutLabels = def.category === 'seq';
+      const showInLabels = n.type === 'SEVEN_SEG' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
+      const showOutLabels = def.category === 'seq' || def.category === 'ic';
 
       const inPins = def.inputs.map((lbl, idx) => {
         const count = def.inputs.length;
@@ -1260,7 +1348,11 @@
         `;
       }).join('');
 
-      const classes = ['gate-node', isOn ? 'gate-node-on' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
+      const icClass = def.category === 'ic' ? `gate-node-ic ic-color-${def.color || 'cyan'}` : '';
+      const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
+      const inspectBtn = (def.category === 'ic' && !def.missing)
+        ? `<button type="button" data-inspect-ic="${escapeHtml(n.chipId)}" class="node-inspect-btn" title="Abrir circuito interno de este Chip IC (Ctrl+Z para volver)" aria-label="Abrir circuito interno"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>`
+        : '';
       const editInput = editingNodeId === n.id
         ? `<input type="text" data-label-input="${escapeHtml(n.id)}" class="node-label-input" maxlength="24" value="${escapeHtml(n.label || def.label)}" />`
         : '';
@@ -1270,7 +1362,7 @@
           data-node-id="${escapeHtml(n.id)}"
           class="${classes}"
           style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;"
-          title="Doble clic o botón lápiz (F2) para renombrar"
+          title="${def.category === 'ic' ? escapeHtml((def.name || def.label) + ' · Clic en el ojo para abrir interno') : 'Doble clic o botón lápiz (F2) para renombrar'}"
         >
           <button type="button" data-edit-node="${escapeHtml(n.id)}" class="node-edit-btn" title="Cambiar etiqueta (F2 o doble clic)" aria-label="Editar etiqueta">
             <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -1278,6 +1370,7 @@
           <button type="button" data-del-node="${escapeHtml(n.id)}" class="node-del-btn" title="Eliminar componente" aria-label="Eliminar">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
+          ${inspectBtn}
           ${inPins}
           ${innerHtml}
           ${editInput}
@@ -1324,9 +1417,189 @@
   }
 
   function recomputeAndRender() {
-    lastEval = CIRCUITS.evaluateCircuit(state.nodes, state.wires, state.clockState, lastEval.nodeOutputs, lastEval.seqState);
+    lastEval = CIRCUITS.evaluateCircuit(state.nodes, state.wires, state.clockState, lastEval.nodeOutputs, lastEval.seqState, state.customChips, 0);
     renderNodes();
     renderWires();
+  }
+
+  function addIcNode(chipId) {
+    const map = CIRCUITS.getChipMap(state.customChips);
+    const chip = map[chipId];
+    if (!chip) return;
+    const fakeNode = { type: 'IC', chipId };
+    const def = getNodeDef(fakeNode);
+    pushHistory();
+    const rect = el.stage.getBoundingClientRect();
+    const center = clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const node = {
+      id: `ic_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      type: 'IC',
+      chipId,
+      label: chip.name,
+      x: clampNodeX(snapVal(center.x - def.width / 2 + (Math.random() - 0.5) * 60), def.width),
+      y: clampNodeY(snapVal(center.y - def.height / 2 + (Math.random() - 0.5) * 60), def.height),
+    };
+    state.nodes.push(node);
+    selectedIds.clear();
+    selectedWireId = null;
+    selectedIds.add(node.id);
+    AUDIO.place();
+    recomputeAndRender();
+    saveState(true);
+    showToast(`Chip ${chip.name} colocado`);
+  }
+
+  function openChipInternal(chipId) {
+    const map = CIRCUITS.getChipMap(state.customChips);
+    const chip = map[chipId];
+    if (!chip || !Array.isArray(chip.nodes)) {
+      showToast('No se encontró el circuito interno de este chip.');
+      return;
+    }
+    pushHistory();
+    state.nodes = cloneDeep(chip.nodes);
+    state.wires = cloneDeep(chip.wires || []);
+    selectedIds.clear();
+    selectedWireId = null;
+    pendingWire = null;
+    activeWireDrag = null;
+    draggingWire = null;
+    editingNodeId = null;
+    lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+    closeChipModal();
+    recomputeAndRender();
+    fitView();
+    AUDIO.preset();
+    showToast(`Abierto interno de ${chip.name} (Ctrl+Z para volver)`);
+  }
+
+  function updateChipPreview() {
+    if (!el.chipPreviewBox) return;
+    if (el.chipFormError) el.chipFormError.classList.add('hidden');
+    const name = el.chipNameInput ? el.chipNameInput.value : '';
+    const title = el.chipTitleInput ? el.chipTitleInput.value : '';
+    const res = CIRCUITS.packageCircuitAsChip(state.nodes, state.wires, {
+      name: name.trim() || 'MI_CHIP',
+      title,
+      color: chipColor,
+      selectedIds: chipScope === 'sel' ? selectedIds : null,
+    }, state.customChips);
+    if (!res.ok) {
+      el.chipPreviewBox.innerHTML = `<span class="text-amber-300 font-semibold">${escapeHtml(res.error)}</span>`;
+      return;
+    }
+    const ch = res.chip;
+    el.chipPreviewBox.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-black text-white">Vista previa: <span style="color:${IC_DOT_COLORS[ch.color] || '#22d3ee'};">${escapeHtml(ch.name)}</span></span>
+        <span class="text-[10px] text-slate-400 tabular-nums">${ch.nodes.length} nodos · ${ch.wires.length} cables</span>
+      </div>
+      <div class="mt-1.5 flex flex-wrap items-center gap-3 text-[11px]">
+        <span><strong class="text-emerald-300">Entradas (${ch.inputs.length}):</strong> ${escapeHtml(ch.inputs.join(', '))}</span>
+        <span><strong class="text-cyan-300">Salidas (${ch.outputs.length}):</strong> ${escapeHtml(ch.outputs.join(', '))}</span>
+      </div>
+    `;
+  }
+
+  function renderChipLibrary() {
+    if (!el.chipLibraryList) return;
+    el.chipLibraryList.innerHTML = state.customChips.map((ch) => {
+      const col = IC_DOT_COLORS[ch.color] || '#22d3ee';
+      const inCnt = (ch.inputs || []).length;
+      const outCnt = (ch.outputs || []).length;
+      const delBtn = ch.builtin
+        ? `<span class="text-[10px] font-bold text-slate-500 px-1.5">Base</span>`
+        : `<button type="button" data-lib-del-chip="${escapeHtml(ch.id)}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-[10px] font-bold transition">Eliminar</button>`;
+      return `
+        <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${col};"></span>
+                <p class="text-xs font-black text-white truncate">${escapeHtml(ch.name)}</p>
+              </div>
+              <p class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(ch.title || ch.name)} · ${inCnt} ent. → ${outCnt} sal.</p>
+            </div>
+            ${delBtn}
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-lib-place-chip="${escapeHtml(ch.id)}" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-[10px] font-extrabold transition">Colocar</button>
+            <button type="button" data-lib-open-chip="${escapeHtml(ch.id)}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold transition">Abrir interno</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function updateChipScopeUI() {
+    if (el.chipScopeAll) el.chipScopeAll.classList.toggle('is-active', chipScope === 'all');
+    if (el.chipScopeSel) {
+      el.chipScopeSel.classList.toggle('is-active', chipScope === 'sel');
+      el.chipScopeSel.textContent = selectedIds.size >= 2 ? `Solo selección (${selectedIds.size})` : 'Solo selección';
+    }
+    updateChipPreview();
+  }
+
+  function openChipModal() {
+    if (!el.chipModal) return;
+    closePresetMenu();
+    chipScope = selectedIds.size >= 2 ? 'sel' : 'all';
+    if (el.chipFormError) el.chipFormError.classList.add('hidden');
+    updateChipScopeUI();
+    renderChipLibrary();
+    el.chipModal.classList.remove('hidden');
+    el.chipModal.classList.add('flex');
+    AUDIO.click();
+  }
+
+  function closeChipModal() {
+    if (!el.chipModal) return;
+    el.chipModal.classList.add('hidden');
+    el.chipModal.classList.remove('flex');
+  }
+
+  function handleSaveChip() {
+    const res = CIRCUITS.packageCircuitAsChip(state.nodes, state.wires, {
+      name: el.chipNameInput ? el.chipNameInput.value : '',
+      title: el.chipTitleInput ? el.chipTitleInput.value : '',
+      color: chipColor,
+      selectedIds: chipScope === 'sel' ? selectedIds : null,
+    }, state.customChips);
+    if (!res.ok) {
+      if (el.chipFormError) {
+        el.chipFormError.textContent = res.error;
+        el.chipFormError.classList.remove('hidden');
+      }
+      return;
+    }
+    pushHistory();
+    state.customChips.push(res.chip);
+    if (el.chipNameInput) el.chipNameInput.value = '';
+    if (el.chipTitleInput) el.chipTitleInput.value = '';
+    activePaletteGroup = 'chips';
+    renderPalette();
+    renderChipLibrary();
+    updateChipPreview();
+    saveState(true);
+    AUDIO.chip();
+    showToast(`Chip IC guardado: ${res.chip.name}`);
+  }
+
+  function deleteChipById(chipId) {
+    const target = state.customChips.find((c) => c.id === chipId);
+    if (!target || target.builtin) return;
+    const inUse = state.nodes.some((n) => n.type === 'IC' && n.chipId === chipId);
+    if (inUse) {
+      showToast('Elimina primero las instancias de este chip del lienzo.');
+      return;
+    }
+    pushHistory();
+    state.customChips = state.customChips.filter((c) => c.id !== chipId);
+    renderPalette();
+    renderChipLibrary();
+    saveState(true);
+    AUDIO.disconnect();
+    showToast(`Chip eliminado: ${target.name}`);
   }
 
   function addNode(type) {
@@ -1374,7 +1647,7 @@
     const idMap = Object.create(null);
     const createdIds = [];
     sourceNodes.forEach((n) => {
-      const def = CIRCUITS.NODE_TYPES[n.type] || { width: 112, height: 68 };
+      const def = getNodeDef(n) || { width: 112, height: 68 };
       const newId = `${n.type.toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       idMap[n.id] = newId;
       createdIds.push(newId);
@@ -1442,7 +1715,7 @@
   }
 
   function openTruthTable() {
-    const tbl = CIRCUITS.computeTruthTable(state.nodes, state.wires, state.clockState);
+    const tbl = CIRCUITS.computeTruthTable(state.nodes, state.wires, state.clockState, state.customChips);
     if (!tbl.inputs.length || !tbl.outputs.length) {
       el.truthSubtitle.textContent = 'Agrega al menos un Switch (0/1) y una Salida LED para generar la tabla.';
       el.truthBody.innerHTML = '<p class="p-6 text-center text-xs text-slate-500">Sin entradas o salidas LED suficientes en el circuito actual.</p>';
@@ -1502,7 +1775,7 @@
     const byId = Object.create(null);
     state.nodes.forEach((n) => {
       byId[n.id] = n;
-      const d = CIRCUITS.NODE_TYPES[n.type];
+      const d = getNodeDef(n);
       if (!d) return;
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
@@ -1561,20 +1834,44 @@
 
     // Nodes
     state.nodes.forEach((n) => {
-      const def = CIRCUITS.NODE_TYPES[n.type];
+      const def = getNodeDef(n);
       if (!def) return;
       const outs = lastEval.nodeOutputs[n.id] || [];
       const ins = lastEval.nodeInputs[n.id] || [];
-      const on = def.category === 'out' ? ins.some(Boolean) : Boolean(outs[0]);
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = on ? '#34d399' : '#475569';
-      ctx.lineWidth = 2;
+      const on = def.category === 'out' ? ins.some(Boolean) : (def.category === 'ic' ? outs.some(Boolean) : Boolean(outs[0]));
+      const icAccent = def.category === 'ic' ? (IC_DOT_COLORS[def.color] || '#22d3ee') : null;
+      ctx.fillStyle = def.category === 'ic' ? '#090f1e' : '#0f172a';
+      ctx.strokeStyle = icAccent || (on ? '#34d399' : '#475569');
+      ctx.lineWidth = def.category === 'ic' ? 2.4 : 2;
       ctx.beginPath();
-      ctx.roundRect(n.x + ox, n.y + oy, def.width, def.height, 12);
+      ctx.roundRect(n.x + ox, n.y + oy, def.width, def.height, def.category === 'ic' ? 9 : 12);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = on ? '#a7f3d0' : '#e2e8f0';
+      if (def.category === 'ic') {
+        ctx.fillStyle = '#060a14';
+        ctx.beginPath();
+        ctx.arc(n.x + ox + def.width / 2, n.y + oy, 7, 0, Math.PI, false);
+        ctx.fill();
+        ctx.strokeStyle = icAccent;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 9px Inter, system-ui, sans-serif';
+        def.inputs.forEach((lbl, idx) => {
+          const py = n.y + oy + (def.height / (Math.max(1, def.inputs.length) + 1)) * (idx + 1) + 3;
+          ctx.textAlign = 'left';
+          ctx.fillText(lbl, n.x + ox + 8, py);
+        });
+        def.outputs.forEach((lbl, idx) => {
+          const py = n.y + oy + (def.height / (Math.max(1, def.outputs.length) + 1)) * (idx + 1) + 3;
+          ctx.textAlign = 'right';
+          ctx.fillText(lbl, n.x + ox + def.width - 8, py);
+        });
+      }
+
+      ctx.fillStyle = icAccent ? '#f8fafc' : (on ? '#a7f3d0' : '#e2e8f0');
       ctx.font = '800 13px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       let text = n.label || def.label;
@@ -1587,12 +1884,14 @@
         text = `CNT4: ${cnt.toString(16).toUpperCase()}`;
       } else if (def.category === 'seq') {
         text = `${n.label || def.label} Q:${outs[0] ? 1 : 0}`;
+      } else if (def.category === 'ic') {
+        text = n.label || def.label;
       }
       ctx.fillText(text, n.x + ox + def.width / 2, n.y + oy + def.height / 2 + 5);
     });
 
     const a = document.createElement('a');
-    a.download = 'circuito-logico-rdev.png';
+    a.download = 'circuito-logico-v1.3-rdev.png';
     a.href = cv.toDataURL('image/png');
     a.click();
     AUDIO.click();
@@ -1696,6 +1995,43 @@
       if (!el.presetDropdown.contains(e.target)) closePresetMenu();
     });
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
+    if (el.btnOpenChips) el.btnOpenChips.addEventListener('click', openChipModal);
+    if (el.chipCloseX) el.chipCloseX.addEventListener('click', closeChipModal);
+    if (el.chipCloseBtn) el.chipCloseBtn.addEventListener('click', closeChipModal);
+    if (el.chipScopeAll) el.chipScopeAll.addEventListener('click', () => { chipScope = 'all'; updateChipScopeUI(); AUDIO.click(); });
+    if (el.chipScopeSel) el.chipScopeSel.addEventListener('click', () => { chipScope = 'sel'; updateChipScopeUI(); AUDIO.click(); });
+    if (el.chipNameInput) el.chipNameInput.addEventListener('input', updateChipPreview);
+    if (el.chipTitleInput) el.chipTitleInput.addEventListener('input', updateChipPreview);
+    if (el.btnSaveChip) el.btnSaveChip.addEventListener('click', handleSaveChip);
+    document.querySelectorAll('[data-chip-color]').forEach((sw) => {
+      sw.addEventListener('click', () => {
+        chipColor = sw.getAttribute('data-chip-color') || 'cyan';
+        document.querySelectorAll('[data-chip-color]').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-chip-color') === chipColor);
+        });
+        updateChipPreview();
+        AUDIO.click();
+      });
+    });
+    if (el.chipLibraryList) {
+      el.chipLibraryList.addEventListener('click', (e) => {
+        const placeBtn = e.target.closest('[data-lib-place-chip]');
+        if (placeBtn) {
+          addIcNode(placeBtn.getAttribute('data-lib-place-chip'));
+          closeChipModal();
+          return;
+        }
+        const openBtn = e.target.closest('[data-lib-open-chip]');
+        if (openBtn) {
+          openChipInternal(openBtn.getAttribute('data-lib-open-chip'));
+          return;
+        }
+        const delBtn = e.target.closest('[data-lib-del-chip]');
+        if (delBtn) {
+          deleteChipById(delBtn.getAttribute('data-lib-del-chip'));
+        }
+      });
+    }
 
     el.btnClockToggle.addEventListener('click', () => {
       state.clockRunning = !state.clockRunning;
@@ -1718,6 +2054,15 @@
     }
 
     el.paletteBar.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-palette-create-chip')) {
+        openChipModal();
+        return;
+      }
+      const icBtn = e.target.closest('[data-add-ic]');
+      if (icBtn) {
+        addIcNode(icBtn.getAttribute('data-add-ic'));
+        return;
+      }
       const btn = e.target.closest('[data-add-node]');
       if (!btn) return;
       addNode(btn.getAttribute('data-add-node'));
@@ -1791,8 +2136,14 @@
       }
     });
 
-    // Momentary push buttons & delete & edit label & switch toggle
+    // Momentary push buttons & delete & edit label & inspect IC & switch toggle
     el.nodesLayer.addEventListener('click', (e) => {
+      const inspectBtn = e.target.closest('[data-inspect-ic]');
+      if (inspectBtn) {
+        e.stopPropagation();
+        openChipInternal(inspectBtn.getAttribute('data-inspect-ic'));
+        return;
+      }
       const editBtn = e.target.closest('[data-edit-node]');
       if (editBtn) {
         e.stopPropagation();
@@ -1872,7 +2223,7 @@
         }
         return;
       }
-      if (e.target.closest('[data-del-node], [data-edit-node], [data-toggle-input], [data-hold-btn], [data-label-input], #wire-toolbar')) return;
+      if (e.target.closest('[data-del-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-hold-btn], [data-label-input], #wire-toolbar')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
@@ -1999,6 +2350,26 @@
         renderNodes();
       }
 
+      if (e.shiftKey && el.selectionMarquee) {
+        const sRect = el.stage.getBoundingClientRect();
+        marquee = {
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          stageLeft: sRect.left,
+          stageTop: sRect.top,
+          currClientX: e.clientX,
+          currClientY: e.clientY,
+        };
+        el.selectionMarquee.style.left = `${e.clientX - sRect.left}px`;
+        el.selectionMarquee.style.top = `${e.clientY - sRect.top}px`;
+        el.selectionMarquee.style.width = '0px';
+        el.selectionMarquee.style.height = '0px';
+        el.selectionMarquee.classList.remove('hidden');
+        try { el.stage.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+
       camera.panning = true;
       camera.pointerId = e.pointerId;
       camera.startX = e.clientX;
@@ -2105,7 +2476,7 @@
           draggingGroup.origins.forEach((orig, id) => {
             const node = state.nodes.find((x) => x.id === id);
             if (!node) return;
-            const def = CIRCUITS.NODE_TYPES[node.type] || { width: 112, height: 68 };
+            const def = getNodeDef(node) || { width: 112, height: 68 };
             node.x = clampNodeX(snapVal(orig.x + dx), def.width);
             node.y = clampNodeY(snapVal(orig.y + dy), def.height);
             const nEl = el.nodesLayer.querySelector(`[data-node-id="${id}"]`);
@@ -2117,6 +2488,19 @@
           draggingGroup.moved = true;
           renderWires();
         }
+        return;
+      }
+      if (marquee && e.pointerId === marquee.pointerId && el.selectionMarquee) {
+        marquee.currClientX = e.clientX;
+        marquee.currClientY = e.clientY;
+        const x0 = Math.min(marquee.startClientX, e.clientX) - marquee.stageLeft;
+        const y0 = Math.min(marquee.startClientY, e.clientY) - marquee.stageTop;
+        const w = Math.abs(e.clientX - marquee.startClientX);
+        const h = Math.abs(e.clientY - marquee.startClientY);
+        el.selectionMarquee.style.left = `${x0}px`;
+        el.selectionMarquee.style.top = `${y0}px`;
+        el.selectionMarquee.style.width = `${w}px`;
+        el.selectionMarquee.style.height = `${h}px`;
         return;
       }
       if (camera.panning && e.pointerId === camera.pointerId) {
@@ -2168,6 +2552,27 @@
         if (draggingGroup.moved) saveState(true);
         draggingGroup = null;
       }
+      if (marquee && (e.pointerId == null || e.pointerId === marquee.pointerId)) {
+        const mq = marquee;
+        marquee = null;
+        if (el.selectionMarquee) el.selectionMarquee.classList.add('hidden');
+        const pA = clientToWorld(mq.startClientX, mq.startClientY);
+        const pB = clientToWorld(mq.currClientX, mq.currClientY);
+        const minX = Math.min(pA.x, pB.x);
+        const maxX = Math.max(pA.x, pB.x);
+        const minY = Math.min(pA.y, pB.y);
+        const maxY = Math.max(pA.y, pB.y);
+        if (maxX - minX > 6 || maxY - minY > 6) {
+          selectedIds.clear();
+          state.nodes.forEach((n) => {
+            const def = getNodeDef(n) || { width: 112, height: 68 };
+            const hit = !(n.x + def.width < minX || n.x > maxX || n.y + def.height < minY || n.y > maxY);
+            if (hit) selectedIds.add(n.id);
+          });
+          renderNodes();
+          if (selectedIds.size) showToast(`${selectedIds.size} componente(s) seleccionados`);
+        }
+      }
       if (camera.panning && (e.pointerId == null || e.pointerId === camera.pointerId)) {
         camera.panning = false;
         camera.pointerId = null;
@@ -2200,7 +2605,8 @@
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
 
       if (e.key === 'Escape') {
-        if (!el.truthModal.classList.contains('hidden')) closeTruthTable();
+        if (el.chipModal && !el.chipModal.classList.contains('hidden')) closeChipModal();
+        else if (!el.truthModal.classList.contains('hidden')) closeTruthTable();
         else if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
         else if (pendingWire) {
           pendingWire = null;

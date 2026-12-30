@@ -1,11 +1,9 @@
 /**
  * =========================================================================
- * LABORATORIO DE COMPUERTAS LÓGICAS · MOTOR Y PRESETS (window.LOGIC_CIRCUITS)
- * - 20 componentes: Switch 0/1 (con LED), Pulsador, Reloj 1 Hz,
- *   BUFFER, NOT, AND, OR, NAND, NOR, XOR, XNOR, IMPLY, NIMPLY,
- *   MUX 2:1, Flip-Flops (D, JK, T), Contador 4 bits (CNT4), LED, 7-SEG
- * - Evaluación iterativa (combinacionales, latches y secuenciales por flanco ↑)
- * - 12 circuitos de ejemplo + generador automático de Tabla de Verdad
+ * LABORATORIO DE COMPUERTAS LÓGICAS v1.3 · MOTOR Y PRESETS (window.LOGIC_CIRCUITS)
+ * - 20 componentes + Chips IC encapsulados reutilizables (combinacionales y secuenciales)
+ * - Evaluación iterativa (combinacionales, latches, secuenciales por flanco ↑ y subcircuitos)
+ * - 13 circuitos de ejemplo + generador automático de Tabla de Verdad
  * =========================================================================
  */
 window.LOGIC_CIRCUITS = (function () {
@@ -33,6 +31,241 @@ window.LOGIC_CIRCUITS = (function () {
     LED: { type: 'LED', label: 'LED', name: 'Salida LED', category: 'out', inputs: ['D'], outputs: [], width: 92, height: 68 },
     SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1'], outputs: [], width: 120, height: 146 },
   };
+
+  const DEFAULT_CHIPS = [
+    {
+      id: 'ic_half_adder',
+      name: 'HALF_ADD',
+      title: 'Medio Sumador',
+      color: 'cyan',
+      builtin: true,
+      inputs: ['A', 'B'],
+      outputs: ['S', 'C'],
+      inputNodeIds: ['ha_a', 'ha_b'],
+      outputNodeIds: ['ha_s', 'ha_c'],
+      nodes: [
+        { id: 'ha_a', type: 'INPUT', label: 'A', x: 84, y: 120, value: 0 },
+        { id: 'ha_b', type: 'INPUT', label: 'B', x: 84, y: 264, value: 0 },
+        { id: 'ha_xor', type: 'XOR', label: 'XOR', x: 324, y: 108 },
+        { id: 'ha_and', type: 'AND', label: 'AND', x: 324, y: 276 },
+        { id: 'ha_s', type: 'LED', label: 'S', x: 564, y: 108 },
+        { id: 'ha_c', type: 'LED', label: 'C', x: 564, y: 276 },
+      ],
+      wires: [
+        { id: 'haw1', from: 'ha_a', fromPin: 0, to: 'ha_xor', toPin: 0 },
+        { id: 'haw2', from: 'ha_b', fromPin: 0, to: 'ha_xor', toPin: 1 },
+        { id: 'haw3', from: 'ha_a', fromPin: 0, to: 'ha_and', toPin: 0 },
+        { id: 'haw4', from: 'ha_b', fromPin: 0, to: 'ha_and', toPin: 1 },
+        { id: 'haw5', from: 'ha_xor', fromPin: 0, to: 'ha_s', toPin: 0 },
+        { id: 'haw6', from: 'ha_and', fromPin: 0, to: 'ha_c', toPin: 0 },
+      ],
+    },
+    {
+      id: 'ic_full_adder',
+      name: 'FULL_ADD',
+      title: 'Sumador Completo',
+      color: 'violet',
+      builtin: true,
+      inputs: ['A', 'B', 'Cin'],
+      outputs: ['S', 'Cout'],
+      inputNodeIds: ['fa_a', 'fa_b', 'fa_cin'],
+      outputNodeIds: ['fa_ls', 'fa_lc'],
+      nodes: [
+        { id: 'fa_a', type: 'INPUT', label: 'A', x: 60, y: 84, value: 0 },
+        { id: 'fa_b', type: 'INPUT', label: 'B', x: 60, y: 192, value: 0 },
+        { id: 'fa_cin', type: 'INPUT', label: 'Cin', x: 60, y: 312, value: 0 },
+        { id: 'fa_x1', type: 'XOR', label: 'XOR', x: 264, y: 108 },
+        { id: 'fa_a1', type: 'AND', label: 'AND', x: 264, y: 252 },
+        { id: 'fa_x2', type: 'XOR', label: 'XOR', x: 480, y: 132 },
+        { id: 'fa_a2', type: 'AND', label: 'AND', x: 480, y: 288 },
+        { id: 'fa_o1', type: 'OR', label: 'OR', x: 684, y: 276 },
+        { id: 'fa_ls', type: 'LED', label: 'S', x: 876, y: 132 },
+        { id: 'fa_lc', type: 'LED', label: 'Cout', x: 876, y: 276 },
+      ],
+      wires: [
+        { id: 'faw1', from: 'fa_a', fromPin: 0, to: 'fa_x1', toPin: 0 },
+        { id: 'faw2', from: 'fa_b', fromPin: 0, to: 'fa_x1', toPin: 1 },
+        { id: 'faw3', from: 'fa_a', fromPin: 0, to: 'fa_a1', toPin: 0 },
+        { id: 'faw4', from: 'fa_b', fromPin: 0, to: 'fa_a1', toPin: 1 },
+        { id: 'faw5', from: 'fa_x1', fromPin: 0, to: 'fa_x2', toPin: 0 },
+        { id: 'faw6', from: 'fa_cin', fromPin: 0, to: 'fa_x2', toPin: 1 },
+        { id: 'faw7', from: 'fa_x1', fromPin: 0, to: 'fa_a2', toPin: 0 },
+        { id: 'faw8', from: 'fa_cin', fromPin: 0, to: 'fa_a2', toPin: 1 },
+        { id: 'faw9', from: 'fa_a2', fromPin: 0, to: 'fa_o1', toPin: 0 },
+        { id: 'faw10', from: 'fa_a1', fromPin: 0, to: 'fa_o1', toPin: 1 },
+        { id: 'faw11', from: 'fa_x2', fromPin: 0, to: 'fa_ls', toPin: 0 },
+        { id: 'faw12', from: 'fa_o1', fromPin: 0, to: 'fa_lc', toPin: 0 },
+      ],
+    },
+  ];
+
+  function getChipMap(customChips) {
+    const map = Object.create(null);
+    DEFAULT_CHIPS.forEach((c) => { map[c.id] = c; });
+    if (Array.isArray(customChips)) {
+      customChips.forEach((c) => {
+        if (c && c.id) map[c.id] = c;
+      });
+    }
+    return map;
+  }
+
+  function getNodeDef(node, customChips) {
+    if (!node) return null;
+    if (node.type !== 'IC') return NODE_TYPES[node.type] || null;
+    const map = getChipMap(customChips);
+    const chip = map[node.chipId] || null;
+    if (!chip) {
+      return {
+        type: 'IC',
+        label: node.label || 'CHIP?',
+        name: 'Chip no encontrado',
+        category: 'ic',
+        color: 'rose',
+        inputs: [],
+        outputs: [],
+        width: 132,
+        height: 76,
+        chip: null,
+        missing: true,
+      };
+    }
+    const ins = Array.isArray(chip.inputs) ? chip.inputs : [];
+    const outs = Array.isArray(chip.outputs) ? chip.outputs : [];
+    const nameStr = String(chip.name || 'CHIP');
+    const maxPins = Math.max(ins.length, outs.length, 2);
+    return {
+      type: 'IC',
+      label: nameStr,
+      name: chip.title || nameStr,
+      category: 'ic',
+      color: chip.color || 'cyan',
+      inputs: ins,
+      outputs: outs,
+      width: Math.max(128, Math.min(186, 92 + nameStr.length * 6)),
+      height: Math.max(76, maxPins * 26 + 24),
+      chip,
+      missing: false,
+    };
+  }
+
+  function packageCircuitAsChip(nodes, wires, options, customChips) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const rawName = String(opts.name || '').trim().toUpperCase().replace(/[^A-Z0-9_\- ]+/g, '').slice(0, 14).trim();
+    if (!rawName) return { ok: false, error: 'Escribe un nombre corto válido para el chip (ej. ALU_1B).' };
+
+    const validColors = ['cyan', 'emerald', 'amber', 'violet', 'rose'];
+    const color = validColors.includes(opts.color) ? opts.color : 'cyan';
+    const title = String(opts.title || '').trim().slice(0, 40) || rawName;
+    const sortByPos = (a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x);
+
+    const selArr = opts.selectedIds
+      ? (opts.selectedIds instanceof Set ? Array.from(opts.selectedIds) : (Array.isArray(opts.selectedIds) ? opts.selectedIds : []))
+      : [];
+    const useSelection = selArr.length >= 2;
+    const selSet = new Set(useSelection ? selArr : nodes.map((n) => n.id));
+    const chosenNodes = nodes.filter((n) => selSet.has(n.id));
+    if (!chosenNodes.length) return { ok: false, error: 'No hay componentes para empaquetar.' };
+
+    const hasLogicNode = chosenNodes.some((n) => {
+      const def = getNodeDef(n, customChips);
+      return def && (def.category === 'gate' || def.category === 'seq' || def.category === 'ic');
+    });
+    if (!hasLogicNode) {
+      return { ok: false, error: 'Incluye al menos una compuerta, Flip-Flop o Chip IC dentro del empaque.' };
+    }
+
+    const clonedNodes = JSON.parse(JSON.stringify(chosenNodes));
+    const clonedWires = [];
+    const inputNodes = chosenNodes.filter((n) => n.type === 'INPUT').sort(sortByPos);
+    const outputNodes = chosenNodes.filter((n) => n.type === 'LED').sort(sortByPos);
+    const inputNodeIds = inputNodes.map((n) => n.id);
+    const outputNodeIds = outputNodes.map((n) => n.id);
+    const inputLabels = inputNodes.map((n, i) => String(n.label || `IN${i}`).slice(0, 6));
+    const outputLabels = outputNodes.map((n, i) => String(n.label || `OUT${i}`).slice(0, 6));
+
+    if (!useSelection) {
+      wires.forEach((w) => {
+        if (selSet.has(w.from) && selSet.has(w.to)) {
+          clonedWires.push(JSON.parse(JSON.stringify(w)));
+        }
+      });
+    } else {
+      const extInMap = new Map();
+      const extOutMap = new Map();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      chosenNodes.forEach((n) => {
+        const d = getNodeDef(n, customChips) || { width: 112, height: 68 };
+        minX = Math.min(minX, n.x);
+        maxX = Math.max(maxX, n.x + d.width);
+        minY = Math.min(minY, n.y);
+      });
+
+      wires.forEach((w, idx) => {
+        const fromIn = selSet.has(w.from);
+        const toIn = selSet.has(w.to);
+        if (fromIn && toIn) {
+          clonedWires.push(JSON.parse(JSON.stringify(w)));
+        } else if (!fromIn && toIn) {
+          const srcKey = `${w.from}:${w.fromPin || 0}`;
+          let vInId = extInMap.get(srcKey);
+          if (!vInId) {
+            const pIdx = extInMap.size;
+            vInId = `vin_${pIdx}_${Date.now().toString(36)}`;
+            extInMap.set(srcKey, vInId);
+            const srcNode = nodes.find((x) => x.id === w.from);
+            const lbl = srcNode && srcNode.label ? String(srcNode.label).slice(0, 6) : `I${inputNodeIds.length}`;
+            clonedNodes.push({ id: vInId, type: 'INPUT', label: lbl, x: Math.max(24, minX - 180), y: Math.max(24, minY + pIdx * 96), value: 0 });
+            inputNodeIds.push(vInId);
+            inputLabels.push(lbl);
+          }
+          clonedWires.push({ id: `vw_in_${idx}_${Date.now().toString(36)}`, from: vInId, fromPin: 0, to: w.to, toPin: w.toPin || 0 });
+        } else if (fromIn && !toIn) {
+          const outKey = `${w.from}:${w.fromPin || 0}`;
+          let vOutId = extOutMap.get(outKey);
+          if (!vOutId) {
+            const pIdx = extOutMap.size;
+            vOutId = `vout_${pIdx}_${Date.now().toString(36)}`;
+            extOutMap.set(outKey, vOutId);
+            const dstNode = nodes.find((x) => x.id === w.to);
+            const lbl = dstNode && dstNode.label ? String(dstNode.label).slice(0, 6) : `O${outputNodeIds.length}`;
+            clonedNodes.push({ id: vOutId, type: 'LED', label: lbl, x: maxX + 108, y: Math.max(24, minY + pIdx * 96) });
+            outputNodeIds.push(vOutId);
+            outputLabels.push(lbl);
+          }
+          clonedWires.push({ id: `vw_out_${idx}_${Date.now().toString(36)}`, from: w.from, fromPin: w.fromPin || 0, to: vOutId, toPin: 0 });
+        }
+      });
+    }
+
+    if (inputNodeIds.length < 1 || inputNodeIds.length > 8) {
+      return { ok: false, error: `El chip debe tener entre 1 y 8 entradas (detectadas: ${inputNodeIds.length}).` };
+    }
+    if (outputNodeIds.length < 1 || outputNodeIds.length > 8) {
+      return { ok: false, error: `El chip debe tener entre 1 y 8 salidas LED (detectadas: ${outputNodeIds.length}).` };
+    }
+
+    const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'chip';
+    const id = opts.id || `ic_${slug}_${Date.now().toString(36)}`;
+    return {
+      ok: true,
+      chip: {
+        id,
+        name: rawName,
+        title,
+        color,
+        builtin: false,
+        inputs: inputLabels,
+        outputs: outputLabels,
+        inputNodeIds,
+        outputNodeIds,
+        nodes: clonedNodes,
+        wires: clonedWires,
+      },
+    };
+  }
 
   // Segment order: [a, b, c, d, e, f, g]
   const HEX_SEGMENTS = [
@@ -91,14 +324,17 @@ window.LOGIC_CIRCUITS = (function () {
     return [q, q ? 0 : 1];
   }
 
-  function evaluateCircuit(nodes, wires, clockState, seedOutputs, prevSeqState) {
+  function evaluateCircuit(nodes, wires, clockState, seedOutputs, prevSeqState, customChips, depth) {
+    const curDepth = depth || 0;
     const nodeOutputs = Object.create(null);
     const nodeInputs = Object.create(null);
     const wireValues = Object.create(null);
     const seqState = Object.create(null);
+    const baseInnerSeq = Object.create(null);
+    const curInnerOut = Object.create(null);
 
     nodes.forEach((n) => {
-      const def = NODE_TYPES[n.type];
+      const def = getNodeDef(n, customChips);
       if (!def) return;
       if (n.type === 'INPUT' || n.type === 'BUTTON') {
         nodeOutputs[n.id] = [n.value ? 1 : 0];
@@ -112,6 +348,20 @@ window.LOGIC_CIRCUITS = (function () {
           prevClk: prev && prev.prevClk ? 1 : 0,
         };
         nodeOutputs[n.id] = getSeqOutputs(n.type, seqState[n.id]);
+      } else if (def.category === 'ic') {
+        const prev = prevSeqState && prevSeqState[n.id];
+        baseInnerSeq[n.id] = prev && prev.innerSeq ? prev.innerSeq : null;
+        curInnerOut[n.id] = prev && prev.innerOutputs ? prev.innerOutputs : null;
+        seqState[n.id] = {
+          innerOutputs: curInnerOut[n.id],
+          innerSeq: baseInnerSeq[n.id],
+        };
+        const outCount = def.outputs.length;
+        if (seedOutputs && Array.isArray(seedOutputs[n.id]) && seedOutputs[n.id].length === outCount) {
+          nodeOutputs[n.id] = seedOutputs[n.id].map((v) => (v ? 1 : 0));
+        } else {
+          nodeOutputs[n.id] = new Array(outCount).fill(0);
+        }
       } else if (seedOutputs && Array.isArray(seedOutputs[n.id])) {
         nodeOutputs[n.id] = [seedOutputs[n.id][0] ? 1 : 0];
       } else {
@@ -125,11 +375,48 @@ window.LOGIC_CIRCUITS = (function () {
       inputMap[`${w.to}:${w.toPin}`] = w;
     });
 
+    const evalIcNode = (n, def, commitSeq) => {
+      if (!def.chip || curDepth >= 6) return false;
+      const chip = def.chip;
+      const inVals = nodeInputs[n.id];
+      const innerNodes = chip.nodes.map((cn) => {
+        const idx = chip.inputNodeIds.indexOf(cn.id);
+        if (idx !== -1) return { ...cn, value: inVals[idx] ? 1 : 0 };
+        return cn;
+      });
+      const innerRes = evaluateCircuit(
+        innerNodes,
+        chip.wires,
+        clockState,
+        curInnerOut[n.id],
+        baseInnerSeq[n.id],
+        customChips,
+        curDepth + 1
+      );
+      curInnerOut[n.id] = innerRes.nodeOutputs;
+      if (commitSeq) {
+        seqState[n.id] = {
+          innerOutputs: innerRes.nodeOutputs,
+          innerSeq: innerRes.seqState,
+        };
+      }
+      let changed = false;
+      for (let oi = 0; oi < chip.outputNodeIds.length; oi += 1) {
+        const outId = chip.outputNodeIds[oi];
+        const v = (innerRes.nodeInputs[outId] && innerRes.nodeInputs[outId][0]) ? 1 : 0;
+        if (nodeOutputs[n.id][oi] !== v) {
+          nodeOutputs[n.id][oi] = v;
+          changed = true;
+        }
+      }
+      return changed;
+    };
+
     const settleCombinational = () => {
       for (let pass = 0; pass < 16; pass += 1) {
         let changed = false;
         nodes.forEach((n) => {
-          const def = NODE_TYPES[n.type];
+          const def = getNodeDef(n, customChips);
           if (!def) return;
           const ins = nodeInputs[n.id];
           for (let p = 0; p < def.inputs.length; p += 1) {
@@ -151,6 +438,8 @@ window.LOGIC_CIRCUITS = (function () {
               nodeOutputs[n.id][0] = outVal;
               changed = true;
             }
+          } else if (def.category === 'ic' && evalIcNode(n, def, false)) {
+            changed = true;
           }
         });
         if (!changed) break;
@@ -161,8 +450,13 @@ window.LOGIC_CIRCUITS = (function () {
       settleCombinational();
       let seqChanged = false;
       nodes.forEach((n) => {
-        const def = NODE_TYPES[n.type];
-        if (!def || def.category !== 'seq') return;
+        const def = getNodeDef(n, customChips);
+        if (!def) return;
+        if (def.category === 'ic') {
+          if (evalIcNode(n, def, true)) seqChanged = true;
+          return;
+        }
+        if (def.category !== 'seq') return;
         const st = seqState[n.id];
         const ins = nodeInputs[n.id];
         const prevQ = st.q;
@@ -210,6 +504,10 @@ window.LOGIC_CIRCUITS = (function () {
     }
 
     settleCombinational();
+    nodes.forEach((n) => {
+      const def = getNodeDef(n, customChips);
+      if (def && def.category === 'ic') evalIcNode(n, def, true);
+    });
 
     wires.forEach((w) => {
       wireValues[w.id] = (nodeOutputs[w.from] && nodeOutputs[w.from][w.fromPin || 0]) ? 1 : 0;
@@ -218,7 +516,7 @@ window.LOGIC_CIRCUITS = (function () {
     return { nodeOutputs, nodeInputs, wireValues, seqState };
   }
 
-  function computeTruthTable(nodes, wires, clockState) {
+  function computeTruthTable(nodes, wires, clockState, customChips) {
     const sortByPos = (a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x);
     const allInputs = nodes.filter((n) => n.type === 'INPUT').sort(sortByPos);
     const truncated = allInputs.length > 4;
@@ -240,7 +538,7 @@ window.LOGIC_CIRCUITS = (function () {
         const target = cloned.find((c) => c.id === inp.id);
         if (target) target.value = bit;
       });
-      const res = evaluateCircuit(cloned, wires, clockState, null);
+      const res = evaluateCircuit(cloned, wires, clockState, null, null, customChips, 0);
       const outVals = outputs.map((out) => (res.nodeInputs[out.id] && res.nodeInputs[out.id][0] ? 1 : 0));
       rows.push({ inVals, outVals });
     }
@@ -575,10 +873,34 @@ window.LOGIC_CIRCUITS = (function () {
         { id: 'ff7', from: 'ff_t', fromPin: 0, to: 'led_tq', toPin: 0, color: 'rose' },
       ],
     },
+    adder_2bit_ic: {
+      id: 'adder_2bit_ic',
+      name: 'Sumador 2 bits (Chips IC)',
+      desc: 'Encadena HALF_ADD y FULL_ADD hacia display 7 segmentos (0–6)',
+      nodes: [
+        { id: 'a1', type: 'INPUT', label: 'A1 (2)', x: 60, y: 60, value: 1 },
+        { id: 'a0', type: 'INPUT', label: 'A0 (1)', x: 60, y: 156, value: 0 },
+        { id: 'b1', type: 'INPUT', label: 'B1 (2)', x: 60, y: 264, value: 0 },
+        { id: 'b0', type: 'INPUT', label: 'B0 (1)', x: 60, y: 360, value: 1 },
+        { id: 'ic_ha', type: 'IC', chipId: 'ic_half_adder', label: 'HALF_ADD', x: 288, y: 264 },
+        { id: 'ic_fa', type: 'IC', chipId: 'ic_full_adder', label: 'FULL_ADD', x: 504, y: 84 },
+        { id: 'disp_ic', type: 'SEVEN_SEG', label: 'SUMA', x: 756, y: 156 },
+      ],
+      wires: [
+        { id: 'a2b1', from: 'a0', fromPin: 0, to: 'ic_ha', toPin: 0, color: 'cyan' },
+        { id: 'a2b2', from: 'b0', fromPin: 0, to: 'ic_ha', toPin: 1, color: 'cyan' },
+        { id: 'a2b3', from: 'a1', fromPin: 0, to: 'ic_fa', toPin: 0, color: 'violet' },
+        { id: 'a2b4', from: 'b1', fromPin: 0, to: 'ic_fa', toPin: 1, color: 'violet' },
+        { id: 'a2b5', from: 'ic_ha', fromPin: 1, to: 'ic_fa', toPin: 2, color: 'amber' },
+        { id: 'a2b6', from: 'ic_fa', fromPin: 1, to: 'disp_ic', toPin: 1, color: 'rose' },
+        { id: 'a2b7', from: 'ic_fa', fromPin: 0, to: 'disp_ic', toPin: 2, color: 'violet' },
+        { id: 'a2b8', from: 'ic_ha', fromPin: 0, to: 'disp_ic', toPin: 3, color: 'cyan' },
+      ],
+    },
   };
 
-  function getPinCoords(node, side, pinIdx) {
-    const def = NODE_TYPES[node.type];
+  function getPinCoords(node, side, pinIdx, customChips) {
+    const def = getNodeDef(node, customChips);
     if (!def) return { x: node.x, y: node.y };
     const list = side === 'out' ? def.outputs : def.inputs;
     const count = Math.max(1, list.length);
@@ -591,7 +913,11 @@ window.LOGIC_CIRCUITS = (function () {
 
   return {
     NODE_TYPES,
+    DEFAULT_CHIPS,
     PRESETS,
+    getChipMap,
+    getNodeDef,
+    packageCircuitAsChip,
     decodeSevenSeg,
     evaluateCircuit,
     computeTruthTable,

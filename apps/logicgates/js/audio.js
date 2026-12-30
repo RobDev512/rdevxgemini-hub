@@ -70,5 +70,10 @@ window.LOGIC_AUDIO = (function () {
       tone(493.88, 0.09, 'triangle', 0.05, 0.055);
       tone(587.33, 0.14, 'sine', 0.055, 0.11);
     },
+    chip() {
+      tone(392, 0.08, 'triangle', 0.05, 0);
+      tone(523.25, 0.09, 'triangle', 0.055, 0.055);
+      tone(783.99, 0.16, 'sine', 0.06, 0.11);
+    },
   };
 })();
