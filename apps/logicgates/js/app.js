@@ -155,6 +155,7 @@
   let kmapOutputIdx = 0;
   let kmapHighlightGroup = -1;
   let lastTruthTable = null;
+  let lastKmapResult = null;
   let scopeOpen = false;
   let scopePaused = false;
   let scopeState = SCOPE ? SCOPE.createScopeState() : { tick: 0, channels: [], samples: [] };
@@ -751,6 +752,16 @@
         return `<svg width="${w}" height="${h}" viewBox="0 0 36 22"><rect x="2" y="4" width="24" height="14" rx="7" fill="${fill}" stroke="#34d399" stroke-width="2.6"/><circle cx="19" cy="11" r="4.2" fill="#34d399"/><circle cx="32" cy="11" r="3" fill="#34d399"/></svg>`;
       case 'BUTTON':
         return `<svg width="${w}" height="${h}" viewBox="0 0 32 22"><circle cx="16" cy="11" r="8" fill="${fill}" stroke="#fbbf24" stroke-width="2.5"/><circle cx="16" cy="11" r="3.5" fill="#fbbf24"/></svg>`;
+      case 'TOGGLE_SW':
+        return `<svg width="20" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="16" r="5" fill="#0f172a"/><line x1="12" y1="14" x2="17" y2="4" stroke="#34d399" stroke-width="2.6"/></svg>`;
+      case 'ROCKER_SW':
+        return `<svg width="20" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" fill="#090d16" stroke="#475569" stroke-width="1.8"/><rect x="6" y="7" width="12" height="10" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.4"/></svg>`;
+      case 'DIP_2':
+      case 'DIP_4':
+      case 'DIP_8':
+        return `<svg width="20" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="#991b1b" stroke="#f87171" stroke-width="1.6"/><rect x="7" y="6.5" width="10" height="3" rx="1" fill="#0f172a"/><rect x="12" y="6.5" width="5" height="3" rx="1" fill="#34d399"/><rect x="7" y="11" width="10" height="3" rx="1" fill="#0f172a"/><rect x="7" y="11" width="5" height="3" rx="1" fill="#cbd5e1"/><rect x="7" y="15.5" width="10" height="3" rx="1" fill="#0f172a"/><rect x="12" y="15.5" width="5" height="3" rx="1" fill="#34d399"/></svg>`;
+      case 'HEX_PAD':
+        return `<svg width="20" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="3" fill="#0f172a" stroke="#22d3ee" stroke-width="1.8"/><text x="12" y="16" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="900" font-family="monospace">F</text></svg>`;
       case 'CLOCK':
         return `<svg width="${w}" height="${h}" viewBox="0 0 36 22"><path d="M2 16h6V6h8v10h8V6h10" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
       case 'VCC':
@@ -834,7 +845,7 @@
       id: 'inputs',
       label: 'Entradas',
       icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/></svg>',
-      items: ['INPUT', 'BUTTON', 'CLOCK'],
+      items: ['INPUT', 'BUTTON', 'TOGGLE_SW', 'ROCKER_SW', 'DIP_2', 'DIP_4', 'DIP_8', 'HEX_PAD', 'CLOCK'],
     },
     {
       id: 'gates',
@@ -1366,8 +1377,8 @@
     }
     el.nodeToolbar.classList.remove('hidden');
     const parts = [];
-    if (n.type === 'INPUT' || n.type === 'BUTTON') {
-      const lbl = n.type === 'INPUT' ? (n.value ? 'Apagar (0)' : 'Encender (1)') : 'Pulsar';
+    if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') {
+      const lbl = n.type === 'BUTTON' ? 'Pulsar' : (n.value ? 'Apagar (0)' : 'Encender (1)');
       parts.push(`<button type="button" data-nt-action="toggle" class="nt-btn" title="Cambiar estado (Espacio)">${lbl}</button>`);
       const hk = n.hotkey ? String(n.hotkey).toUpperCase() : '';
       const isCap = capturingHotkeyForNodeId === n.id;
@@ -1375,6 +1386,15 @@
       if (hk && !isCap) {
         parts.push(`<button type="button" id="btn-node-hotkey-clear" data-nt-action="clear-hotkey" class="nt-btn nt-btn-danger" title="Quitar tecla asignada" aria-label="Quitar tecla">×</button>`);
       }
+      parts.push('<span class="w-px h-4 bg-slate-700/80 mx-0.5"></span>');
+    } else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8') {
+      parts.push(`<button type="button" data-nt-action="dip-all-on" class="nt-btn">Todo ON</button>`);
+      parts.push(`<button type="button" data-nt-action="dip-all-off" class="nt-btn">Todo OFF</button>`);
+      parts.push('<span class="w-px h-4 bg-slate-700/80 mx-0.5"></span>');
+    } else if (n.type === 'HEX_PAD') {
+      parts.push(`<button type="button" data-nt-action="hex-dec" class="nt-btn">-1</button>`);
+      parts.push(`<button type="button" data-nt-action="hex-inc" class="nt-btn">+1</button>`);
+      parts.push(`<button type="button" data-nt-action="hex-zero" class="nt-btn">Reset 0</button>`);
       parts.push('<span class="w-px h-4 bg-slate-700/80 mx-0.5"></span>');
     } else if (n.type === 'LED' || n.type === 'SEVEN_SEG' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX') {
       const defCol = n.type === 'SEVEN_SEG' ? '#22d3ee' : (n.type === 'LED_BAR' ? 'vu' : '#34d399');
@@ -1649,7 +1669,7 @@
       const powered = !state.powerMode || !lastEval.nodePowered || lastEval.nodePowered[n.id] !== false;
       const isOn = powered && (def.category === 'out'
         ? (n.type === 'LED' || n.type === 'BUZZER' || n.type === 'PROBE' ? Boolean(ins[0]) : ins.some(Boolean))
-        : ((def.category === 'ic' || def.category === 'dip') ? outs.some(Boolean) : Boolean(outs[0])));
+        : ((def.category === 'ic' || def.category === 'dip' || def.category === 'in') ? outs.some(Boolean) : Boolean(outs[0])));
       const isSelected = selectedIds.has(n.id);
 
       let innerHtml = '';
@@ -1693,6 +1713,52 @@
         innerHtml = `
           <button type="button" data-hold-btn="${escapeHtml(n.id)}" class="push-btn-circle ${val ? 'is-on' : ''}" title="Mantén presionado para enviar 1">${val}</button>
           <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${val ? 'text-emerald-300' : 'text-slate-400'} mt-1 truncate max-w-[80px]">${escapeHtml(n.label || 'BTN')}</span>
+        `;
+      } else if (n.type === 'TOGGLE_SW') {
+        const val = n.value ? 1 : 0;
+        innerHtml = `
+          <button type="button" data-toggle-input="${escapeHtml(n.id)}" class="toggle-lever-btn ${val ? 'is-on' : ''}" title="Alternar palanca ${val ? '1 → 0' : '0 → 1'}">
+            <span class="toggle-lever-arm"></span>
+          </button>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${val ? 'text-emerald-300' : 'text-slate-400'} mt-1 truncate max-w-[84px]">${escapeHtml(n.label || 'PAL')} · ${val}</span>
+        `;
+      } else if (n.type === 'ROCKER_SW') {
+        const val = n.value ? 1 : 0;
+        innerHtml = `
+          <button type="button" data-toggle-input="${escapeHtml(n.id)}" class="rocker-btn ${val ? 'is-on' : ''}" title="Alternar interruptor I/O ${val ? '1 → 0' : '0 → 1'}">
+            <span class="rocker-face"><span>O</span><span>I</span></span>
+          </button>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${val ? 'text-rose-300' : 'text-slate-400'} mt-1 truncate max-w-[84px]">${escapeHtml(n.label || 'I/O')} · ${val}</span>
+        `;
+      } else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8') {
+        const bits = Array.isArray(n.bits) ? n.bits : [];
+        const cnt = def.outputs.length;
+        let decVal = 0;
+        const rows = [];
+        for (let bi = 0; bi < cnt; bi += 1) {
+          const bOn = bits[bi] ? 1 : 0;
+          if (bOn) decVal |= (1 << bi);
+          rows.push(`<div class="dip-sw-row"><span class="dip-sw-num">${bi + 1}</span><button type="button" data-toggle-dip="${escapeHtml(n.id)}:${bi}" class="dip-sw-track ${bOn ? 'is-on' : ''}" title="DIP ${bi + 1}: ${bOn ? 'ON (1)' : 'OFF (0)'}"><span class="dip-sw-knob"></span></button></div>`);
+        }
+        const hexStr = cnt >= 4 ? ` · 0x${decVal.toString(16).toUpperCase().padStart(cnt === 8 ? 2 : 1, '0')}` : '';
+        innerHtml = `
+          <div class="dip-sw-pack">${rows.join('')}</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9px] font-black text-rose-200 tabular-nums mt-1 truncate max-w-[96px]">${escapeHtml(n.label || def.label)}${hexStr}</span>
+        `;
+      } else if (n.type === 'HEX_PAD') {
+        const hv = (Number(n.value) || 0) & 15;
+        const hx = hv.toString(16).toUpperCase();
+        const bin = hv.toString(2).padStart(4, '0');
+        innerHtml = `
+          <div class="hex-pad-box">
+            <div class="hex-pad-row">
+              <button type="button" data-hex-step="${escapeHtml(n.id)}:-1" class="hex-pad-step-btn" title="Decrementar valor hex">-</button>
+              <span class="hex-pad-digit">${hx}</span>
+              <button type="button" data-hex-step="${escapeHtml(n.id)}:1" class="hex-pad-step-btn" title="Incrementar valor hex">+</button>
+            </div>
+            <span class="text-[9px] font-black text-cyan-300/90 font-mono tracking-wider">${bin}</span>
+            <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-bold text-slate-300 truncate max-w-[90px]">${escapeHtml(n.label || 'HEX')} · ${hv}</span>
+          </div>
         `;
       } else if (n.type === 'CLOCK') {
         const val = state.clockState ? 1 : 0;
@@ -1839,16 +1905,17 @@
           return `<button type="button" ${attr} class="pin-dot ${pwrRoleCls} ${active && !pwrRoleCls ? 'pin-on' : ''} ${pending ? 'pin-pending' : ''}" style="${xStyle} top:${py}px;" title="${escapeHtml(title)}"></button><span class="dip-pin-num" style="${numStyle}">${p.role === 'vcc' || p.role === 'gnd' ? escapeHtml(p.label) : p.num}</span>`;
         }).join('');
       } else {
-        const showInLabels = n.type === 'LED' || n.type === 'BUZZER' || n.type === 'CAPACITOR' || n.type === 'SEVEN_SEG' || n.type === 'SEVEN_SEG_RGB' || n.type === 'LED_RGB' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
-        const showOutLabels = n.type === 'BATTERY' || def.category === 'seq' || def.category === 'ic';
+        const showInLabels = def.category === 'in' || n.type === 'LED' || n.type === 'BUZZER' || n.type === 'CAPACITOR' || n.type === 'SEVEN_SEG' || n.type === 'SEVEN_SEG_RGB' || n.type === 'LED_RGB' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
+        const showOutLabels = n.type === 'BATTERY' || n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8' || n.type === 'HEX_PAD' || def.category === 'seq' || def.category === 'ic';
         const inPins = def.inputs.map((lbl, idx) => {
           const count = def.inputs.length;
           const topPct = ((idx + 1) / (count + 1)) * 100;
           const active = Boolean(ins[idx]);
           const pending = pendingWire && pendingWire.anchorSide === 'in' && pendingWire.nodeId === n.id && pendingWire.pinIdx === idx;
+          const pwrLblCls = def.vccPin === idx ? 'pin-label-vcc' : (def.gndPin === idx ? 'pin-label-gnd' : '');
           return `
             <button type="button" data-pin-in="${escapeHtml(n.id)}:${idx}" class="pin-dot ${active ? 'pin-on' : ''} ${pending ? 'pin-pending' : ''}" style="left:0; top:${topPct}%;" title="Entrada ${escapeHtml(lbl)}"></button>
-            ${showInLabels ? `<span class="pin-label" style="left:11px; top:${topPct}%;">${escapeHtml(lbl)}</span>` : ''}
+            ${showInLabels ? `<span class="pin-label ${pwrLblCls}" style="left:11px; top:${topPct}%;">${escapeHtml(lbl)}</span>` : ''}
           `;
         }).join('');
         const outPins = def.outputs.map((lbl, idx) => {
@@ -1871,7 +1938,7 @@
       const icClass = def.category === 'ic' ? `gate-node-ic ${HEX_COLOR_RE.test(def.color || '') ? '' : `ic-color-${def.color || 'cyan'}`}` : (def.category === 'dip' ? 'gate-node-dip' : '');
       const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', !powered ? 'gate-node-unpowered' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
       const unpoweredBadge = !powered ? `<span class="node-unpowered-badge">Sin VCC/GND</span>` : '';
-      const hotkeyBadge = (n.type === 'INPUT' || n.type === 'BUTTON') && n.hotkey
+      const hotkeyBadge = (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') && n.hotkey
         ? `<span class="node-hotkey-badge" title="Tecla asignada: ${escapeHtml(n.hotkey)}">${escapeHtml(n.hotkey)}</span>`
         : '';
       const inspectBtn = (def.category === 'ic' && !def.missing)
@@ -2195,14 +2262,23 @@
     const rect = el.stage.getBoundingClientRect();
     const center = clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
     const countOfType = state.nodes.filter((n) => n.type === type).length + 1;
+    const defaultLbl = type === 'INPUT' ? `SW ${countOfType}`
+      : (type === 'BUTTON' ? `BTN ${countOfType}`
+      : (type === 'TOGGLE_SW' ? `PAL ${countOfType}`
+      : (type === 'ROCKER_SW' ? `I/O ${countOfType}`
+      : (type === 'DIP_2' || type === 'DIP_4' || type === 'DIP_8' || type === 'HEX_PAD' ? `${def.label} ${countOfType}`
+      : (type === 'LED' ? `LED ${countOfType}` : def.label)))));
     const node = {
       id: `${type.toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 100)}`,
       type,
-      label: type === 'INPUT' ? `SW ${countOfType}` : (type === 'BUTTON' ? `BTN ${countOfType}` : (type === 'LED' ? `LED ${countOfType}` : def.label)),
+      label: defaultLbl,
       x: clampNodeX(snapVal(center.x - def.width / 2 + (Math.random() - 0.5) * 80), def.width),
       y: clampNodeY(snapVal(center.y - def.height / 2 + (Math.random() - 0.5) * 80), def.height),
       value: type === 'BATTERY' ? 1 : 0,
     };
+    if (type === 'DIP_2' || type === 'DIP_4' || type === 'DIP_8') {
+      node.bits = new Array(def.outputs.length).fill(0);
+    }
     state.nodes.push(node);
     selectedIds.clear();
     selectedWireId = null;
@@ -2442,6 +2518,7 @@
   function renderKarnaughTab() {
     if (!el.kmapBody || !lastTruthTable) return;
     const km = CIRCUITS.computeKarnaughMap(lastTruthTable, kmapOutputIdx);
+    lastKmapResult = km;
     if (!km.supported) {
       el.kmapBody.innerHTML = `<p class="p-4 text-center text-xs text-slate-400">${escapeHtml(km.reason || 'Mapa de Karnaugh no disponible para este circuito.')}</p>`;
       return;
@@ -2502,7 +2579,13 @@
         </table>
       </div>
       <div class="p-3 rounded-xl bg-slate-900/90 border border-cyan-400/35 space-y-2">
-        <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Expresión booleana simplificada (SOP)</p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[10px] font-black uppercase tracking-wider text-cyan-300">Expresión booleana simplificada (SOP)</p>
+          <button type="button" id="btn-kmap-insert" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-100 text-[11px] font-extrabold inline-flex items-center gap-1.5 transition active:scale-95" title="Reemplazar el lienzo con el circuito mínimo equivalente (respetando Modo Energía)">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
+            <span>Insertar diagrama simplificado</span>
+          </button>
+        </div>
         <p class="text-sm sm:text-base font-black text-white font-mono break-all">${escapeHtml(km.expression)}</p>
         <div class="flex flex-wrap items-center gap-1.5 pt-1">${groupsHtml}</div>
         <p class="text-[10px] text-slate-400 tabular-nums">Mintérminos (Σm): ${km.minterms.length ? km.minterms.join(', ') : 'ninguno'}</p>
@@ -2734,7 +2817,11 @@
       ctx.font = '800 13px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       let text = n.label || def.label;
-      if (n.type === 'INPUT' || n.type === 'BUTTON') text = `${n.label || 'IN'}: ${n.value ? 1 : 0}`;
+      if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') text = `${n.label || 'IN'}: ${n.value ? 1 : 0}`;
+      else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8') {
+        const bStr = (Array.isArray(n.bits) ? n.bits : []).map((b) => (b ? '1' : '0')).join('');
+        text = `${n.label || def.label}: ${bStr}`;
+      } else if (n.type === 'HEX_PAD') text = `${n.label || 'HEX'}: ${((Number(n.value) || 0) & 15).toString(16).toUpperCase()}`;
       else if (n.type === 'CLOCK') text = `CLK: ${state.clockState ? 1 : 0}`;
       else if (n.type === 'LED') text = `${n.label || 'LED'}: ${ins[0] ? 'ON' : 'OFF'}`;
       else if (n.type === 'SEVEN_SEG') text = `HEX: ${CIRCUITS.decodeSevenSeg(ins).hex}`;
@@ -3373,6 +3460,29 @@
           kmapHighlightGroup = kmapHighlightGroup === gi ? -1 : gi;
           renderKarnaughTab();
           AUDIO.click();
+          return;
+        }
+        const insBtn = e.target.closest('#btn-kmap-insert');
+        if (insBtn && lastKmapResult && lastKmapResult.supported && typeof CIRCUITS.buildCircuitFromKarnaughMap === 'function') {
+          const built = CIRCUITS.buildCircuitFromKarnaughMap(lastKmapResult, state.powerMode);
+          if (built && built.nodes && built.nodes.length) {
+            pushHistory();
+            state.nodes = built.nodes;
+            state.wires = built.wires;
+            selectedIds.clear();
+            selectedWireId = null;
+            pendingWire = null;
+            activeWireDrag = null;
+            draggingWire = null;
+            editingNodeId = null;
+            lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+            closeTruthModal();
+            recomputeAndRender();
+            fitView();
+            saveState(true);
+            AUDIO.preset();
+            showToast(`Diagrama simplificado insertado: ${lastKmapResult.expression}`);
+          }
         }
       });
     }
@@ -3585,7 +3695,7 @@
         if (!actBtn) return;
         const act = actBtn.getAttribute('data-nt-action');
         if (act === 'toggle') {
-          if (n.type === 'INPUT') {
+          if (n.type === 'INPUT' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') {
             n.value = n.value ? 0 : 1;
             AUDIO.toggle(Boolean(n.value));
             recomputeAndRender();
@@ -3598,6 +3708,20 @@
             recordScopeTick();
             setTimeout(() => { n.value = 0; recomputeAndRender(); recordScopeTick(); }, 220);
           }
+        } else if (act === 'dip-all-on' || act === 'dip-all-off') {
+          const def = getNodeDef(n);
+          const cnt = def ? def.outputs.length : 0;
+          n.bits = new Array(cnt).fill(act === 'dip-all-on' ? 1 : 0);
+          AUDIO.toggle(act === 'dip-all-on');
+          recomputeAndRender();
+          recordScopeTick();
+          saveState(true);
+        } else if (act === 'hex-dec' || act === 'hex-inc' || act === 'hex-zero') {
+          n.value = act === 'hex-zero' ? 0 : (((Number(n.value) || 0) + (act === 'hex-inc' ? 1 : -1) + 16) & 15);
+          AUDIO.click();
+          recomputeAndRender();
+          recordScopeTick();
+          saveState(true);
         } else if (act === 'hotkey') {
           capturingHotkeyForNodeId = capturingHotkeyForNodeId === n.id ? null : n.id;
           updateNodeToolbar();
@@ -3745,6 +3869,43 @@
         saveState(true);
         return;
       }
+      const dipBtn = e.target.closest('[data-toggle-dip]');
+      if (dipBtn) {
+        e.stopPropagation();
+        const [nid, biStr] = dipBtn.getAttribute('data-toggle-dip').split(':');
+        const bi = parseInt(biStr, 10) || 0;
+        const n = state.nodes.find((x) => x.id === nid);
+        if (!n) return;
+        const def = getNodeDef(n);
+        const cnt = def ? def.outputs.length : 0;
+        if (!Array.isArray(n.bits)) n.bits = new Array(cnt).fill(0);
+        n.bits[bi] = n.bits[bi] ? 0 : 1;
+        selectedWireId = null;
+        selectedIds.clear();
+        selectedIds.add(n.id);
+        AUDIO.toggle(Boolean(n.bits[bi]));
+        recomputeAndRender();
+        recordScopeTick();
+        saveState(true);
+        return;
+      }
+      const hexBtn = e.target.closest('[data-hex-step]');
+      if (hexBtn) {
+        e.stopPropagation();
+        const [nid, deltaStr] = hexBtn.getAttribute('data-hex-step').split(':');
+        const delta = parseInt(deltaStr, 10) || 0;
+        const n = state.nodes.find((x) => x.id === nid);
+        if (!n) return;
+        n.value = ((Number(n.value) || 0) + delta + 16) & 15;
+        selectedWireId = null;
+        selectedIds.clear();
+        selectedIds.add(n.id);
+        AUDIO.click();
+        recomputeAndRender();
+        recordScopeTick();
+        saveState(true);
+        return;
+      }
     });
 
     let activeHoldId = null;
@@ -3804,7 +3965,7 @@
         }
         return;
       }
-      if (e.target.closest('[data-del-node], [data-rot-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #node-toolbar, #inspect-banner, #challenge-banner')) return;
+      if (e.target.closest('[data-del-node], [data-rot-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-dip], [data-hex-step], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #node-toolbar, #inspect-banner, #challenge-banner')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
@@ -4294,13 +4455,13 @@
 
       // Spacebar toggles/presses selected switch(es) or button(s)
       if (!mod && !e.altKey && (e.code === 'Space' || e.key === ' ') && selectedIds.size) {
-        const controls = state.nodes.filter((x) => selectedIds.has(x.id) && (x.type === 'INPUT' || x.type === 'BUTTON'));
+        const controls = state.nodes.filter((x) => selectedIds.has(x.id) && (x.type === 'INPUT' || x.type === 'BUTTON' || x.type === 'TOGGLE_SW' || x.type === 'ROCKER_SW'));
         if (controls.length) {
           e.preventDefault();
           if (!e.repeat) {
             let changed = false;
             controls.forEach((c) => {
-              if (c.type === 'INPUT') {
+              if (c.type === 'INPUT' || c.type === 'TOGGLE_SW' || c.type === 'ROCKER_SW') {
                 c.value = c.value ? 0 : 1;
                 changed = true;
               } else {
@@ -4320,15 +4481,15 @@
         }
       }
 
-      // Assigned alphanumeric hotkeys (0-9, A-Z) for INPUT / BUTTON nodes
+      // Assigned alphanumeric hotkeys (0-9, A-Z) for INPUT / BUTTON / TOGGLE_SW / ROCKER_SW nodes
       if (!mod && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) {
         const keyChar = e.key.toUpperCase();
-        const bound = state.nodes.filter((x) => (x.type === 'INPUT' || x.type === 'BUTTON') && x.hotkey === keyChar);
+        const bound = state.nodes.filter((x) => (x.type === 'INPUT' || x.type === 'BUTTON' || x.type === 'TOGGLE_SW' || x.type === 'ROCKER_SW') && x.hotkey === keyChar);
         if (bound.length) {
           e.preventDefault();
           if (!e.repeat) {
             bound.forEach((c) => {
-              if (c.type === 'INPUT') c.value = c.value ? 0 : 1;
+              if (c.type === 'INPUT' || c.type === 'TOGGLE_SW' || c.type === 'ROCKER_SW') c.value = c.value ? 0 : 1;
               else {
                 c.value = 1;
                 activeKeyHoldIds.add(c.id);

@@ -144,13 +144,22 @@ window.LOGIC_EXPORT = (function () {
     ordered.forEach((n) => {
       const def = C.getNodeDef(n, customChips);
       if (!def) return;
-      if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'CLOCK') {
+      if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW' || n.type === 'CLOCK') {
         const pName = makeUniqueId(n.label || n.id, usedIds);
         nodePortName[n.id] = pName;
         outNet[`${n.id}:0`] = pName;
         ports.push(`  input  wire ${pName}`);
         inputPorts.push(pName);
         if (n.type === 'CLOCK') hasClock = true;
+      } else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8' || n.type === 'HEX_PAD') {
+        const pName = makeUniqueId(n.label || n.id, usedIds);
+        const w = def.outputs.length;
+        nodePortName[n.id] = pName;
+        ports.push(`  input  wire [${w - 1}:0] ${pName}`);
+        inputPorts.push(pName);
+        for (let bi = 0; bi < w; bi += 1) {
+          outNet[`${n.id}:${bi}`] = `${pName}[${w - 1 - bi}]`;
+        }
       } else if (n.type === 'VCC') {
         outNet[`${n.id}:0`] = "1'b1";
       } else if (n.type === 'GND') {

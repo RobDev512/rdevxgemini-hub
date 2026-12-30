@@ -10,8 +10,14 @@ window.LOGIC_CIRCUITS = (function () {
   'use strict';
 
   const NODE_TYPES = {
-    INPUT: { type: 'INPUT', label: '0/1', name: 'Switch con LED', category: 'in', inputs: [], outputs: ['Q'], width: 108, height: 72 },
-    BUTTON: { type: 'BUTTON', label: 'BTN', name: 'Pulsador momentáneo', category: 'in', inputs: [], outputs: ['Q'], width: 96, height: 72 },
+    INPUT: { type: 'INPUT', label: '0/1', name: 'Switch con LED', category: 'in', inputs: ['+', '-'], outputs: ['Q'], vccPin: 0, gndPin: 1, width: 108, height: 72 },
+    BUTTON: { type: 'BUTTON', label: 'BTN', name: 'Pulsador momentáneo', category: 'in', inputs: ['+', '-'], outputs: ['Q'], vccPin: 0, gndPin: 1, width: 96, height: 72 },
+    TOGGLE_SW: { type: 'TOGGLE_SW', label: 'PAL', name: 'Palanca Metálica (Toggle SPDT)', category: 'in', inputs: ['+', '-'], outputs: ['Q'], vccPin: 0, gndPin: 1, width: 108, height: 78 },
+    ROCKER_SW: { type: 'ROCKER_SW', label: 'I/O', name: 'Interruptor Basculante Rojo/Negro', category: 'in', inputs: ['+', '-'], outputs: ['Q'], vccPin: 0, gndPin: 1, width: 108, height: 78 },
+    DIP_2: { type: 'DIP_2', label: 'DIP2', name: 'DIP Switch 2 posiciones', category: 'in', inputs: ['+', '-'], outputs: ['1', '2'], vccPin: 0, gndPin: 1, width: 112, height: 84 },
+    DIP_4: { type: 'DIP_4', label: 'DIP4', name: 'DIP Switch 4 posiciones (Nibble)', category: 'in', inputs: ['+', '-'], outputs: ['1', '2', '3', '4'], vccPin: 0, gndPin: 1, width: 120, height: 132 },
+    DIP_8: { type: 'DIP_8', label: 'DIP8', name: 'DIP Switch 8 posiciones (Byte)', category: 'in', inputs: ['+', '-'], outputs: ['1', '2', '3', '4', '5', '6', '7', '8'], vccPin: 0, gndPin: 1, width: 124, height: 220 },
+    HEX_PAD: { type: 'HEX_PAD', label: 'HEX', name: 'Selector Hexadecimal 0–F (4 bits)', category: 'in', inputs: ['+', '-'], outputs: ['8', '4', '2', '1'], vccPin: 0, gndPin: 1, width: 122, height: 124 },
     CLOCK: { type: 'CLOCK', label: 'CLK', name: 'Reloj 1 Hz', category: 'in', inputs: [], outputs: ['Q'], width: 96, height: 68 },
     BUFFER: { type: 'BUFFER', label: 'BUF', name: 'Buffer (Seguidor)', category: 'gate', inputs: ['A'], outputs: ['Q'], width: 102, height: 62 },
     NOT: { type: 'NOT', label: 'NOT', name: 'Inversor NOT', category: 'gate', inputs: ['A'], outputs: ['Q'], width: 102, height: 62 },
@@ -345,7 +351,7 @@ window.LOGIC_CIRCUITS = (function () {
 
     const clonedNodes = JSON.parse(JSON.stringify(chosenNodes));
     const clonedWires = [];
-    const inputNodes = chosenNodes.filter((n) => n.type === 'INPUT').sort(sortByPos);
+    const inputNodes = chosenNodes.filter((n) => n.type === 'INPUT' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW').sort(sortByPos);
     const outputNodes = chosenNodes.filter((n) => n.type === 'LED').sort(sortByPos);
     const inputNodeIds = inputNodes.map((n) => n.id);
     const outputNodeIds = outputNodes.map((n) => n.id);
@@ -528,8 +534,14 @@ window.LOGIC_CIRCUITS = (function () {
       nodeRailIn[n.id] = new Array(def.inputs.length).fill(null);
       nodePowered[n.id] = true;
 
-      if (n.type === 'INPUT' || n.type === 'BUTTON') {
+      if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') {
         nodeOutputs[n.id] = [n.value ? 1 : 0];
+      } else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8') {
+        const bits = Array.isArray(n.bits) ? n.bits : [];
+        nodeOutputs[n.id] = def.outputs.map((_, bi) => (bits[bi] ? 1 : 0));
+      } else if (n.type === 'HEX_PAD') {
+        const hv = (Number(n.value) || 0) & 15;
+        nodeOutputs[n.id] = [(hv >> 3) & 1, (hv >> 2) & 1, (hv >> 1) & 1, hv & 1];
       } else if (n.type === 'VCC') {
         nodeOutputs[n.id] = [1];
         nodeRailOut[n.id] = ['vcc'];
@@ -681,7 +693,31 @@ window.LOGIC_CIRCUITS = (function () {
           const powered = checkPowered(n, def);
           nodePowered[n.id] = powered;
 
-          if (def.category === 'gate') {
+          if (n.type === 'INPUT' || n.type === 'BUTTON' || n.type === 'TOGGLE_SW' || n.type === 'ROCKER_SW') {
+            const outVal = (powered && n.value) ? 1 : 0;
+            if (nodeOutputs[n.id][0] !== outVal) {
+              nodeOutputs[n.id][0] = outVal;
+              changed = true;
+            }
+          } else if (n.type === 'DIP_2' || n.type === 'DIP_4' || n.type === 'DIP_8') {
+            const bits = Array.isArray(n.bits) ? n.bits : [];
+            for (let bi = 0; bi < def.outputs.length; bi += 1) {
+              const outVal = (powered && bits[bi]) ? 1 : 0;
+              if (nodeOutputs[n.id][bi] !== outVal) {
+                nodeOutputs[n.id][bi] = outVal;
+                changed = true;
+              }
+            }
+          } else if (n.type === 'HEX_PAD') {
+            const hv = powered ? ((Number(n.value) || 0) & 15) : 0;
+            for (let bi = 0; bi < 4; bi += 1) {
+              const outVal = (hv >> (3 - bi)) & 1;
+              if (nodeOutputs[n.id][bi] !== outVal) {
+                nodeOutputs[n.id][bi] = outVal;
+                changed = true;
+              }
+            }
+          } else if (def.category === 'gate') {
             const outVal = evalGate(n.type, ins);
             if (nodeOutputs[n.id][0] !== outVal) {
               nodeOutputs[n.id][0] = outVal;
@@ -834,9 +870,20 @@ window.LOGIC_CIRCUITS = (function () {
     return { nodeOutputs, nodeInputs, wireValues, seqState, nodePowered, nodeRailOut };
   }
 
+  function isManualSwitchType(type) {
+    return type === 'INPUT' || type === 'TOGGLE_SW' || type === 'ROCKER_SW';
+  }
+
+  function isDipSwitchType(type) {
+    if (type === 'DIP_2') return 2;
+    if (type === 'DIP_4') return 4;
+    if (type === 'DIP_8') return 8;
+    return 0;
+  }
+
   function computeTruthTable(nodes, wires, clockState, customChips, powerMode) {
     const sortByPos = (a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x);
-    const allInputs = nodes.filter((n) => n.type === 'INPUT').sort(sortByPos);
+    const allInputs = nodes.filter((n) => isManualSwitchType(n.type)).sort(sortByPos);
     const truncated = allInputs.length > 4;
     const inputs = allInputs.slice(0, 4);
     const outputs = nodes.filter((n) => n.type === 'LED').sort(sortByPos);
@@ -958,7 +1005,7 @@ window.LOGIC_CIRCUITS = (function () {
         colLabels,
         grid,
         minterms,
-        groups: [{ cells: allCells, term: '1', colorIdx: 0 }],
+        groups: [{ cells: allCells, term: '1', literals: [], colorIdx: 0 }],
         expression: `${outName} = 1`,
       };
     }
@@ -1044,15 +1091,19 @@ window.LOGIC_CIRCUITS = (function () {
 
     const groups = chosen.map((g, gi) => {
       const lits = [];
+      const literals = [];
       for (let bi = 0; bi < nVars; bi += 1) {
         const first = g.cells[0].bits[bi];
         if (g.cells.every((cl) => cl.bits[bi] === first)) {
-          lits.push(first === '1' ? varNames[bi] : `¬${varNames[bi]}`);
+          const negated = first !== '1';
+          lits.push(negated ? `¬${varNames[bi]}` : varNames[bi]);
+          literals.push({ varIdx: bi, negated });
         }
       }
       return {
         cells: g.cells.map((cl) => ({ r: cl.r, c: cl.c, minterm: cl.minterm })),
         term: lits.length ? lits.join('·') : '1',
+        literals,
         colorIdx: gi % 6,
       };
     });
@@ -2203,11 +2254,11 @@ window.LOGIC_CIRCUITS = (function () {
     let wIdx = 1;
 
     if (needVcc.length) {
-      const vccX = snap12(Math.max(minX, Math.min(...needVcc.map((t) => t.b.left)) - 24));
-      const vccY = snap12(minY - 108);
+      const vccX = snap12(minX - 168);
+      const vccY = snap12(minY - 84);
       nodes.push({ id: 'auto_vcc', type: 'VCC', label: '+5V', x: vccX, y: vccY, autoPower: true });
       needVcc
-        .sort((a, b) => a.b.left - b.b.left)
+        .sort((a, b) => a.b.left - b.b.left || a.b.top - b.b.top)
         .forEach((t) => {
           wires.push({
             id: `auto_vcc_w${wIdx++}`,
@@ -2222,9 +2273,8 @@ window.LOGIC_CIRCUITS = (function () {
     }
 
     if (needGnd.length) {
-      const gndMinLeft = Math.min(...needGnd.map((t) => t.b.left));
-      const gndX = snap12(Math.max(minX, gndMinLeft - 144));
-      const gndY = snap12(maxY + 48);
+      const gndX = snap12(minX - 168);
+      const gndY = snap12(maxY + 36);
       nodes.push({ id: 'auto_gnd', type: 'GND', label: 'GND', x: gndX, y: gndY, autoPower: true });
       needGnd
         .sort((a, b) => a.b.left - b.b.left || b.b.top - a.b.top)
@@ -2273,10 +2323,171 @@ window.LOGIC_CIRCUITS = (function () {
     return true;
   }
 
+  function buildCircuitFromKarnaughMap(km, powerMode) {
+    if (!km || !km.supported || !Array.isArray(km.varNames) || !km.varNames.length) {
+      return null;
+    }
+    const snap12 = (v) => Math.round(v / 12) * 12;
+    const nodes = [];
+    const wires = [];
+    let wIdx = 1;
+    let gIdx = 1;
+    const addWire = (from, to, toPin, color) => {
+      wires.push({ id: `k_w${wIdx++}`, from, fromPin: 0, to, toPin: toPin || 0, color });
+    };
+
+    const nVars = km.varNames.length;
+    const inIds = [];
+    for (let i = 0; i < nVars; i += 1) {
+      const id = `k_in_${i}`;
+      inIds.push(id);
+      nodes.push({
+        id,
+        type: 'INPUT',
+        label: String(km.varNames[i] || String.fromCharCode(65 + i)),
+        x: 60,
+        y: snap12(60 + i * 108),
+        value: 0,
+      });
+    }
+
+    const outLabel = String(km.outName || 'F');
+    const groups = Array.isArray(km.groups) ? km.groups : [];
+
+    // Constant 0
+    if (groups.length === 0) {
+      nodes.push({ id: 'k_const_0', type: 'GND', label: 'GND 0', x: 264, y: snap12(60 + Math.floor((nVars - 1) * 54)) });
+      nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: 468, y: snap12(60 + Math.floor((nVars - 1) * 54)), color: '#22d3ee' });
+      addWire('k_const_0', 'k_out', 0, '#10b981');
+      return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
+    }
+
+    // Constant 1
+    if (groups.length === 1 && Array.isArray(groups[0].literals) && groups[0].literals.length === 0) {
+      nodes.push({ id: 'k_const_1', type: 'VCC', label: '+5V', x: 264, y: snap12(60 + Math.floor((nVars - 1) * 54)) });
+      nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: 468, y: snap12(60 + Math.floor((nVars - 1) * 54)), color: '#22d3ee' });
+      addWire('k_const_1', 'k_out', 0, '#ef4444');
+      return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
+    }
+
+    // Allocate NOT gates only for variables used negated
+    const needNot = new Set();
+    groups.forEach((g) => {
+      (g.literals || []).forEach((lit) => {
+        if (lit.negated) needNot.add(lit.varIdx);
+      });
+    });
+
+    const notIds = Object.create(null);
+    let maxX = 60;
+    if (needNot.size > 0) {
+      Array.from(needNot).sort((a, b) => a - b).forEach((vi) => {
+        const nid = `k_not_${vi}`;
+        notIds[vi] = nid;
+        nodes.push({
+          id: nid,
+          type: 'NOT',
+          label: `¬${km.varNames[vi] || vi}`,
+          x: 264,
+          y: snap12(60 + vi * 108),
+        });
+        addWire(inIds[vi], nid, 0, '#fb7185');
+      });
+      maxX = 264;
+    }
+
+    const andStartX = needNot.size > 0 ? 468 : 264;
+    const termColors = ['#22d3ee', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#38bdf8'];
+    let maxAndX = maxX;
+    let nextTermRowY = 60;
+    const termOutputs = [];
+
+    groups.forEach((g, gi) => {
+      const lits = Array.isArray(g.literals) ? g.literals : [];
+      if (!lits.length) {
+        const vid = `k_vcc_${gi}`;
+        nodes.push({ id: vid, type: 'VCC', label: '+5V', x: andStartX, y: snap12(nextTermRowY) });
+        termOutputs.push({ id: vid, y: snap12(nextTermRowY) });
+        maxAndX = Math.max(maxAndX, andStartX);
+        nextTermRowY += 96;
+        return;
+      }
+      const sigs = lits.map((lit) => ({
+        id: lit.negated ? notIds[lit.varIdx] : inIds[lit.varIdx],
+        color: lit.negated ? '#fb7185' : termColors[gi % termColors.length],
+      }));
+      if (sigs.length === 1) {
+        termOutputs.push({ id: sigs[0].id, y: snap12(nextTermRowY) });
+        return;
+      }
+      // Build balanced binary tree of 2-input AND gates for this term
+      let level = sigs.map((s, idx) => ({ id: s.id, color: s.color, y: snap12(nextTermRowY + idx * 96) }));
+      let colX = andStartX;
+      while (level.length > 1) {
+        const nextLevel = [];
+        for (let i = 0; i < level.length; i += 2) {
+          if (i + 1 >= level.length) {
+            nextLevel.push(level[i]);
+            continue;
+          }
+          const aid = `k_and_${gIdx++}`;
+          const ay = snap12((level[i].y + level[i + 1].y) / 2);
+          nodes.push({ id: aid, type: 'AND', label: 'AND', x: colX, y: ay });
+          addWire(level[i].id, aid, 0, level[i].color);
+          addWire(level[i + 1].id, aid, 1, level[i + 1].color);
+          nextLevel.push({ id: aid, color: termColors[gi % termColors.length], y: ay });
+        }
+        maxAndX = Math.max(maxAndX, colX);
+        level = nextLevel;
+        colX += 192;
+      }
+      const totalRows = Math.max(1, Math.ceil(sigs.length / 2));
+      nextTermRowY += Math.max(96, totalRows * 108);
+      termOutputs.push({ id: level[0].id, y: level[0].y });
+    });
+
+    // Combine product terms with balanced tree of 2-input OR gates
+    let finalId = termOutputs[0].id;
+    let finalY = termOutputs[0].y;
+    let maxOrX = maxAndX;
+    if (termOutputs.length > 1) {
+      let orLevel = termOutputs.slice();
+      let colX = maxAndX + 192;
+      while (orLevel.length > 1) {
+        const nextOr = [];
+        for (let i = 0; i < orLevel.length; i += 2) {
+          if (i + 1 >= orLevel.length) {
+            nextOr.push(orLevel[i]);
+            continue;
+          }
+          const oid = `k_or_${gIdx++}`;
+          const oy = snap12((orLevel[i].y + orLevel[i + 1].y) / 2);
+          nodes.push({ id: oid, type: 'OR', label: 'OR', x: colX, y: oy });
+          addWire(orLevel[i].id, oid, 0, '#22d3ee');
+          addWire(orLevel[i + 1].id, oid, 1, '#34d399');
+          nextOr.push({ id: oid, y: oy });
+        }
+        maxOrX = Math.max(maxOrX, colX);
+        orLevel = nextOr;
+        colX += 192;
+      }
+      finalId = orLevel[0].id;
+      finalY = orLevel[0].y;
+    }
+
+    const outX = maxOrX + 204;
+    nodes.push({ id: 'k_out', type: 'LED', label: outLabel, x: outX, y: snap12(finalY), color: '#22d3ee' });
+    addWire(finalId, 'k_out', 0, '#22d3ee');
+
+    return powerMode ? adaptCircuitForPowerMode(nodes, wires, true) : { nodes, wires };
+  }
+
   return {
     NODE_TYPES,
     DEFAULT_CHIPS,
     PRESETS,
+    isManualSwitchType,
+    isDipSwitchType,
     getChipMap,
     getNodeDef,
     packageCircuitAsChip,
@@ -2285,6 +2496,7 @@ window.LOGIC_CIRCUITS = (function () {
     evaluateCircuit,
     computeTruthTable,
     computeKarnaughMap,
+    buildCircuitFromKarnaughMap,
     normalizeRot,
     getNodeBounds,
     getPinCoords,

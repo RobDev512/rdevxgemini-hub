@@ -21,7 +21,13 @@ window.LOGIC_SCOPE = (function () {
       CLOCK: 0,
       IC_555: 1,
       INPUT: 2,
+      TOGGLE_SW: 2,
+      ROCKER_SW: 2,
       BUTTON: 3,
+      DIP_2: 3,
+      DIP_4: 3,
+      DIP_8: 3,
+      HEX_PAD: 3,
       LED: 4,
       PROBE: 4,
       BUZZER: 4,
@@ -74,7 +80,7 @@ window.LOGIC_SCOPE = (function () {
           key: n.id,
           label: n.label || (def ? def.label : n.type),
           val: outs[0] ? 1 : 0,
-          kind: n.type === 'CLOCK' ? 'clk' : (n.type === 'INPUT' || n.type === 'BUTTON' ? 'in' : 'seq'),
+          kind: n.type === 'CLOCK' ? 'clk' : (def && def.category === 'in' ? 'in' : 'seq'),
         });
       }
     });
