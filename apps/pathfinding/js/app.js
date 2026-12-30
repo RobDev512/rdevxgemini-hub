@@ -2784,6 +2784,7 @@
     if (el.btn3dGameJump) {
       el.btn3dGameJump.addEventListener('click', () => {
         if (!viewer3dCtrl) return;
+        if (el.viewer3dGoalBanner && !el.viewer3dGoalBanner.classList.contains('hidden')) return;
         viewer3dCtrl.triggerJump();
       });
     }
@@ -3289,7 +3290,9 @@
           e.preventDefault();
           if (viewer3dCtrl) {
             if (viewer3dMode === 'game') {
-              viewer3dCtrl.triggerJump();
+              if (!el.viewer3dGoalBanner || el.viewer3dGoalBanner.classList.contains('hidden')) {
+                viewer3dCtrl.triggerJump();
+              }
             } else {
               hideViewer3DGoalBanner();
               viewer3dCtrl.setPlaying(!viewer3dPlaying);

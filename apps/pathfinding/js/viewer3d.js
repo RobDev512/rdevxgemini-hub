@@ -331,6 +331,72 @@ window.PATH_VIEWER3D = (function () {
     return { x, z, collided };
   }
 
+  function clampPitchForMode(val, mode, perspective) {
+    const v = Number(val) || 0;
+    if (mode === 'game' && perspective === 'tpv') {
+      return Math.max(-1.02, Math.min(0.72, v));
+    }
+    return Math.max(-0.85, Math.min(0.85, v));
+  }
+
+  function computeTpvCameraRay(pivotX, pivotY, pivotZ, yaw, elev, idealDist, grid, geometry) {
+    const WALL_CLEAR_Y = 1.56;
+    const MIN_CAM_Y = 0.24;
+    const CAM_COL_RAD = 0.24;
+    const dist = Math.max(0.4, Number(idealDist) || 2.85);
+    const cosE = Math.cos(elev);
+    const sinE = Math.sin(elev);
+    const backX = Math.sin(yaw);
+    const backZ = Math.cos(yaw);
+    const dx = backX * dist * cosE;
+    const dz = backZ * dist * cosE;
+    const rawEndY = pivotY + dist * sinE;
+    const dy = Math.max(MIN_CAM_Y, rawEndY) - pivotY;
+
+    const steps = 28;
+    let safeT = 1;
+    let occluded = false;
+
+    if (Array.isArray(grid) && grid.length > 0) {
+      for (let s = 1; s <= steps; s += 1) {
+        const t = s / steps;
+        const sx = pivotX + dx * t;
+        const sz = pivotZ + dz * t;
+        const sy = Math.max(MIN_CAM_Y, pivotY + dy * t);
+        if (sy < WALL_CLEAR_Y && hasWallCollision(sx, sz, grid, geometry, CAM_COL_RAD)) {
+          let lo = (s - 1) / steps;
+          let hi = t;
+          for (let it = 0; it < 6; it += 1) {
+            const mid = (lo + hi) * 0.5;
+            const mx = pivotX + dx * mid;
+            const mz = pivotZ + dz * mid;
+            const my = Math.max(MIN_CAM_Y, pivotY + dy * mid);
+            if (my < WALL_CLEAR_Y && hasWallCollision(mx, mz, grid, geometry, CAM_COL_RAD)) {
+              hi = mid;
+            } else {
+              lo = mid;
+            }
+          }
+          safeT = Math.max(0.0, lo - 0.02);
+          occluded = true;
+          break;
+        }
+      }
+    }
+
+    return {
+      x: pivotX + dx * safeT,
+      y: Math.max(MIN_CAM_Y, pivotY + dy * safeT),
+      z: pivotZ + dz * safeT,
+      dx,
+      dy,
+      dz,
+      t: safeT,
+      dist: safeT * dist,
+      occluded,
+    };
+  }
+
   function isSupported() {
     if (typeof window === 'undefined' || typeof window.THREE === 'undefined') return false;
     try {
@@ -427,6 +493,16 @@ window.PATH_VIEWER3D = (function () {
     let playerVy = 0;
     let playerGrounded = true;
 
+    // Minimap offscreen cache & continuous world bounds
+    let minimapFullCache = null;
+    let minimapCacheKey = '';
+    let worldBounds = null;
+
+    // Spring-arm 3rd-person camera state
+    let tpvCurT = 1;
+    let tpvInitialized = false;
+    const tpvLookPos = new THREE.Vector3();
+
     // Orbit camera state
     const orbit = {
       target: new THREE.Vector3(0, 0, 0),
@@ -481,6 +557,9 @@ window.PATH_VIEWER3D = (function () {
       playerShadowHalo = null;
       selectionRing = null;
       visitedSet = new Set();
+      minimapFullCache = null;
+      minimapCacheKey = '';
+      worldBounds = null;
     }
 
     function spawnBurst(x, y, z, colorHex, count) {
@@ -644,8 +723,12 @@ window.PATH_VIEWER3D = (function () {
     function triggerGoalReached() {
       if (goalTriggered) return;
       goalTriggered = true;
+      playing = false;
+      keysDown.clear();
+      resetJumpState();
       // Auto-release pointer lock so user can click Replay / controls without pressing ESC
       exitPointerLock();
+      if (cb.onPlayState) cb.onPlayState(false);
       if (currentScene && currentScene.goal) {
         const g = cellToWorld(currentScene.goal.r, currentScene.goal.c, currentScene.rows, currentScene.cols, currentScene.geometry);
         spawnBurst(g.x, 1.0, g.z, 0xfacc15, 28);
@@ -661,7 +744,7 @@ window.PATH_VIEWER3D = (function () {
     }
 
     function triggerJump() {
-      if (cameraMode !== 'game' || !playerGrounded) return false;
+      if (cameraMode !== 'game' || !playerGrounded || goalTriggered) return false;
       playerVy = GAME_JUMP_VEL;
       playerGrounded = false;
       if (cb.onJump) cb.onJump();
@@ -686,6 +769,7 @@ window.PATH_VIEWER3D = (function () {
       fpv.targetYawOffset = 0;
       fpv.targetPitchOffset = 0;
       fpv.freeActive = false;
+      tpvInitialized = false;
       syncFpvFromProgress();
     }
 
@@ -706,6 +790,95 @@ window.PATH_VIEWER3D = (function () {
       }
     }
 
+    function drawHexTile(ctx, cx, cy, r) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const ang = Math.PI / 6 + (i * Math.PI) / 3;
+        const hx = cx + r * Math.cos(ang);
+        const hy = cy + r * Math.sin(ang);
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+    }
+
+    function ensureFullMapCache(cssW, cssH, dpr) {
+      const key = `${cssW}x${cssH}x${dpr}`;
+      if (minimapFullCache && minimapCacheKey === key) return;
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.round(cssW * dpr));
+      off.height = Math.max(1, Math.round(cssH * dpr));
+      const octx = off.getContext('2d');
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      octx.fillStyle = '#050914';
+      octx.fillRect(0, 0, cssW, cssH);
+
+      const { rows, cols, grid, start, goal, geometry } = currentScene;
+      const isHex = geometry === 'hex';
+      const bounds = worldBounds || { minX: -cols * 0.5, maxX: cols * 0.5, minZ: -rows * 0.5, maxZ: rows * 0.5 };
+      const spanX = Math.max(1, bounds.maxX - bounds.minX);
+      const spanZ = Math.max(1, bounds.maxZ - bounds.minZ);
+      const pad = 6;
+      const pxPerUnit = Math.min((cssW - pad * 2) / spanX, (cssH - pad * 2) / spanZ);
+      const midX = (bounds.minX + bounds.maxX) * 0.5;
+      const midZ = (bounds.minZ + bounds.maxZ) * 0.5;
+      const toMap = (wx, wz) => ({
+        x: cssW * 0.5 + (wx - midX) * pxPerUnit,
+        y: cssH * 0.5 + (wz - midZ) * pxPerUnit,
+      });
+
+      const tileSize = Math.max(1.2, (isHex ? HEX_R * 1.92 : 0.98) * pxPerUnit);
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const v = grid[r][c];
+          if (v === 0) continue;
+          const wc = cellToWorld(r, c, rows, cols, geometry);
+          const p = toMap(wc.x, wc.z);
+          if (v === 1) octx.fillStyle = '#475569';
+          else if (v === 2) octx.fillStyle = 'rgba(217,119,6,0.82)';
+          else if (v === 3) octx.fillStyle = 'rgba(250,204,21,0.65)';
+          else if (v === 4) octx.fillStyle = 'rgba(5,150,105,0.85)';
+          if (isHex) {
+            drawHexTile(octx, p.x, p.y, Math.max(1.2, HEX_R * 0.95 * pxPerUnit));
+            octx.fill();
+          } else {
+            octx.fillRect(p.x - tileSize * 0.5, p.y - tileSize * 0.5, tileSize, tileSize);
+          }
+        }
+      }
+
+      if (pathWaypoints.length > 1) {
+        octx.strokeStyle = '#facc15';
+        octx.lineWidth = 2.0;
+        octx.lineJoin = 'round';
+        octx.lineCap = 'round';
+        octx.beginPath();
+        for (let i = 0; i < pathWaypoints.length; i += 1) {
+          const p = toMap(pathWaypoints[i].x, pathWaypoints[i].z);
+          if (i === 0) octx.moveTo(p.x, p.y);
+          else octx.lineTo(p.x, p.y);
+        }
+        octx.stroke();
+      }
+
+      if (start) {
+        const sw = cellToWorld(start.r, start.c, rows, cols, geometry);
+        const sp = toMap(sw.x, sw.z);
+        octx.fillStyle = '#34d399';
+        octx.beginPath(); octx.arc(sp.x, sp.y, 3.3, 0, Math.PI * 2); octx.fill();
+      }
+      if (goal) {
+        const gw = cellToWorld(goal.r, goal.c, rows, cols, geometry);
+        const gp = toMap(gw.x, gw.z);
+        octx.fillStyle = '#fb7185';
+        octx.beginPath(); octx.arc(gp.x, gp.y, 3.3, 0, Math.PI * 2); octx.fill();
+      }
+
+      minimapFullCache = off;
+      minimapCacheKey = key;
+    }
+
     function drawMinimap() {
       if (!minimapCtx || !minimapCanvas || !currentScene) return;
       const cssW = minimapCanvas.clientWidth || 196;
@@ -723,65 +896,67 @@ window.PATH_VIEWER3D = (function () {
       const ctx = minimapCtx;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      ctx.fillStyle = '#050914';
-      ctx.fillRect(0, 0, cssW, cssH);
-
-      const { rows, cols, grid, trace, start, goal, geometry } = currentScene;
+      const { rows, cols, grid, start, goal, geometry } = currentScene;
       const isHex = geometry === 'hex';
-      const curCell = worldToCell(fpv.pos.x, fpv.pos.z, rows, cols, geometry) || start;
+      const yawTotal = fpv.yaw + fpv.yawOffset;
+      const ang = Math.atan2(-Math.cos(yawTotal), -Math.sin(yawTotal));
 
       if (minimapMode === 'radar') {
-        const halfR = 5;
-        const halfC = 7;
-        const viewCols = halfC * 2 + 1;
-        const viewRows = halfR * 2 + 1;
-        const cell = Math.min((cssW - 12) / viewCols, (cssH - 12) / viewRows);
+        ctx.fillStyle = '#050914';
+        ctx.fillRect(0, 0, cssW, cssH);
+
         const cxMid = cssW * 0.5;
         const cyMid = cssH * 0.5;
+        const pxPerUnit = isHex
+          ? Math.min((cssW - 12) / (13.5 * HEX_W), (cssH - 12) / (9.5 * HEX_R * 1.5))
+          : Math.min((cssW - 12) / 13.5, (cssH - 12) / 9.5);
+        const worldToRadar = (wx, wz) => ({
+          x: cxMid + (wx - fpv.pos.x) * pxPerUnit,
+          y: cyMid + (wz - fpv.pos.z) * pxPerUnit,
+        });
 
-        // Subtle radar grid background
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
-        ctx.lineWidth = 0.6;
-        for (let r = -halfR; r <= halfR; r += 1) {
-          const gr = curCell.r + r;
-          for (let c = -halfC; c <= halfC; c += 1) {
-            const gc = curCell.c + c;
-            const hexShift = isHex ? (((gr & 1) - (curCell.r & 1)) * cell * 0.42) : 0;
-            const px = cxMid + (c * cell) + hexShift - cell * 0.5;
-            const py = cyMid + (r * cell) - cell * 0.5;
-            if (gr < 0 || gr >= rows || gc < 0 || gc >= cols) {
-              ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-              ctx.fillRect(px, py, cell, cell);
-              continue;
-            }
-            const v = grid[gr][gc];
+        const approx = worldToCell(fpv.pos.x, fpv.pos.z, rows, cols, geometry) || start || { r: 0, c: 0 };
+        const minR = Math.max(0, approx.r - 8);
+        const maxR = Math.min(rows - 1, approx.r + 8);
+        const minC = Math.max(0, approx.c - 10);
+        const maxC = Math.min(cols - 1, approx.c + 10);
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.28)';
+        ctx.lineWidth = 0.65;
+        const sqSize = Math.max(2, 0.96 * pxPerUnit);
+        const hexRad = Math.max(2, HEX_R * 0.96 * pxPerUnit);
+
+        for (let r = minR; r <= maxR; r += 1) {
+          for (let c = minC; c <= maxC; c += 1) {
+            const wc = cellToWorld(r, c, rows, cols, geometry);
+            const p = worldToRadar(wc.x, wc.z);
+            if (p.x < -sqSize - 4 || p.x > cssW + sqSize + 4 || p.y < -sqSize - 4 || p.y > cssH + sqSize + 4) continue;
+            const v = grid[r][c];
             if (v === 1) ctx.fillStyle = '#475569';
             else if (v === 2) ctx.fillStyle = 'rgba(217, 119, 6, 0.72)';
             else if (v === 3) ctx.fillStyle = 'rgba(250, 204, 21, 0.52)';
             else if (v === 4) ctx.fillStyle = 'rgba(5, 150, 105, 0.78)';
             else ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-            ctx.fillRect(px + 0.5, py + 0.5, cell - 1, cell - 1);
-            ctx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1);
+            if (isHex) {
+              drawHexTile(ctx, p.x, p.y, hexRad);
+              ctx.fill();
+              ctx.stroke();
+            } else {
+              ctx.fillRect(p.x - sqSize * 0.5, p.y - sqSize * 0.5, sqSize, sqSize);
+              ctx.strokeRect(p.x - sqSize * 0.5, p.y - sqSize * 0.5, sqSize, sqSize);
+            }
           }
         }
 
-        const cellToRadar = (r, c) => {
-          const hexShift = isHex ? (((r & 1) - (curCell.r & 1)) * cell * 0.42) : 0;
-          return {
-            x: cxMid + (c - curCell.c) * cell + hexShift,
-            y: cyMid + (r - curCell.r) * cell,
-          };
-        };
-
-        if (trace && trace.found && Array.isArray(trace.path) && trace.path.length > 1) {
+        if (pathWaypoints.length > 1) {
           ctx.save();
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2.4;
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
           ctx.beginPath();
-          for (let i = 0; i < trace.path.length; i += 1) {
-            const p = cellToRadar(trace.path[i].r, trace.path[i].c);
+          for (let i = 0; i < pathWaypoints.length; i += 1) {
+            const p = worldToRadar(pathWaypoints[i].x, pathWaypoints[i].z);
             if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
           }
@@ -789,30 +964,31 @@ window.PATH_VIEWER3D = (function () {
           ctx.restore();
         }
 
-        // Remaining orbs on radar
-        orbItems.forEach((orb) => {
-          if (orb.collected) return;
-          const pt = worldToCell(orb.x, orb.z, rows, cols, geometry);
-          if (!pt) return;
-          const rp = cellToRadar(pt.r, pt.c);
-          if (rp.x < -6 || rp.x > cssW + 6 || rp.y < -6 || rp.y > cssH + 6) return;
+        for (let i = 0; i < orbItems.length; i += 1) {
+          const orb = orbItems[i];
+          if (orb.collected) continue;
+          const rp = worldToRadar(orb.x, orb.z);
+          if (rp.x < -6 || rp.x > cssW + 6 || rp.y < -6 || rp.y > cssH + 6) continue;
           ctx.fillStyle = '#fef08a';
           ctx.beginPath();
           ctx.arc(rp.x, rp.y, 3.0, 0, Math.PI * 2);
           ctx.fill();
-        });
+        }
 
-        const sp = cellToRadar(start.r, start.c);
-        ctx.fillStyle = '#34d399';
-        ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.8, 0, Math.PI * 2); ctx.fill();
+        if (start) {
+          const sw = cellToWorld(start.r, start.c, rows, cols, geometry);
+          const sp = worldToRadar(sw.x, sw.z);
+          ctx.fillStyle = '#34d399';
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.8, 0, Math.PI * 2); ctx.fill();
+        }
+        if (goal) {
+          const gw = cellToWorld(goal.r, goal.c, rows, cols, geometry);
+          const gp = worldToRadar(gw.x, gw.z);
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath(); ctx.arc(gp.x, gp.y, 3.8, 0, Math.PI * 2); ctx.fill();
+        }
 
-        const gp = cellToRadar(goal.r, goal.c);
-        ctx.fillStyle = '#fb7185';
-        ctx.beginPath(); ctx.arc(gp.x, gp.y, 3.8, 0, Math.PI * 2); ctx.fill();
-
-        // Player vision cone + sharp directional arrow at center
-        const yawTotal = fpv.yaw + fpv.yawOffset;
-        const ang = Math.atan2(-Math.cos(yawTotal), -Math.sin(yawTotal));
+        // Player vision cone + sharp directional arrow anchored smoothly at center
         ctx.save();
         ctx.translate(cxMid, cyMid);
         ctx.rotate(ang);
@@ -834,76 +1010,46 @@ window.PATH_VIEWER3D = (function () {
         ctx.stroke();
         ctx.restore();
       } else {
-        // Full map high-contrast HD mode
+        // Full map mode with cached static maze layer
+        ensureFullMapCache(cssW, cssH, dpr);
+        ctx.drawImage(minimapFullCache, 0, 0, cssW, cssH);
+
+        const bounds = worldBounds || { minX: -cols * 0.5, maxX: cols * 0.5, minZ: -rows * 0.5, maxZ: rows * 0.5 };
+        const spanX = Math.max(1, bounds.maxX - bounds.minX);
+        const spanZ = Math.max(1, bounds.maxZ - bounds.minZ);
         const pad = 6;
-        const cellW = (cssW - pad * 2) / cols;
-        const cellH = (cssH - pad * 2) / rows;
-        const cell = Math.min(cellW, cellH);
-        const ox = (cssW - cell * cols) * 0.5;
-        const oy = (cssH - cell * rows) * 0.5;
-
-        for (let r = 0; r < rows; r += 1) {
-          const hexShift = isHex && (r & 1) === 1 ? cell * 0.35 : 0;
-          for (let c = 0; c < cols; c += 1) {
-            const v = grid[r][c];
-            if (v === 0) continue;
-            if (v === 1) ctx.fillStyle = '#475569';
-            else if (v === 2) ctx.fillStyle = 'rgba(217,119,6,0.82)';
-            else if (v === 3) ctx.fillStyle = 'rgba(250,204,21,0.65)';
-            else if (v === 4) ctx.fillStyle = 'rgba(5,150,105,0.85)';
-            ctx.fillRect(ox + c * cell + hexShift, oy + r * cell, Math.max(1.2, cell), Math.max(1.2, cell));
-          }
-        }
-
-        if (trace && trace.found && Array.isArray(trace.path) && trace.path.length > 1) {
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.0;
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          for (let i = 0; i < trace.path.length; i += 1) {
-            const pr = trace.path[i].r;
-            const hexShift = isHex && (pr & 1) === 1 ? cell * 0.35 : 0;
-            const px = ox + (trace.path[i].c + 0.5) * cell + hexShift;
-            const py = oy + (pr + 0.5) * cell;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
-        }
-
-        orbItems.forEach((orb) => {
-          if (orb.collected) return;
-          const pt = worldToCell(orb.x, orb.z, rows, cols, geometry);
-          if (!pt) return;
-          const hexShift = isHex && (pt.r & 1) === 1 ? cell * 0.35 : 0;
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(ox + (pt.c + 0.5) * cell + hexShift, oy + (pt.r + 0.5) * cell, 2.2, 0, Math.PI * 2);
-          ctx.fill();
+        const pxPerUnit = Math.min((cssW - pad * 2) / spanX, (cssH - pad * 2) / spanZ);
+        const midX = (bounds.minX + bounds.maxX) * 0.5;
+        const midZ = (bounds.minZ + bounds.maxZ) * 0.5;
+        const toMap = (wx, wz) => ({
+          x: cssW * 0.5 + (wx - midX) * pxPerUnit,
+          y: cssH * 0.5 + (wz - midZ) * pxPerUnit,
         });
 
-        const sShift = isHex && (start.r & 1) === 1 ? cell * 0.35 : 0;
-        ctx.fillStyle = '#34d399';
-        ctx.beginPath(); ctx.arc(ox + (start.c + 0.5) * cell + sShift, oy + (start.r + 0.5) * cell, 3.2, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < orbItems.length; i += 1) {
+          const orb = orbItems[i];
+          if (orb.collected) continue;
+          const op = toMap(orb.x, orb.z);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(op.x, op.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
-        const gShift = isHex && (goal.r & 1) === 1 ? cell * 0.35 : 0;
-        ctx.fillStyle = '#fb7185';
-        ctx.beginPath(); ctx.arc(ox + (goal.c + 0.5) * cell + gShift, oy + (goal.r + 0.5) * cell, 3.2, 0, Math.PI * 2); ctx.fill();
-
-        const pShift = isHex && (curCell.r & 1) === 1 ? cell * 0.35 : 0;
-        const px = ox + (curCell.c + 0.5) * cell + pShift;
-        const py = oy + (curCell.r + 0.5) * cell;
-        const yawTotal = fpv.yaw + fpv.yawOffset;
+        const pp = toMap(fpv.pos.x, fpv.pos.z);
         ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(Math.atan2(-Math.cos(yawTotal), -Math.sin(yawTotal)));
+        ctx.translate(pp.x, pp.y);
+        ctx.rotate(ang);
         ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
-        ctx.moveTo(5.2, 0);
-        ctx.lineTo(-3.4, -2.9);
-        ctx.lineTo(-3.4, 2.9);
+        ctx.moveTo(5.4, 0);
+        ctx.lineTo(-3.5, -2.9);
+        ctx.lineTo(-3.5, 2.9);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -917,6 +1063,14 @@ window.PATH_VIEWER3D = (function () {
 
       const spanW = (isHex ? cols * HEX_W + HEX_W : cols) + 1.4;
       const spanH = (isHex ? rows * HEX_R * 1.5 + HEX_R : rows) + 1.4;
+      worldBounds = {
+        minX: -spanW * 0.5,
+        maxX: spanW * 0.5,
+        minZ: -spanH * 0.5,
+        maxZ: spanH * 0.5,
+      };
+      minimapFullCache = null;
+      minimapCacheKey = '';
       const floorGeo = new THREE.BoxGeometry(spanW, 0.3, spanH);
       const floorMat = new THREE.MeshStandardMaterial({ color: 0x070d1c, roughness: 0.85, metalness: 0.14 });
       const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -1165,6 +1319,7 @@ window.PATH_VIEWER3D = (function () {
       collectedOrbs = 0;
       goalTriggered = false;
       lastCellKey = '';
+      tpvInitialized = false;
       resetJumpState();
       resetCamera();
       orbit.curTarget.copy(orbit.target);
@@ -1213,6 +1368,7 @@ window.PATH_VIEWER3D = (function () {
       fpv.pitchOffset = 0;
       fpv.targetYawOffset = 0;
       fpv.targetPitchOffset = 0;
+      tpvInitialized = false;
       if (cameraMode !== 'game') {
         resetJumpState();
       }
@@ -1256,6 +1412,7 @@ window.PATH_VIEWER3D = (function () {
       minimapMode = 'radar';
       playing = false;
       fpv.freeActive = true;
+      tpvInitialized = false;
       resetJumpState();
       if (currentScene && currentScene.start) {
         const sw = cellToWorld(currentScene.start.r, currentScene.start.c, currentScene.rows, currentScene.cols, currentScene.geometry);
@@ -1274,11 +1431,17 @@ window.PATH_VIEWER3D = (function () {
 
     function setGamePerspective(persp) {
       gamePerspective = persp === 'tpv' ? 'tpv' : 'fpv';
+      fpv.targetPitchOffset = clampPitchForMode(fpv.targetPitchOffset, cameraMode, gamePerspective);
+      fpv.pitchOffset = clampPitchForMode(fpv.pitchOffset, cameraMode, gamePerspective);
+      tpvInitialized = false;
       renderOnce();
     }
 
     function toggleGamePerspective() {
       gamePerspective = gamePerspective === 'tpv' ? 'fpv' : 'tpv';
+      fpv.targetPitchOffset = clampPitchForMode(fpv.targetPitchOffset, cameraMode, gamePerspective);
+      fpv.pitchOffset = clampPitchForMode(fpv.pitchOffset, cameraMode, gamePerspective);
+      tpvInitialized = false;
       renderOnce();
       return gamePerspective;
     }
@@ -1334,6 +1497,7 @@ window.PATH_VIEWER3D = (function () {
 
     function requestPointerLock() {
       if (cameraMode !== 'game' && cameraMode !== 'tour') return;
+      if (goalTriggered && cameraMode === 'game') return;
       if (canvasEl && typeof canvasEl.requestPointerLock === 'function') {
         try {
           const p = canvasEl.requestPointerLock();
@@ -1417,8 +1581,8 @@ window.PATH_VIEWER3D = (function () {
         if (cb.onProgress) cb.onProgress(progress, pathWaypoints.length);
       }
 
-      // Vertical jump physics in Game mode
-      if (cameraMode === 'game' && !playerGrounded && dt > 0) {
+      // Vertical jump physics in Game mode (frozen once Goal is reached)
+      if (cameraMode === 'game' && !goalTriggered && !playerGrounded && dt > 0) {
         playerVy += GAME_GRAVITY * dt;
         playerY += playerVy * dt;
         if (playerY <= 0) {
@@ -1430,8 +1594,8 @@ window.PATH_VIEWER3D = (function () {
         }
       }
 
-      // Manual WASD + Shift sprint in Game mode with smooth push-out sliding collisions
-      if (cameraMode === 'game' && currentScene && keysDown.size > 0) {
+      // Manual WASD + Shift sprint in Game mode with smooth push-out sliding collisions (frozen at Goal)
+      if (cameraMode === 'game' && !goalTriggered && currentScene && keysDown.size > 0) {
         const hasMove = keysDown.has('w') || keysDown.has('s') || keysDown.has('a') || keysDown.has('d')
           || keysDown.has('arrowup') || keysDown.has('arrowdown') || keysDown.has('arrowleft') || keysDown.has('arrowright');
         if (hasMove) {
@@ -1466,10 +1630,10 @@ window.PATH_VIEWER3D = (function () {
         }
       }
 
-      // Smooth touchpad look interpolation
-      const lookLerp = dt > 0 ? Math.min(1, dt * 24) : 1;
-      fpv.yawOffset += (fpv.targetYawOffset - fpv.yawOffset) * lookLerp;
-      fpv.pitchOffset += (fpv.targetPitchOffset - fpv.pitchOffset) * lookLerp;
+      // Frame-rate independent exponential smoothing for look rotation
+      const lookAlpha = dt > 0 ? (1 - Math.exp(-dt * 24)) : 1;
+      fpv.yawOffset += (fpv.targetYawOffset - fpv.yawOffset) * lookAlpha;
+      fpv.pitchOffset += (fpv.targetPitchOffset - fpv.pitchOffset) * lookAlpha;
 
       if (explorerMesh) {
         explorerMesh.visible = cameraMode !== 'game';
@@ -1507,43 +1671,52 @@ window.PATH_VIEWER3D = (function () {
         );
         camera.lookAt(orbit.curTarget);
       } else if (cameraMode === 'game' && gamePerspective === 'tpv') {
-        const pitch = Math.max(-0.55, Math.min(0.55, -0.14 + fpv.pitchOffset));
-        const desiredDist = 2.6;
-        const desiredHeight = Math.max(0.65, Math.min(2.8, 1.65 - Math.sin(pitch) * 1.1));
-        const backX = Math.sin(yawTotal);
-        const backZ = Math.cos(yawTotal);
-        let safeDist = desiredDist;
-        if (currentScene) {
-          const steps = 14;
-          for (let s = 1; s <= steps; s += 1) {
-            const d = (desiredDist * s) / steps;
-            const tx = fpv.pos.x + backX * d;
-            const tz = fpv.pos.z + backZ * d;
-            if (hasWallCollision(tx, tz, currentScene.grid, currentScene.geometry, 0.18)) {
-              safeDist = Math.max(0.52, (desiredDist * (s - 1)) / steps);
-              break;
-            }
-          }
-        }
-        let camX = fpv.pos.x + backX * safeDist;
-        let camZ = fpv.pos.z + backZ * safeDist;
-        if (currentScene) {
-          const camRes = resolveWallCollisions(camX, camZ, currentScene.grid, currentScene.geometry, 0.16);
-          camX = camRes.x;
-          camZ = camRes.z;
-        }
-        camera.position.set(camX, playerY + desiredHeight, camZ);
-        camera.lookAt(
-          fpv.pos.x - Math.sin(yawTotal) * 0.48,
-          playerY + 0.56 + Math.sin(pitch) * 0.45,
-          fpv.pos.z - Math.cos(yawTotal) * 0.48
+        const elev = Math.max(-0.32, Math.min(1.38, 0.42 - fpv.pitchOffset));
+        const pivotY = playerY + 0.58;
+        const ray = computeTpvCameraRay(
+          fpv.pos.x,
+          pivotY,
+          fpv.pos.z,
+          yawTotal,
+          elev,
+          2.85,
+          currentScene ? currentScene.grid : null,
+          currentScene ? currentScene.geometry : 'square'
         );
+
+        if (!tpvInitialized || dt <= 0) {
+          tpvCurT = ray.t;
+        } else if (ray.t < tpvCurT) {
+          tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 26));
+          if (tpvCurT > ray.t + 0.01) tpvCurT = ray.t;
+        } else {
+          tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 6.5));
+        }
+
+        const camX = fpv.pos.x + ray.dx * tpvCurT;
+        const camY = Math.max(0.24, pivotY + ray.dy * tpvCurT);
+        const camZ = fpv.pos.z + ray.dz * tpvCurT;
+        camera.position.set(camX, camY, camZ);
+
+        const targetLookX = fpv.pos.x - Math.sin(yawTotal) * 0.42;
+        const targetLookY = pivotY + Math.sin(Math.max(-0.45, Math.min(0.65, fpv.pitchOffset))) * 0.36;
+        const targetLookZ = fpv.pos.z - Math.cos(yawTotal) * 0.42;
+        if (!tpvInitialized || dt <= 0) {
+          tpvLookPos.set(targetLookX, targetLookY, targetLookZ);
+          tpvInitialized = true;
+        } else {
+          const lookSmooth = 1 - Math.exp(-dt * 20);
+          tpvLookPos.x += (targetLookX - tpvLookPos.x) * lookSmooth;
+          tpvLookPos.y += (targetLookY - tpvLookPos.y) * lookSmooth;
+          tpvLookPos.z += (targetLookZ - tpvLookPos.z) * lookSmooth;
+        }
+        camera.lookAt(tpvLookPos);
       } else {
         const isMoving = (cameraMode === 'tour' && playing)
-          || (cameraMode === 'game' && playerGrounded && fpv.freeActive && keysDown.size > 0);
+          || (cameraMode === 'game' && !goalTriggered && playerGrounded && fpv.freeActive && keysDown.size > 0);
         const bob = isMoving ? Math.sin(clockTime * 8.2) * 0.028 : 0;
         const eyeY = fpv.pos.y + (cameraMode === 'game' ? playerY : 0) + bob;
-        const pitch = Math.max(-0.62, Math.min(0.62, -0.05 + fpv.pitchOffset));
+        const pitch = Math.max(-0.85, Math.min(0.85, -0.05 + fpv.pitchOffset));
         camera.position.set(fpv.pos.x, eyeY, fpv.pos.z);
         const lookDist = 3.6;
         camera.lookAt(
@@ -1605,10 +1778,11 @@ window.PATH_VIEWER3D = (function () {
     // Dedicated document mousemove listener for seamless Pointer Lock on laptop touchpads
     const onDocumentMouseMove = (e) => {
       if (!pointerLocked || (cameraMode !== 'game' && cameraMode !== 'tour')) return;
+      if (cameraMode === 'game' && goalTriggered) return;
       const mx = Math.max(-120, Math.min(120, e.movementX || 0));
       const my = Math.max(-120, Math.min(120, e.movementY || 0));
       fpv.targetYawOffset -= mx * 0.0032;
-      fpv.targetPitchOffset = Math.max(-0.58, Math.min(0.58, fpv.targetPitchOffset - my * 0.0026));
+      fpv.targetPitchOffset = clampPitchForMode(fpv.targetPitchOffset - my * 0.0028, cameraMode, gamePerspective);
     };
 
     const onPointerDown = (e) => {
@@ -1625,6 +1799,7 @@ window.PATH_VIEWER3D = (function () {
     const onPointerMove = (e) => {
       if (pointerLocked && (cameraMode === 'game' || cameraMode === 'tour')) return;
       if (!pointerState || pointerState.id !== e.pointerId) return;
+      if (cameraMode === 'game' && goalTriggered) return;
       const dx = e.clientX - pointerState.x;
       const dy = e.clientY - pointerState.y;
       pointerState.moved += Math.hypot(dx, dy);
@@ -1643,14 +1818,14 @@ window.PATH_VIEWER3D = (function () {
         }
       } else {
         fpv.targetYawOffset -= dx * 0.0065;
-        fpv.targetPitchOffset = Math.max(-0.58, Math.min(0.58, fpv.targetPitchOffset - dy * 0.0052));
+        fpv.targetPitchOffset = clampPitchForMode(fpv.targetPitchOffset - dy * 0.0055, cameraMode, gamePerspective);
       }
     };
 
     const onPointerUp = (e) => {
       if (pointerState && pointerState.id === e.pointerId && pointerState.moved < 5) {
         if ((cameraMode === 'game' || cameraMode === 'tour') && !pointerLocked) {
-          requestPointerLock();
+          if (!(cameraMode === 'game' && goalTriggered)) requestPointerLock();
         } else if (cameraMode === 'orbit' && currentScene) {
           const hit = raycastCell(e.clientX, e.clientY);
           if (hit) {
@@ -1691,6 +1866,7 @@ window.PATH_VIEWER3D = (function () {
     };
     const onContextMenu = (e) => e.preventDefault();
     const onKeyDown = (e) => {
+      if (cameraMode === 'game' && goalTriggered) return;
       const k = e.key.toLowerCase();
       if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === 'shift' || k.startsWith('arrow')) {
         keysDown.add(k);
@@ -1767,5 +1943,7 @@ window.PATH_VIEWER3D = (function () {
     clampOrbitAngles,
     hasWallCollision,
     resolveWallCollisions,
+    clampPitchForMode,
+    computeTpvCameraRay,
   };
 })();
