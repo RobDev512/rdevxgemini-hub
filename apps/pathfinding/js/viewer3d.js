@@ -334,7 +334,7 @@ window.PATH_VIEWER3D = (function () {
   function clampPitchForMode(val, mode, perspective) {
     const v = Number(val) || 0;
     if (mode === 'game' && perspective === 'tpv') {
-      return Math.max(-1.08, Math.min(0.96, v));
+      return Math.max(-1.15, Math.min(0.96, v));
     }
     return Math.max(-1.15, Math.min(1.50, v));
   }
@@ -412,6 +412,13 @@ window.PATH_VIEWER3D = (function () {
     };
   }
 
+  function stepAngleToward(current, target, alpha) {
+    const TWO_PI = Math.PI * 2;
+    const diff = (((target - current + Math.PI) % TWO_PI) + TWO_PI) % TWO_PI - Math.PI;
+    const a = Math.max(0, Math.min(1, Number(alpha) || 0));
+    return current + diff * a;
+  }
+
   function isSupported() {
     if (typeof window === 'undefined' || typeof window.THREE === 'undefined') return false;
     try {
@@ -445,6 +452,7 @@ window.PATH_VIEWER3D = (function () {
     scene.fog = new THREE.FogExp2(0x050812, 0.011);
 
     const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 320);
+    camera.rotation.order = 'YXZ';
 
     // Lighting rig
     const hemi = new THREE.HemisphereLight(0xbae6fd, 0x0f172a, 0.98);
@@ -473,6 +481,7 @@ window.PATH_VIEWER3D = (function () {
     let explorerMesh = null;
     let playerAvatar = null;
     let playerShadowHalo = null;
+    let playerShadowMats = [];
     let selectionRing = null;
     let visitedSet = new Set();
 
@@ -517,7 +526,8 @@ window.PATH_VIEWER3D = (function () {
     let tpvCurT = 1;
     let tpvCurY = 1.8;
     let tpvInitialized = false;
-    const tpvLookPos = new THREE.Vector3();
+    let avatarYaw = 0;
+    let targetAvatarYaw = 0;
 
     // Orbit camera state
     const orbit = {
@@ -571,6 +581,7 @@ window.PATH_VIEWER3D = (function () {
       explorerMesh = null;
       playerAvatar = null;
       playerShadowHalo = null;
+      playerShadowMats = [];
       selectionRing = null;
       visitedSet = new Set();
       minimapFullCache = null;
@@ -787,6 +798,8 @@ window.PATH_VIEWER3D = (function () {
       fpv.freeActive = false;
       tpvInitialized = false;
       syncFpvFromProgress();
+      avatarYaw = fpv.yaw;
+      targetAvatarYaw = fpv.yaw;
     }
 
     function syncFpvFromProgress() {
@@ -794,6 +807,8 @@ window.PATH_VIEWER3D = (function () {
         const pose = samplePathPose(pathWaypoints, progress);
         fpv.pos.set(pose.x, 0.72, pose.z);
         fpv.yaw = Math.atan2(-pose.dx, -pose.dz);
+        avatarYaw = fpv.yaw;
+        targetAvatarYaw = fpv.yaw;
         if (explorerMesh) {
           explorerMesh.position.set(pose.x, 0.42, pose.z);
         }
@@ -802,6 +817,8 @@ window.PATH_VIEWER3D = (function () {
         const w = cellToWorld(currentScene.start.r, currentScene.start.c, currentScene.rows, currentScene.cols, currentScene.geometry);
         fpv.pos.set(w.x, 0.72, w.z);
         fpv.yaw = 0;
+        avatarYaw = 0;
+        targetAvatarYaw = 0;
         explorerLight.position.set(w.x, 1.35, w.z);
       }
     }
@@ -1311,12 +1328,26 @@ window.PATH_VIEWER3D = (function () {
         roughness: 0.1,
       });
       const visorMesh = new THREE.Mesh(visorGeo, visorMat);
-      visorMesh.scale.set(1.32, 0.52, 0.55);
-      visorMesh.position.set(0, 0.33, -0.17);
+      visorMesh.scale.set(1.35, 0.48, 0.68);
+      visorMesh.position.set(0, 0.36, -0.20);
       playerAvatar.add(visorMesh);
+
+      const noseGeo = new THREE.ConeGeometry(0.10, 0.24, 20);
+      const noseMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xfacc15,
+        emissiveIntensity: 1.05,
+        roughness: 0.18,
+      });
+      const noseMesh = new THREE.Mesh(noseGeo, noseMat);
+      noseMesh.rotation.x = -Math.PI / 2;
+      noseMesh.position.set(0, 0.36, -0.28);
+      playerAvatar.add(noseMesh);
+
       playerAvatar.visible = false;
       worldGroup.add(playerAvatar);
 
+      playerShadowHalo = new THREE.Group();
       const shadowHaloGeo = new THREE.RingGeometry(0.2, 0.33, 28);
       const shadowHaloMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
@@ -1324,8 +1355,24 @@ window.PATH_VIEWER3D = (function () {
         transparent: true,
         opacity: 0.52,
       });
-      playerShadowHalo = new THREE.Mesh(shadowHaloGeo, shadowHaloMat);
-      playerShadowHalo.rotation.x = -Math.PI / 2;
+      const shadowRingMesh = new THREE.Mesh(shadowHaloGeo, shadowHaloMat);
+      shadowRingMesh.rotation.x = -Math.PI / 2;
+      playerShadowHalo.add(shadowRingMesh);
+
+      const ptrGeo = new THREE.ConeGeometry(0.11, 0.20, 3);
+      const ptrMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const ptrMesh = new THREE.Mesh(ptrGeo, ptrMat);
+      ptrMesh.rotation.x = -Math.PI / 2;
+      ptrMesh.scale.set(1, 1, 0.08);
+      ptrMesh.position.set(0, 0.004, -0.42);
+      playerShadowHalo.add(ptrMesh);
+
+      playerShadowMats = [shadowHaloMat, ptrMat];
       playerShadowHalo.position.y = 0.035;
       playerShadowHalo.visible = false;
       worldGroup.add(playerShadowHalo);
@@ -1439,6 +1486,8 @@ window.PATH_VIEWER3D = (function () {
         } else {
           fpv.yaw = 0;
         }
+        avatarYaw = fpv.yaw;
+        targetAvatarYaw = fpv.yaw;
         explorerLight.position.set(fpv.pos.x, 1.35, fpv.pos.z);
       }
       if (cb.onPlayState) cb.onPlayState(false);
@@ -1631,6 +1680,7 @@ window.PATH_VIEWER3D = (function () {
           const len = Math.hypot(mx, mz);
           if (len > 0) {
             fpv.freeActive = true;
+            targetAvatarYaw = Math.atan2(-mx, -mz);
             const colRad = currentScene.geometry === 'hex' ? 0.19 : 0.23;
             const targetX = fpv.pos.x + (mx / len) * moveSpd;
             const targetZ = fpv.pos.z + (mz / len) * moveSpd;
@@ -1656,20 +1706,25 @@ window.PATH_VIEWER3D = (function () {
       }
       const showAvatar = cameraMode === 'game' && gamePerspective === 'tpv';
       const yawTotal = fpv.yaw + fpv.yawOffset;
+      const avatarAlpha = dt > 0 ? (1 - Math.exp(-dt * 16)) : 1;
+      avatarYaw = stepAngleToward(avatarYaw, targetAvatarYaw, avatarAlpha);
       if (playerAvatar) {
         playerAvatar.visible = showAvatar;
         if (showAvatar) {
           playerAvatar.position.set(fpv.pos.x, playerY, fpv.pos.z);
-          playerAvatar.rotation.y = yawTotal;
+          playerAvatar.rotation.y = avatarYaw;
         }
       }
       if (playerShadowHalo) {
         playerShadowHalo.visible = showAvatar;
         if (showAvatar) {
           playerShadowHalo.position.set(fpv.pos.x, 0.035, fpv.pos.z);
+          playerShadowHalo.rotation.y = avatarYaw;
           const sc = Math.max(0.55, 1 - playerY * 0.22);
-          playerShadowHalo.scale.set(sc, sc, 1);
-          playerShadowHalo.material.opacity = Math.max(0.18, 0.52 - playerY * 0.14);
+          playerShadowHalo.scale.set(sc, 1, sc);
+          const fade = Math.max(0.18, 0.52 - playerY * 0.14);
+          if (playerShadowMats[0]) playerShadowMats[0].opacity = fade;
+          if (playerShadowMats[1]) playerShadowMats[1].opacity = Math.min(1, fade * 1.6);
         }
       }
 
@@ -1687,8 +1742,8 @@ window.PATH_VIEWER3D = (function () {
         );
         camera.lookAt(orbit.curTarget);
       } else if (cameraMode === 'game' && gamePerspective === 'tpv') {
-        const elev = Math.max(-0.32, Math.min(1.55, 0.64 - fpv.pitchOffset));
-        const overheadBlend = Math.max(0, Math.min(1, (elev - 0.9) / 0.65));
+        const elev = Math.max(-0.32, Math.min(Math.PI * 0.5, 0.64 - fpv.pitchOffset));
+        const overheadBlend = Math.max(0, Math.min(1, (elev - 0.9) / (Math.PI * 0.5 - 0.9)));
         const idealDist = 2.45 - overheadBlend * 0.40;
         const pivotY = playerY + 0.58;
         const ray = computeTpvCameraRay(
@@ -1706,6 +1761,7 @@ window.PATH_VIEWER3D = (function () {
         if (!tpvInitialized || dt <= 0) {
           tpvCurT = ray.t;
           tpvCurY = targetCamY;
+          tpvInitialized = true;
         } else {
           if (ray.t < tpvCurT) {
             tpvCurT += (ray.t - tpvCurT) * (1 - Math.exp(-dt * 26));
@@ -1724,23 +1780,18 @@ window.PATH_VIEWER3D = (function () {
         const camX = fpv.pos.x + ray.dx * tpvCurT;
         const camY = Math.max(0.22, tpvCurY);
         const camZ = fpv.pos.z + ray.dz * tpvCurT;
-        camera.position.set(camX, camY, camZ);
 
-        const lead = 0.42 * Math.max(0.04, Math.cos(elev));
+        // Gimbal-free YXZ orientation from unlagged yaw-plane geometry (zero flip/spin at 90 deg overhead)
+        const horizDist = idealDist * Math.max(0, Math.cos(elev)) * tpvCurT;
+        const lead = 0.42 * Math.max(0, Math.cos(elev));
+        const horizSpan = horizDist + lead;
         const vertLead = (1 - overheadBlend) * Math.sin(Math.max(-0.45, Math.min(0.65, fpv.pitchOffset))) * 0.34;
-        const targetLookX = fpv.pos.x - Math.sin(yawTotal) * lead;
-        const targetLookY = pivotY + vertLead;
-        const targetLookZ = fpv.pos.z - Math.cos(yawTotal) * lead;
-        if (!tpvInitialized || dt <= 0) {
-          tpvLookPos.set(targetLookX, targetLookY, targetLookZ);
-          tpvInitialized = true;
-        } else {
-          const lookSmooth = 1 - Math.exp(-dt * 20);
-          tpvLookPos.x += (targetLookX - tpvLookPos.x) * lookSmooth;
-          tpvLookPos.y += (targetLookY - tpvLookPos.y) * lookSmooth;
-          tpvLookPos.z += (targetLookZ - tpvLookPos.z) * lookSmooth;
-        }
-        camera.lookAt(tpvLookPos);
+        const vertSpan = (pivotY + vertLead) - camY;
+        const tpvPitch = Math.max(-Math.PI * 0.5, Math.min(0.85, Math.atan2(vertSpan, Math.max(0, horizSpan))));
+
+        camera.position.set(camX, camY, camZ);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(tpvPitch, yawTotal, 0, 'YXZ');
       } else {
         const isMoving = (cameraMode === 'tour' && playing)
           || (cameraMode === 'game' && !goalTriggered && playerGrounded && fpv.freeActive && keysDown.size > 0);
@@ -1748,12 +1799,8 @@ window.PATH_VIEWER3D = (function () {
         const eyeY = fpv.pos.y + (cameraMode === 'game' ? playerY : 0) + bob;
         const pitch = Math.max(-1.15, Math.min(1.50, -0.05 + fpv.pitchOffset));
         camera.position.set(fpv.pos.x, eyeY, fpv.pos.z);
-        const lookDist = 3.6;
-        camera.lookAt(
-          fpv.pos.x - Math.sin(yawTotal) * Math.cos(pitch) * lookDist,
-          eyeY + Math.sin(pitch) * lookDist,
-          fpv.pos.z - Math.cos(yawTotal) * Math.cos(pitch) * lookDist
-        );
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(pitch, yawTotal, 0, 'YXZ');
       }
 
       drawMinimap();
@@ -1975,5 +2022,6 @@ window.PATH_VIEWER3D = (function () {
     resolveWallCollisions,
     clampPitchForMode,
     computeTpvCameraRay,
+    stepAngleToward,
   };
 })();
