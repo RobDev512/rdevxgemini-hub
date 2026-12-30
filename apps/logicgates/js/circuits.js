@@ -29,7 +29,13 @@ window.LOGIC_CIRCUITS = (function () {
     T_FF: { type: 'T_FF', label: 'T-FF', name: 'Flip-Flop T (flanco ↑)', category: 'seq', inputs: ['T', 'CLK'], outputs: ['Q', '¬Q'], width: 112, height: 84 },
     COUNTER4: { type: 'COUNTER4', label: 'CNT4', name: 'Contador Binario 4 bits', category: 'seq', inputs: ['CLK', 'RST'], outputs: ['8', '4', '2', '1'], width: 124, height: 146 },
     LED: { type: 'LED', label: 'LED', name: 'Salida LED', category: 'out', inputs: ['D'], outputs: [], width: 92, height: 68 },
+    LED_RGB: { type: 'LED_RGB', label: 'RGB', name: 'LED RGB (R, G, B)', category: 'out', inputs: ['R', 'G', 'B'], outputs: [], width: 108, height: 88 },
+    LED_BAR: { type: 'LED_BAR', label: 'BAR8', name: 'Barra de 8 LEDs (Byte)', category: 'out', inputs: ['7', '6', '5', '4', '3', '2', '1', '0'], outputs: [], width: 112, height: 214 },
     SEVEN_SEG: { type: 'SEVEN_SEG', label: '7-SEG', name: 'Display 7 Segmentos', category: 'out', inputs: ['8', '4', '2', '1'], outputs: [], width: 120, height: 146 },
+    SEVEN_SEG_RGB: { type: 'SEVEN_SEG_RGB', label: '7-RGB', name: 'Display 7-Seg RGB (Hex + R,G,B)', category: 'out', inputs: ['8', '4', '2', '1', 'R', 'G', 'B'], outputs: [], width: 128, height: 196 },
+    LED_MATRIX: { type: 'LED_MATRIX', label: 'MTX4', name: 'Matriz LED 4×4 (Filas + Cols)', category: 'out', inputs: ['R0', 'R1', 'R2', 'R3', 'C0', 'C1', 'C2', 'C3'], outputs: [], width: 148, height: 214 },
+    BUZZER: { type: 'BUZZER', label: 'BUZ', name: 'Zumbador / Buzzer Activo', category: 'out', inputs: ['IN'], outputs: [], width: 102, height: 74 },
+    PROBE: { type: 'PROBE', label: 'H/L', name: 'Sonda Lógica (HIGH / LOW)', category: 'out', inputs: ['IN'], outputs: [], width: 96, height: 64 },
   };
 
   function buildQuadDip14(type, code, gateKind, mode) {
@@ -446,6 +452,22 @@ window.LOGIC_CIRCUITS = (function () {
       hex: val.toString(16).toUpperCase(),
       segments: HEX_SEGMENTS[val] || HEX_SEGMENTS[0],
     };
+  }
+
+  const RGB_TABLE = {
+    0: { hex: '#1e293b', glow: null, label: 'OFF', on: false },
+    1: { hex: '#3b82f6', glow: 'rgba(59, 130, 246, 0.82)', label: 'Azul', on: true },
+    2: { hex: '#22c55e', glow: 'rgba(34, 197, 94, 0.82)', label: 'Verde', on: true },
+    3: { hex: '#22d3ee', glow: 'rgba(34, 211, 238, 0.82)', label: 'Cian', on: true },
+    4: { hex: '#ef4444', glow: 'rgba(239, 68, 68, 0.82)', label: 'Rojo', on: true },
+    5: { hex: '#e879f9', glow: 'rgba(232, 121, 249, 0.82)', label: 'Magenta', on: true },
+    6: { hex: '#facc15', glow: 'rgba(250, 204, 21, 0.82)', label: 'Amarillo', on: true },
+    7: { hex: '#f8fafc', glow: 'rgba(248, 250, 252, 0.82)', label: 'Blanco', on: true },
+  };
+
+  function decodeRgbChannels(r, g, b) {
+    const code = ((r ? 1 : 0) << 2) | ((g ? 1 : 0) << 1) | (b ? 1 : 0);
+    return RGB_TABLE[code] || RGB_TABLE[0];
   }
 
   function evalGate(type, ins) {
@@ -1338,6 +1360,176 @@ window.LOGIC_CIRCUITS = (function () {
         { id: 'tl5', from: 'u7404', fromPin: 0, to: 'led_inv', toPin: 0, color: 'rose' },
       ],
     },
+    alu_4bit_demo: {
+      id: 'alu_4bit_demo',
+      name: 'ALU de 4 bits (Sumador + Flags)',
+      desc: '4× FULL_ADD encadenados con suma Hex, Carry y indicador Zero',
+      cpuGallery: true,
+      nodes: [
+        { id: 'a3', type: 'INPUT', label: 'A3', x: 60, y: 60, value: 0 },
+        { id: 'a2', type: 'INPUT', label: 'A2', x: 60, y: 156, value: 1 },
+        { id: 'a1', type: 'INPUT', label: 'A1', x: 60, y: 252, value: 0 },
+        { id: 'a0', type: 'INPUT', label: 'A0', x: 60, y: 348, value: 1 },
+        { id: 'b3', type: 'INPUT', label: 'B3', x: 60, y: 456, value: 0 },
+        { id: 'b2', type: 'INPUT', label: 'B2', x: 60, y: 552, value: 0 },
+        { id: 'b1', type: 'INPUT', label: 'B1', x: 60, y: 648, value: 1 },
+        { id: 'b0', type: 'INPUT', label: 'B0', x: 60, y: 744, value: 1 },
+        { id: 'fa0', type: 'IC', chipId: 'ic_full_adder', label: 'FA0', x: 324, y: 612 },
+        { id: 'fa1', type: 'IC', chipId: 'ic_full_adder', label: 'FA1', x: 540, y: 444 },
+        { id: 'fa2', type: 'IC', chipId: 'ic_full_adder', label: 'FA2', x: 756, y: 276 },
+        { id: 'fa3', type: 'IC', chipId: 'ic_full_adder', label: 'FA3', x: 972, y: 108 },
+        { id: 'hex_sum', type: 'SEVEN_SEG', label: 'SUMA', x: 1236, y: 168 },
+        { id: 'led_cout', type: 'LED', label: 'Carry', x: 1248, y: 60, color: '#ef4444' },
+        { id: 'bar_sum', type: 'LED_BAR', label: 'BUS 4b', x: 1236, y: 360 },
+        { id: 'prb_lsb', type: 'PROBE', label: 'Impar', x: 1248, y: 624 },
+      ],
+      wires: [
+        { id: 'al1', from: 'a0', fromPin: 0, to: 'fa0', toPin: 0, color: '#22d3ee' },
+        { id: 'al2', from: 'b0', fromPin: 0, to: 'fa0', toPin: 1, color: '#38bdf8' },
+        { id: 'al3', from: 'a1', fromPin: 0, to: 'fa1', toPin: 0, color: '#34d399' },
+        { id: 'al4', from: 'b1', fromPin: 0, to: 'fa1', toPin: 1, color: '#10b981' },
+        { id: 'al5', from: 'fa0', fromPin: 1, to: 'fa1', toPin: 2, color: '#fbbf24' },
+        { id: 'al6', from: 'a2', fromPin: 0, to: 'fa2', toPin: 0, color: '#a78bfa' },
+        { id: 'al7', from: 'b2', fromPin: 0, to: 'fa2', toPin: 1, color: '#8b5cf6' },
+        { id: 'al8', from: 'fa1', fromPin: 1, to: 'fa2', toPin: 2, color: '#fbbf24' },
+        { id: 'al9', from: 'a3', fromPin: 0, to: 'fa3', toPin: 0, color: '#fb7185' },
+        { id: 'al10', from: 'b3', fromPin: 0, to: 'fa3', toPin: 1, color: '#f43f5e' },
+        { id: 'al11', from: 'fa2', fromPin: 1, to: 'fa3', toPin: 2, color: '#fbbf24' },
+        { id: 'al12', from: 'fa3', fromPin: 1, to: 'led_cout', toPin: 0, color: '#ef4444' },
+        { id: 'al13', from: 'fa3', fromPin: 0, to: 'hex_sum', toPin: 0, color: '#fb7185' },
+        { id: 'al14', from: 'fa2', fromPin: 0, to: 'hex_sum', toPin: 1, color: '#a78bfa' },
+        { id: 'al15', from: 'fa1', fromPin: 0, to: 'hex_sum', toPin: 2, color: '#34d399' },
+        { id: 'al16', from: 'fa0', fromPin: 0, to: 'hex_sum', toPin: 3, color: '#22d3ee' },
+        { id: 'al17', from: 'fa3', fromPin: 0, to: 'bar_sum', toPin: 4, color: '#fb7185' },
+        { id: 'al18', from: 'fa2', fromPin: 0, to: 'bar_sum', toPin: 5, color: '#a78bfa' },
+        { id: 'al19', from: 'fa1', fromPin: 0, to: 'bar_sum', toPin: 6, color: '#34d399' },
+        { id: 'al20', from: 'fa0', fromPin: 0, to: 'bar_sum', toPin: 7, color: '#22d3ee' },
+        { id: 'al21', from: 'fa0', fromPin: 0, to: 'prb_lsb', toPin: 0, color: '#22d3ee' },
+      ],
+    },
+    cpu_4bit_mini: {
+      id: 'cpu_4bit_mini',
+      name: 'Mini-CPU de 4 bits (PC + ALU + Bus)',
+      desc: 'Contador de Programa (CNT4) sumado con operando hacia Bus Hex y LED RGB',
+      cpuGallery: true,
+      nodes: [
+        { id: 'cpu_clk', type: 'CLOCK', label: 'CLK', x: 60, y: 84 },
+        { id: 'cpu_rst', type: 'BUTTON', label: 'RST', x: 60, y: 192, value: 0 },
+        { id: 'cpu_op1', type: 'INPUT', label: 'OP1', x: 60, y: 312, value: 0 },
+        { id: 'cpu_op0', type: 'INPUT', label: 'OP0', x: 60, y: 408, value: 1 },
+        { id: 'cpu_pc', type: 'COUNTER4', label: 'PC 4b', x: 252, y: 84 },
+        { id: 'cpu_ha', type: 'IC', chipId: 'ic_half_adder', label: 'ALU_L', x: 504, y: 276 },
+        { id: 'cpu_fa', type: 'IC', chipId: 'ic_full_adder', label: 'ALU_H', x: 744, y: 168 },
+        { id: 'cpu_hex', type: 'SEVEN_SEG', label: 'BUS', x: 1008, y: 72 },
+        { id: 'cpu_rgb', type: 'LED_RGB', label: 'FLAGS', x: 1008, y: 264 },
+        { id: 'cpu_bar', type: 'LED_BAR', label: 'PC/ALU', x: 1008, y: 408 },
+      ],
+      wires: [
+        { id: 'cp_w1', from: 'cpu_clk', fromPin: 0, to: 'cpu_pc', toPin: 0, color: '#fbbf24' },
+        { id: 'cp_w2', from: 'cpu_rst', fromPin: 0, to: 'cpu_pc', toPin: 1, color: '#fb7185' },
+        { id: 'cp_w3', from: 'cpu_pc', fromPin: 3, to: 'cpu_ha', toPin: 0, color: '#22d3ee' },
+        { id: 'cp_w4', from: 'cpu_op0', fromPin: 0, to: 'cpu_ha', toPin: 1, color: '#34d399' },
+        { id: 'cp_w5', from: 'cpu_pc', fromPin: 2, to: 'cpu_fa', toPin: 0, color: '#a78bfa' },
+        { id: 'cp_w6', from: 'cpu_op1', fromPin: 0, to: 'cpu_fa', toPin: 1, color: '#38bdf8' },
+        { id: 'cp_w7', from: 'cpu_ha', fromPin: 1, to: 'cpu_fa', toPin: 2, color: '#fbbf24' },
+        { id: 'cp_w8', from: 'cpu_pc', fromPin: 0, to: 'cpu_hex', toPin: 0, color: '#fb7185' },
+        { id: 'cp_w9', from: 'cpu_fa', fromPin: 1, to: 'cpu_hex', toPin: 1, color: '#fbbf24' },
+        { id: 'cp_w10', from: 'cpu_fa', fromPin: 0, to: 'cpu_hex', toPin: 2, color: '#a78bfa' },
+        { id: 'cp_w11', from: 'cpu_ha', fromPin: 0, to: 'cpu_hex', toPin: 3, color: '#22d3ee' },
+        { id: 'cp_w12', from: 'cpu_fa', fromPin: 1, to: 'cpu_rgb', toPin: 0, color: '#ef4444' },
+        { id: 'cp_w13', from: 'cpu_fa', fromPin: 0, to: 'cpu_rgb', toPin: 1, color: '#22c55e' },
+        { id: 'cp_w14', from: 'cpu_ha', fromPin: 0, to: 'cpu_rgb', toPin: 2, color: '#3b82f6' },
+        { id: 'cp_w15', from: 'cpu_pc', fromPin: 0, to: 'cpu_bar', toPin: 0, color: '#fb7185' },
+        { id: 'cp_w16', from: 'cpu_pc', fromPin: 1, to: 'cpu_bar', toPin: 1, color: '#f97316' },
+        { id: 'cp_w17', from: 'cpu_pc', fromPin: 2, to: 'cpu_bar', toPin: 2, color: '#fbbf24' },
+        { id: 'cp_w18', from: 'cpu_pc', fromPin: 3, to: 'cpu_bar', toPin: 3, color: '#34d399' },
+        { id: 'cp_w19', from: 'cpu_fa', fromPin: 1, to: 'cpu_bar', toPin: 5, color: '#fbbf24' },
+        { id: 'cp_w20', from: 'cpu_fa', fromPin: 0, to: 'cpu_bar', toPin: 6, color: '#a78bfa' },
+        { id: 'cp_w21', from: 'cpu_ha', fromPin: 0, to: 'cpu_bar', toPin: 7, color: '#22d3ee' },
+      ],
+    },
+    register_4bit_demo: {
+      id: 'register_4bit_demo',
+      name: 'Registro de 4 bits (4× D-FF)',
+      desc: 'Almacena un nibble binario al pulsar CARGAR y lo muestra en 7-Seg y Barra',
+      cpuGallery: true,
+      nodes: [
+        { id: 'rd3', type: 'INPUT', label: 'D3', x: 60, y: 48, value: 1, hotkey: '1' },
+        { id: 'rd2', type: 'INPUT', label: 'D2', x: 60, y: 156, value: 0, hotkey: '2' },
+        { id: 'rd1', type: 'INPUT', label: 'D1', x: 60, y: 264, value: 1, hotkey: '3' },
+        { id: 'rd0', type: 'INPUT', label: 'D0', x: 60, y: 372, value: 0, hotkey: '4' },
+        { id: 'rclk', type: 'BUTTON', label: 'CARGAR', x: 60, y: 492, value: 0, hotkey: 'C' },
+        { id: 'dff3', type: 'D_FF', label: 'Q3', x: 348, y: 48 },
+        { id: 'dff2', type: 'D_FF', label: 'Q2', x: 348, y: 168 },
+        { id: 'dff1', type: 'D_FF', label: 'Q1', x: 348, y: 288 },
+        { id: 'dff0', type: 'D_FF', label: 'Q0', x: 348, y: 408 },
+        { id: 'rhex', type: 'SEVEN_SEG', label: 'REG', x: 636, y: 84 },
+        { id: 'rbar', type: 'LED_BAR', label: 'BITS', x: 636, y: 288 },
+      ],
+      wires: [
+        { id: 'rg1', from: 'rd3', fromPin: 0, to: 'dff3', toPin: 0, color: '#fb7185' },
+        { id: 'rg2', from: 'rd2', fromPin: 0, to: 'dff2', toPin: 0, color: '#a78bfa' },
+        { id: 'rg3', from: 'rd1', fromPin: 0, to: 'dff1', toPin: 0, color: '#34d399' },
+        { id: 'rg4', from: 'rd0', fromPin: 0, to: 'dff0', toPin: 0, color: '#22d3ee' },
+        { id: 'rg5', from: 'rclk', fromPin: 0, to: 'dff3', toPin: 1, color: '#fbbf24' },
+        { id: 'rg6', from: 'rclk', fromPin: 0, to: 'dff2', toPin: 1, color: '#fbbf24' },
+        { id: 'rg7', from: 'rclk', fromPin: 0, to: 'dff1', toPin: 1, color: '#fbbf24' },
+        { id: 'rg8', from: 'rclk', fromPin: 0, to: 'dff0', toPin: 1, color: '#fbbf24' },
+        { id: 'rg9', from: 'dff3', fromPin: 0, to: 'rhex', toPin: 0, color: '#fb7185' },
+        { id: 'rg10', from: 'dff2', fromPin: 0, to: 'rhex', toPin: 1, color: '#a78bfa' },
+        { id: 'rg11', from: 'dff1', fromPin: 0, to: 'rhex', toPin: 2, color: '#34d399' },
+        { id: 'rg12', from: 'dff0', fromPin: 0, to: 'rhex', toPin: 3, color: '#22d3ee' },
+        { id: 'rg13', from: 'dff3', fromPin: 0, to: 'rbar', toPin: 4, color: '#fb7185' },
+        { id: 'rg14', from: 'dff2', fromPin: 0, to: 'rbar', toPin: 5, color: '#a78bfa' },
+        { id: 'rg15', from: 'dff1', fromPin: 0, to: 'rbar', toPin: 6, color: '#34d399' },
+        { id: 'rg16', from: 'dff0', fromPin: 0, to: 'rbar', toPin: 7, color: '#22d3ee' },
+      ],
+    },
+    rgb_outputs_demo: {
+      id: 'rgb_outputs_demo',
+      name: 'Salidas Avanzadas (RGB, Matriz, Buzzer)',
+      desc: 'Prueba LED RGB, Display 7-Seg RGB, Matriz 4×4, Barra 8 LEDs, Sonda y Buzzer',
+      cpuGallery: true,
+      nodes: [
+        { id: 'sr', type: 'INPUT', label: 'R', x: 60, y: 60, value: 1, hotkey: 'R' },
+        { id: 'sg', type: 'INPUT', label: 'G', x: 60, y: 156, value: 0, hotkey: 'G' },
+        { id: 'sb', type: 'INPUT', label: 'B', x: 60, y: 252, value: 1, hotkey: 'B' },
+        { id: 'sclk', type: 'CLOCK', label: 'CLK', x: 60, y: 360 },
+        { id: 'scnt', type: 'COUNTER4', label: 'HEX', x: 264, y: 300 },
+        { id: 'o_rgb', type: 'LED_RGB', label: 'RGB', x: 528, y: 48 },
+        { id: 'o_srgb', type: 'SEVEN_SEG_RGB', label: '7-RGB', x: 528, y: 180 },
+        { id: 'o_mtx', type: 'LED_MATRIX', label: 'MTX 4x4', x: 528, y: 420 },
+        { id: 'o_bar', type: 'LED_BAR', label: 'BAR8', x: 792, y: 192 },
+        { id: 'o_prb', type: 'PROBE', label: 'SONDA', x: 792, y: 48 },
+        { id: 'o_buz', type: 'BUZZER', label: 'BEEP', x: 792, y: 456 },
+      ],
+      wires: [
+        { id: 'ro1', from: 'sclk', fromPin: 0, to: 'scnt', toPin: 0, color: '#fbbf24' },
+        { id: 'ro2', from: 'sr', fromPin: 0, to: 'o_rgb', toPin: 0, color: '#ef4444' },
+        { id: 'ro3', from: 'sg', fromPin: 0, to: 'o_rgb', toPin: 1, color: '#22c55e' },
+        { id: 'ro4', from: 'sb', fromPin: 0, to: 'o_rgb', toPin: 2, color: '#3b82f6' },
+        { id: 'ro5', from: 'scnt', fromPin: 0, to: 'o_srgb', toPin: 0, color: '#fb7185' },
+        { id: 'ro6', from: 'scnt', fromPin: 1, to: 'o_srgb', toPin: 1, color: '#a78bfa' },
+        { id: 'ro7', from: 'scnt', fromPin: 2, to: 'o_srgb', toPin: 2, color: '#34d399' },
+        { id: 'ro8', from: 'scnt', fromPin: 3, to: 'o_srgb', toPin: 3, color: '#22d3ee' },
+        { id: 'ro9', from: 'sr', fromPin: 0, to: 'o_srgb', toPin: 4, color: '#ef4444' },
+        { id: 'ro10', from: 'sg', fromPin: 0, to: 'o_srgb', toPin: 5, color: '#22c55e' },
+        { id: 'ro11', from: 'sb', fromPin: 0, to: 'o_srgb', toPin: 6, color: '#3b82f6' },
+        { id: 'ro12', from: 'sr', fromPin: 0, to: 'o_mtx', toPin: 0, color: '#ef4444' },
+        { id: 'ro13', from: 'sg', fromPin: 0, to: 'o_mtx', toPin: 1, color: '#22c55e' },
+        { id: 'ro14', from: 'sb', fromPin: 0, to: 'o_mtx', toPin: 2, color: '#3b82f6' },
+        { id: 'ro15', from: 'scnt', fromPin: 0, to: 'o_mtx', toPin: 4, color: '#fb7185' },
+        { id: 'ro16', from: 'scnt', fromPin: 1, to: 'o_mtx', toPin: 5, color: '#a78bfa' },
+        { id: 'ro17', from: 'scnt', fromPin: 2, to: 'o_mtx', toPin: 6, color: '#34d399' },
+        { id: 'ro18', from: 'scnt', fromPin: 3, to: 'o_mtx', toPin: 7, color: '#22d3ee' },
+        { id: 'ro19', from: 'scnt', fromPin: 0, to: 'o_bar', toPin: 4, color: '#fb7185' },
+        { id: 'ro20', from: 'scnt', fromPin: 1, to: 'o_bar', toPin: 5, color: '#a78bfa' },
+        { id: 'ro21', from: 'scnt', fromPin: 2, to: 'o_bar', toPin: 6, color: '#34d399' },
+        { id: 'ro22', from: 'scnt', fromPin: 3, to: 'o_bar', toPin: 7, color: '#22d3ee' },
+        { id: 'ro23', from: 'sr', fromPin: 0, to: 'o_prb', toPin: 0, color: '#ef4444' },
+        { id: 'ro24', from: 'scnt', fromPin: 0, to: 'o_buz', toPin: 0, color: '#fbbf24' },
+      ],
+    },
   };
 
   const SIDE_ORDER = ['right', 'bottom', 'left', 'top'];
@@ -1735,6 +1927,125 @@ window.LOGIC_CIRCUITS = (function () {
     return best ? best.pts : simplifyRoutePts([rP1, { x: s1x, y: rP1.y }, { x: s1x, y: rP2.y }, rP2]);
   }
 
+  function computeWireBridgePath(pts, allWireInfos, netKey, hasJunction, cornerR, bridgeR) {
+    if (!pts || pts.length < 2) return '';
+    const cR = cornerR == null ? 8 : cornerR;
+    const bR = bridgeR == null ? 7 : bridgeR;
+    const radii = new Array(pts.length).fill(0);
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      if (hasJunction && hasJunction(pts[i].x, pts[i].y, netKey)) {
+        radii[i] = 0;
+        continue;
+      }
+      const len1 = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      const len2 = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      radii[i] = (len1 < 0.5 || len2 < 0.5) ? 0 : Math.min(cR, len1 / 2, len2 / 2);
+    }
+
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 0.5) continue;
+
+      const ux = dx / segLen;
+      const uy = dy / segLen;
+      const startOff = i > 0 ? radii[i] : 0;
+      const endOff = i + 1 < pts.length - 1 ? radii[i + 1] : 0;
+      const sx = a.x + ux * startOff;
+      const sy = a.y + uy * startOff;
+      const ex = b.x - ux * endOff;
+      const ey = b.y - uy * endOff;
+
+      if (Math.abs(dy) < 1 && allWireInfos && allWireInfos.length) {
+        const yH = a.y;
+        const segMinX = Math.min(sx, ex);
+        const segMaxX = Math.max(sx, ex);
+        const crossings = [];
+
+        allWireInfos.forEach((other) => {
+          if (other.netKey === netKey || !other.pts) return;
+          const op = other.pts;
+          for (let j = 0; j < op.length - 1; j += 1) {
+            const c = op[j];
+            const f = op[j + 1];
+            if (Math.abs(c.x - f.x) >= 1) continue;
+            const xV = c.x;
+            const yMin = Math.min(c.y, f.y);
+            const yMax = Math.max(c.y, f.y);
+            if (xV > segMinX + 4 && xV < segMaxX - 4 && yH > yMin + 1 && yH < yMax - 1) {
+              crossings.push(xV);
+            }
+          }
+        });
+
+        crossings.sort((p, q) => p - q);
+        const dedup = [];
+        crossings.forEach((xc) => {
+          if (!dedup.length || Math.abs(xc - dedup[dedup.length - 1]) > 1.5) {
+            dedup.push(xc);
+          }
+        });
+
+        // Group closely spaced parallel vertical wires into a single wide bridge cluster
+        const clusters = [];
+        dedup.forEach((xc) => {
+          if (!clusters.length || xc - clusters[clusters.length - 1].max > bR * 2 + 2) {
+            clusters.push({ min: xc, max: xc });
+          } else {
+            clusters[clusters.length - 1].max = xc;
+          }
+        });
+
+        const dir = ex >= sx ? 1 : -1;
+        if (dir < 0) clusters.reverse();
+
+        let lastFoot = dir > 0 ? segMinX : segMaxX;
+        clusters.forEach((cl) => {
+          const availLeft = dir > 0 ? cl.min - lastFoot - 1 : cl.min - segMinX - 1;
+          const availRight = dir > 0 ? segMaxX - cl.max - 1 : lastFoot - cl.max - 1;
+          const r = Math.min(bR, Math.floor(Math.min(availLeft, availRight)));
+          if (r < 3.5) return;
+
+          if (cl.max - cl.min < 1.5) {
+            const xc = (cl.min + cl.max) / 2;
+            if (dir > 0) {
+              d += ` L ${(xc - r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${(xc + r).toFixed(1)} ${yH.toFixed(1)}`;
+              lastFoot = xc + r;
+            } else {
+              d += ` L ${(xc + r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${(xc - r).toFixed(1)} ${yH.toFixed(1)}`;
+              lastFoot = xc - r;
+            }
+          } else if (dir > 0) {
+            d += ` L ${(cl.min - r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 1 ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 1 ${(cl.max + r).toFixed(1)} ${yH.toFixed(1)}`;
+            lastFoot = cl.max + r;
+          } else {
+            d += ` L ${(cl.max + r).toFixed(1)} ${yH.toFixed(1)} A ${r} ${r} 0 0 0 ${cl.max.toFixed(1)} ${(yH - r).toFixed(1)} L ${cl.min.toFixed(1)} ${(yH - r).toFixed(1)} A ${r} ${r} 0 0 0 ${(cl.min - r).toFixed(1)} ${yH.toFixed(1)}`;
+            lastFoot = cl.min - r;
+          }
+        });
+      }
+
+      d += ` L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+
+      if (i + 1 < pts.length - 1 && radii[i + 1] > 0.5) {
+        const nextPt = pts[i + 2];
+        const nvx = nextPt.x - b.x;
+        const nvy = nextPt.y - b.y;
+        const nlen = Math.hypot(nvx, nvy);
+        if (nlen >= 0.5) {
+          const nsx = b.x + (nvx / nlen) * radii[i + 1];
+          const nsy = b.y + (nvy / nlen) * radii[i + 1];
+          d += ` Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${nsx.toFixed(1)} ${nsy.toFixed(1)}`;
+        }
+      }
+    }
+    return d;
+  }
+
   return {
     NODE_TYPES,
     DEFAULT_CHIPS,
@@ -1743,6 +2054,7 @@ window.LOGIC_CIRCUITS = (function () {
     getNodeDef,
     packageCircuitAsChip,
     decodeSevenSeg,
+    decodeRgbChannels,
     evaluateCircuit,
     computeTruthTable,
     computeKarnaughMap,
@@ -1751,5 +2063,6 @@ window.LOGIC_CIRCUITS = (function () {
     getPinCoords,
     getPinSide,
     routeOrthogonalWire,
+    computeWireBridgePath,
   };
 })();

@@ -1252,6 +1252,257 @@ select {
   font-weight: 700;
 }
 
+/* =========================================================================
+   v2.0 · LAYOUT MÓVIL, NUEVAS SALIDAS, SELECTOR RGB LIBRE Y HOTKEYS
+   ========================================================================= */
+.custom-dropdown-section-cpu {
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(51, 65, 85, 0.72);
+  color: #34d399;
+}
+
+.toolbar-section { order: 1; }
+.palette-section { order: 2; }
+.stage-main { order: 3; }
+
+.rgb-picker-swatch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: conic-gradient(#ef4444, #facc15, #22c55e, #22d3ee, #3b82f6, #e879f9, #ef4444);
+  border: 2px solid rgba(15, 23, 42, 0.95);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.55);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+.rgb-picker-swatch:hover {
+  transform: scale(1.16);
+}
+.rgb-picker-swatch input[type="color"] {
+  position: absolute;
+  inset: -6px;
+  width: 32px;
+  height: 32px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.node-toolbar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.36rem;
+  max-width: calc(100% - 20px);
+  padding: 0.38rem 0.65rem;
+  border-radius: 1rem;
+  background: rgba(8, 13, 26, 0.95);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+.node-toolbar.hidden {
+  display: none;
+}
+
+.nt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 0.6rem;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(71, 85, 105, 0.75);
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.nt-btn:hover {
+  border-color: rgba(34, 211, 238, 0.65);
+  color: #ffffff;
+}
+.nt-btn-active {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: rgba(251, 191, 36, 0.78);
+  color: #fef3c7;
+}
+.nt-btn-danger {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #fecdd3;
+}
+.nt-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.95);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+  cursor: pointer;
+}
+.nt-swatch.is-active {
+  box-shadow: 0 0 0 2px #f8fafc;
+}
+
+.node-hotkey-badge {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: #0f172a;
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  color: #fde68a;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* Nuevas salidas: LED RGB, Barra 8 LEDs, Matriz 4x4, Buzzer y Sonda */
+.led-rgb-bulb {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  transition: all 0.16s ease;
+}
+.led-bar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+.led-bar-seg {
+  width: 44px;
+  height: 13px;
+  border-radius: 4px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(71, 85, 105, 0.65);
+  transition: all 0.12s ease;
+}
+.led-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.85);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+}
+.led-matrix-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  transition: all 0.12s ease;
+}
+.buzzer-cone {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, #0f172a 24%, #334155 70%, #1e293b 100%);
+  border: 2px solid #64748b;
+  color: #94a3b8;
+  transition: all 0.14s ease;
+}
+.buzzer-cone.is-on {
+  border-color: #fbbf24;
+  color: #fde68a;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.65);
+  animation: buzzerPulse 0.35s ease-in-out infinite alternate;
+}
+@keyframes buzzerPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+.probe-badge {
+  min-width: 56px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.04em;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid #475569;
+  color: #94a3b8;
+}
+.probe-badge.is-high {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #d1fae5;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.5);
+}
+
+@media (max-width: 767px) {
+  .toolbar-section { order: 1; }
+  .stage-main { order: 2; }
+  .palette-section {
+    order: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 28;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .toolbar-extra-controls {
+    display: none;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(51, 65, 85, 0.65);
+  }
+  .toolbar-extra-controls.is-open {
+    display: flex;
+  }
+  .palette-tabs-row,
+  .palette-items-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .palette-tabs-row::-webkit-scrollbar,
+  .palette-items-row::-webkit-scrollbar {
+    display: none;
+  }
+  .palette-tabs-row > *,
+  .palette-items-row > * {
+    flex-shrink: 0;
+  }
+  .logic-stage {
+    height: calc(100dvh - 265px);
+    min-height: 340px;
+  }
+  .node-toolbar {
+    bottom: 8px;
+    padding: 0.32rem 0.5rem;
+  }
+}
+
 .rdev-hub-back {
   position: fixed;
   bottom: 6px;

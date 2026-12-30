@@ -23,6 +23,8 @@ window.LOGIC_SCOPE = (function () {
       INPUT: 2,
       BUTTON: 3,
       LED: 4,
+      PROBE: 4,
+      BUZZER: 4,
       D_FF: 5,
       JK_FF: 5,
       T_FF: 5,
@@ -50,11 +52,11 @@ window.LOGIC_SCOPE = (function () {
           val: outs[0] ? 1 : 0,
           kind: 'seq',
         });
-      } else if (n.type === 'LED') {
+      } else if (n.type === 'LED' || n.type === 'PROBE' || n.type === 'BUZZER') {
         items.push({
           prio: priority.LED,
           key: n.id,
-          label: n.label || (def ? def.label : 'LED'),
+          label: n.label || (def ? def.label : n.type),
           val: ins[0] ? 1 : 0,
           kind: 'out',
         });

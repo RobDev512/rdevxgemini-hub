@@ -23,7 +23,10 @@
   const AUDIO = window.LOGIC_AUDIO;
   const SCOPE = window.LOGIC_SCOPE;
   const CHALLENGES = window.LOGIC_CHALLENGES;
+  const EXPORT = window.LOGIC_EXPORT;
   const CLOCK_FREQS = [0.5, 1, 2, 4];
+
+  const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
   const WIRE_COLORS = {
     auto: { on: '#34d399', off: '#475569', glow: 'rgba(52, 211, 153, 0.75)', label: 'Automático' },
@@ -34,14 +37,46 @@
     slate: { on: '#f8fafc', off: '#64748b', glow: 'rgba(248, 250, 252, 0.7)', label: 'Blanco' },
   };
 
+  function hexToRgb(hex) {
+    const h = String(hex || '').trim().replace('#', '');
+    if (h.length !== 6) return { r: 34, g: 211, b: 238 };
+    const n = parseInt(h, 16);
+    if (Number.isNaN(n)) return { r: 34, g: 211, b: 238 };
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function darkenHex(hex, factor) {
+    const { r, g, b } = hexToRgb(hex);
+    const f = Math.max(0.15, Math.min(1, factor == null ? 0.38 : factor));
+    const to2 = (v) => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, '0');
+    return `#${to2(r)}${to2(g)}${to2(b)}`;
+  }
+
   function getWireStyle(wire, isOn) {
-    const key = wire && wire.color && WIRE_COLORS[wire.color] ? wire.color : 'auto';
+    const raw = wire && typeof wire.color === 'string' ? wire.color.trim() : '';
+    if (HEX_COLOR_RE.test(raw)) {
+      const { r, g, b } = hexToRgb(raw);
+      return {
+        key: raw.toLowerCase(),
+        isCustom: true,
+        stroke: isOn ? raw : darkenHex(raw, 0.38),
+        glow: isOn ? `rgba(${r}, ${g}, ${b}, 0.78)` : null,
+      };
+    }
+    const key = raw && WIRE_COLORS[raw] ? raw : 'auto';
     const pal = WIRE_COLORS[key];
     return {
       key,
+      isCustom: false,
       stroke: isOn ? pal.on : pal.off,
       glow: isOn ? pal.glow : null,
     };
+  }
+
+  function getIcAccent(color) {
+    const c = String(color || '').trim();
+    if (HEX_COLOR_RE.test(c)) return c;
+    return IC_DOT_COLORS[c] || '#22d3ee';
   }
 
   const GRID_STEPS = [24, 12, 6, 2];
@@ -115,6 +150,10 @@
   let activeChallengeBackup = null;
   let activeChallengeHintOpen = false;
   let activeChallengeResult = null;
+  const activeKeyHoldIds = new Set();
+  const prevBuzzerState = Object.create(null);
+  let capturingHotkeyForNodeId = null;
+  let activeExportTab = 'json';
   let labelEditCancel = false;
 
   const camera = {
@@ -151,6 +190,9 @@
     btnOscilloscope: document.getElementById('btn-oscilloscope'),
     btnChallenges: document.getElementById('btn-challenges'),
     challengesProgressBadge: document.getElementById('challenges-progress-badge'),
+    btnExportCode: document.getElementById('btn-export-code'),
+    btnMobileControls: document.getElementById('btn-mobile-controls'),
+    toolbarExtraControls: document.getElementById('toolbar-extra-controls'),
     btnModeGrid: document.getElementById('btn-mode-grid'),
     btnModeFree: document.getElementById('btn-mode-free'),
     gridStepGroup: document.getElementById('grid-step-group'),
@@ -198,8 +240,10 @@
     btnScopeClear: document.getElementById('btn-scope-clear'),
     btnScopeClose: document.getElementById('btn-scope-close'),
     wireToolbar: document.getElementById('wire-toolbar'),
+    wireColorRgb: document.getElementById('wire-color-rgb'),
     btnWireReset: document.getElementById('btn-wire-reset'),
     btnWireDelete: document.getElementById('btn-wire-delete'),
+    nodeToolbar: document.getElementById('node-toolbar'),
 
     chipModal: document.getElementById('chip-modal'),
     chipCloseX: document.getElementById('chip-close-x'),
@@ -208,10 +252,30 @@
     chipTitleInput: document.getElementById('chip-title-input'),
     chipScopeAll: document.getElementById('chip-scope-all'),
     chipScopeSel: document.getElementById('chip-scope-sel'),
+    chipColorRgb: document.getElementById('chip-color-rgb'),
     chipPreviewBox: document.getElementById('chip-preview-box'),
     chipFormError: document.getElementById('chip-form-error'),
     btnSaveChip: document.getElementById('btn-save-chip'),
     chipLibraryList: document.getElementById('chip-library-list'),
+
+    exportModal: document.getElementById('export-modal'),
+    exportCloseX: document.getElementById('export-close-x'),
+    exportCloseBtn: document.getElementById('export-close-btn'),
+    btnExpTabJson: document.getElementById('btn-exp-tab-json'),
+    btnExpTabVerilog: document.getElementById('btn-exp-tab-verilog'),
+    expPanelJson: document.getElementById('exp-panel-json'),
+    expPanelVerilog: document.getElementById('exp-panel-verilog'),
+    exportJsonText: document.getElementById('export-json-text'),
+    exportJsonError: document.getElementById('export-json-error'),
+    btnCopyJson: document.getElementById('btn-copy-json'),
+    btnDownloadJson: document.getElementById('btn-download-json'),
+    importJsonFile: document.getElementById('import-json-file'),
+    btnImportJsonText: document.getElementById('btn-import-json-text'),
+    exportVerilogName: document.getElementById('export-verilog-name'),
+    exportVerilogStats: document.getElementById('export-verilog-stats'),
+    exportVerilogCode: document.getElementById('export-verilog-code'),
+    btnCopyVerilog: document.getElementById('btn-copy-verilog'),
+    btnDownloadVerilog: document.getElementById('btn-download-verilog'),
 
     truthModal: document.getElementById('truth-modal'),
     truthCloseX: document.getElementById('truth-close-x'),
@@ -392,7 +456,8 @@
     const current = CIRCUITS.PRESETS[state.presetId] || CIRCUITS.PRESETS.half_adder;
     if (current) el.presetTriggerLabel.textContent = current.name;
 
-    const standardKeys = keys.filter((k) => !CIRCUITS.PRESETS[k].special);
+    const standardKeys = keys.filter((k) => !CIRCUITS.PRESETS[k].special && !CIRCUITS.PRESETS[k].cpuGallery);
+    const cpuKeys = keys.filter((k) => Boolean(CIRCUITS.PRESETS[k].cpuGallery));
     const specialKeys = keys.filter((k) => Boolean(CIRCUITS.PRESETS[k].special));
 
     const renderItem = (key) => {
@@ -410,6 +475,10 @@
     if (standardKeys.length) {
       html += `<div class="custom-dropdown-section">Circuitos estándar</div>`;
       html += standardKeys.map(renderItem).join('');
+    }
+    if (cpuKeys.length) {
+      html += `<div class="custom-dropdown-section custom-dropdown-section-cpu">Sistemas y CPUs de 4 bits (v2.0)</div>`;
+      html += cpuKeys.map(renderItem).join('');
     }
     if (specialKeys.length) {
       html += `<div class="custom-dropdown-section custom-dropdown-section-special">Compuertas especiales (BUF · IMPLY · NIMPLY)</div>`;
@@ -628,8 +697,20 @@
         return `<svg width="${w}" height="${h}" viewBox="0 0 66 36"><path d="M14 4h16a14 14 0 0 1 0 28H14Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="8" cy="25" r="4" fill="#060a14" stroke="${stroke}" stroke-width="${sw}"/></svg>`;
       case 'LED':
         return `<svg width="${w}" height="${h}" viewBox="0 0 28 22"><circle cx="14" cy="11" r="7.5" fill="rgba(34,211,238,0.22)" stroke="#22d3ee" stroke-width="2.4"/><circle cx="14" cy="11" r="3.2" fill="#22d3ee"/></svg>`;
+      case 'LED_RGB':
+        return `<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.5" fill="rgba(239,68,68,0.55)"/><circle cx="8.5" cy="14.5" r="4.5" fill="rgba(34,197,94,0.55)"/><circle cx="15.5" cy="14.5" r="4.5" fill="rgba(59,130,246,0.55)"/></svg>`;
+      case 'LED_BAR':
+        return `<svg width="16" height="16" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="3.5" rx="1" fill="#34d399"/><rect x="3" y="8" width="18" height="3.5" rx="1" fill="#22d3ee"/><rect x="3" y="13" width="18" height="3.5" rx="1" fill="#fbbf24"/><rect x="3" y="18" width="18" height="3.5" rx="1" fill="#ef4444"/></svg>`;
       case 'SEVEN_SEG':
         return `<svg width="16" height="16" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5" fill="none" stroke="#818cf8" stroke-width="2.2"/><path d="M9 7h6M15 8v3M9 12h6M9 13v3M9 17h6" stroke="#818cf8" stroke-width="2" stroke-linecap="round"/></svg>`;
+      case 'SEVEN_SEG_RGB':
+        return `<svg width="16" height="16" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5" fill="none" stroke="#e879f9" stroke-width="2.2"/><path d="M9 7h6M15 8v3M9 12h6M9 13v3M9 17h6" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/></svg>`;
+      case 'LED_MATRIX':
+        return `<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2" fill="#34d399"/><circle cx="12" cy="6" r="2" fill="#22d3ee"/><circle cx="18" cy="6" r="2" fill="#475569"/><circle cx="6" cy="12" r="2" fill="#475569"/><circle cx="12" cy="12" r="2" fill="#34d399"/><circle cx="18" cy="12" r="2" fill="#fbbf24"/><circle cx="6" cy="18" r="2" fill="#ef4444"/><circle cx="12" cy="18" r="2" fill="#475569"/><circle cx="18" cy="18" r="2" fill="#34d399"/></svg>`;
+      case 'BUZZER':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>`;
+      case 'PROBE':
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 9v6M12 12h4"/></svg>`;
       case 'MUX2':
         return compact
           ? `<svg width="18" height="16" viewBox="0 0 24 22"><polygon points="4 2 20 6 20 16 4 20" fill="${fill}" stroke="#38bdf8" stroke-width="2.4" stroke-linejoin="round"/></svg>`
@@ -678,7 +759,7 @@
       id: 'outputs',
       label: 'Salidas',
       icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg>',
-      items: ['LED', 'SEVEN_SEG'],
+      items: ['LED', 'LED_RGB', 'LED_BAR', 'SEVEN_SEG', 'SEVEN_SEG_RGB', 'LED_MATRIX', 'BUZZER', 'PROBE'],
     },
     {
       id: 'ttl',
@@ -759,11 +840,12 @@
     }).join('');
   }
 
-  function sevenSegSvg(segments, hex, customLabel) {
-    const on = '#22d3ee';
+  function sevenSegSvg(segments, hex, customLabel, accentHex) {
+    const on = accentHex && HEX_COLOR_RE.test(accentHex) ? accentHex : '#22d3ee';
+    const { r, g, b } = hexToRgb(on);
     const off = 'rgba(51, 65, 85, 0.35)';
     const c = (i) => (segments[i] ? on : off);
-    const glow = (i) => (segments[i] ? 'filter:drop-shadow(0 0 5px rgba(34,211,238,0.85));' : '');
+    const glow = (i) => (segments[i] ? `filter:drop-shadow(0 0 5px rgba(${r},${g},${b},0.85));` : '');
     const caption = customLabel ? `HEX: ${hex} · ${escapeHtml(customLabel)}` : `HEX: ${hex}`;
     return `
       <div class="flex flex-col items-center gap-1">
@@ -776,7 +858,7 @@
           <rect x="8" y="13" width="6" height="30" rx="3" fill="${c(5)}" style="${glow(5)}"/>
           <rect x="13" y="43" width="32" height="6" rx="3" fill="${c(6)}" style="${glow(6)}"/>
         </svg>
-        <span class="text-[10px] font-black text-cyan-300 tabular-nums truncate max-w-[96px]">${caption}</span>
+        <span class="text-[10px] font-black tabular-nums truncate max-w-[96px]" style="color:${on};">${caption}</span>
       </div>
     `;
   }
@@ -857,10 +939,11 @@
     const offY = oy || 0;
     const entries = [];
     const fwdCorridors = new Map();
+    const netLaneMap = new Map();
     const obstacles = buildNodeObstacles(byId, offX, offY, 14);
     const useRouter = typeof CIRCUITS.routeOrthogonalWire === 'function';
 
-    state.wires.forEach((w, wIdx) => {
+    state.wires.forEach((w) => {
       const fromNode = byId[w.from];
       const toNode = byId[w.to];
       if (!fromNode || !toNode) return;
@@ -869,11 +952,13 @@
       const p1 = { x: p1Raw.x + offX, y: p1Raw.y + offY };
       const p2 = { x: p2Raw.x + offX, y: p2Raw.y + offY };
       const netKey = `${w.from}:${w.fromPin || 0}`;
+      if (!netLaneMap.has(netKey)) netLaneMap.set(netKey, netLaneMap.size);
+      const sharedLane = netLaneMap.get(netKey);
       const isOn = Boolean(lastEval.wireValues[w.id]);
       const hasCustom = Array.isArray(w.bends) && w.bends.length > 0;
       const s1 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(fromNode, 'out', w.fromPin || 0, state.customChips) : 'right';
       const s2 = typeof CIRCUITS.getPinSide === 'function' ? CIRCUITS.getPinSide(toNode, 'in', w.toPin || 0, state.customChips) : 'left';
-      const entry = { wire: w, netKey, isOn, p1, p2, s1, s2, laneIdx: wIdx, hasCustom, pts: null };
+      const entry = { wire: w, netKey, isOn, p1, p2, s1, s2, laneIdx: sharedLane, hasCustom, pts: null };
       entries.push(entry);
 
       if (!hasCustom) {
@@ -885,7 +970,7 @@
           entry.pts = CIRCUITS.routeOrthogonalWire(p1, p2, s1, s2, obstacles, {
             fromId: w.from,
             toId: w.to,
-            laneIdx: wIdx,
+            laneIdx: sharedLane,
           });
         } else {
           const d1 = s1 === 'left' ? -1 : 1;
@@ -1100,95 +1185,10 @@
   }
 
   function buildWirePathWithBridges(pts, allWireInfos, netKey, hasJunction) {
-    if (!pts || pts.length < 2) return '';
-    const radii = new Array(pts.length).fill(0);
-    for (let i = 1; i < pts.length - 1; i += 1) {
-      if (hasJunction && hasJunction(pts[i].x, pts[i].y, netKey)) {
-        radii[i] = 0;
-        continue;
-      }
-      const len1 = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-      const len2 = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-      radii[i] = (len1 < 0.5 || len2 < 0.5) ? 0 : Math.min(CORNER_R, len1 / 2, len2 / 2);
+    if (CIRCUITS && typeof CIRCUITS.computeWireBridgePath === 'function') {
+      return CIRCUITS.computeWireBridgePath(pts, allWireInfos, netKey, hasJunction, CORNER_R, BRIDGE_R);
     }
-
-    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i += 1) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const segLen = Math.hypot(dx, dy);
-      if (segLen < 0.5) continue;
-
-      const ux = dx / segLen;
-      const uy = dy / segLen;
-      const startOff = i > 0 ? radii[i] : 0;
-      const endOff = i + 1 < pts.length - 1 ? radii[i + 1] : 0;
-      const sx = a.x + ux * startOff;
-      const sy = a.y + uy * startOff;
-      const ex = b.x - ux * endOff;
-      const ey = b.y - uy * endOff;
-
-      if (Math.abs(dy) < 1 && allWireInfos && allWireInfos.length) {
-        const yH = a.y;
-        const segMinX = Math.min(sx, ex);
-        const segMaxX = Math.max(sx, ex);
-        const crossings = [];
-
-        allWireInfos.forEach((other) => {
-          if (other.netKey === netKey || !other.pts) return;
-          const op = other.pts;
-          for (let j = 0; j < op.length - 1; j += 1) {
-            const c = op[j];
-            const f = op[j + 1];
-            if (Math.abs(c.x - f.x) >= 1) continue; // vertical segments only
-            const xV = c.x;
-            const yMin = Math.min(c.y, f.y);
-            const yMax = Math.max(c.y, f.y);
-            if (xV > segMinX + BRIDGE_R + 1.5 && xV < segMaxX - BRIDGE_R - 1.5 && yH > yMin + 1 && yH < yMax - 1) {
-              crossings.push(xV);
-            }
-          }
-        });
-
-        const dir = ex >= sx ? 1 : -1;
-        crossings.sort((p, q) => (dir > 0 ? p - q : q - p));
-
-        const filtered = [];
-        crossings.forEach((xc) => {
-          if (!filtered.length || Math.abs(xc - filtered[filtered.length - 1]) > 2) {
-            filtered.push(xc);
-          }
-        });
-
-        let lastCenter = null;
-        filtered.forEach((xc) => {
-          if (lastCenter !== null && Math.abs(xc - lastCenter) < BRIDGE_R * 2 + 1) return;
-          lastCenter = xc;
-          if (dir > 0) {
-            d += ` L ${(xc - BRIDGE_R).toFixed(1)} ${yH.toFixed(1)} A ${BRIDGE_R} ${BRIDGE_R} 0 0 1 ${(xc + BRIDGE_R).toFixed(1)} ${yH.toFixed(1)}`;
-          } else {
-            d += ` L ${(xc + BRIDGE_R).toFixed(1)} ${yH.toFixed(1)} A ${BRIDGE_R} ${BRIDGE_R} 0 0 0 ${(xc - BRIDGE_R).toFixed(1)} ${yH.toFixed(1)}`;
-          }
-        });
-      }
-
-      d += ` L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
-
-      if (i + 1 < pts.length - 1 && radii[i + 1] > 0.5) {
-        const nextPt = pts[i + 2];
-        const nvx = nextPt.x - b.x;
-        const nvy = nextPt.y - b.y;
-        const nlen = Math.hypot(nvx, nvy);
-        if (nlen >= 0.5) {
-          const nsx = b.x + (nvx / nlen) * radii[i + 1];
-          const nsy = b.y + (nvy / nlen) * radii[i + 1];
-          d += ` Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${nsx.toFixed(1)} ${nsy.toFixed(1)}`;
-        }
-      }
-    }
-    return d;
+    return roundedPolylinePath(pts, CORNER_R);
   }
 
   function roundedPolylinePath(pts, radius) {
@@ -1229,13 +1229,61 @@
       return;
     }
     el.wireToolbar.classList.remove('hidden');
-    const activeColor = wire.color && WIRE_COLORS[wire.color] ? wire.color : 'auto';
+    const activeColor = wire.color ? wire.color : 'auto';
     el.wireToolbar.querySelectorAll('[data-wire-color]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.getAttribute('data-wire-color') === activeColor);
     });
+    if (el.wireColorRgb) {
+      el.wireColorRgb.value = HEX_COLOR_RE.test(activeColor) ? activeColor : (WIRE_COLORS[activeColor] ? WIRE_COLORS[activeColor].on : '#22d3ee');
+    }
     if (el.btnWireReset) {
       el.btnWireReset.disabled = !(Array.isArray(wire.bends) && wire.bends.length > 0);
     }
+  }
+
+  function updateNodeToolbar() {
+    if (!el.nodeToolbar) return;
+    if (selectedWireId || selectedIds.size !== 1) {
+      el.nodeToolbar.classList.add('hidden');
+      capturingHotkeyForNodeId = null;
+      return;
+    }
+    const nid = Array.from(selectedIds)[0];
+    const n = state.nodes.find((x) => x.id === nid);
+    if (!n) {
+      el.nodeToolbar.classList.add('hidden');
+      return;
+    }
+    el.nodeToolbar.classList.remove('hidden');
+    const parts = [];
+    if (n.type === 'INPUT' || n.type === 'BUTTON') {
+      const lbl = n.type === 'INPUT' ? (n.value ? 'Apagar (0)' : 'Encender (1)') : 'Pulsar';
+      parts.push(`<button type="button" data-nt-action="toggle" class="nt-btn" title="Cambiar estado (Espacio)">${lbl}</button>`);
+      const hk = n.hotkey ? String(n.hotkey).toUpperCase() : '';
+      const isCap = capturingHotkeyForNodeId === n.id;
+      parts.push(`<button type="button" id="btn-node-hotkey" data-nt-action="hotkey" class="nt-btn ${isCap ? 'nt-btn-active' : ''}" title="Asignar tecla rápida (0-9, A-Z)">${isCap ? 'Pulsa una tecla…' : (hk ? `Tecla: ${escapeHtml(hk)}` : 'Asignar tecla')}</button>`);
+      if (hk && !isCap) {
+        parts.push(`<button type="button" id="btn-node-hotkey-clear" data-nt-action="clear-hotkey" class="nt-btn nt-btn-danger" title="Quitar tecla asignada" aria-label="Quitar tecla">×</button>`);
+      }
+      parts.push('<span class="w-px h-4 bg-slate-700/80 mx-0.5"></span>');
+    } else if (n.type === 'LED' || n.type === 'SEVEN_SEG' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX') {
+      const defCol = n.type === 'SEVEN_SEG' ? '#22d3ee' : (n.type === 'LED_BAR' ? 'vu' : '#34d399');
+      const curCol = n.color || defCol;
+      if (n.type === 'LED_BAR') {
+        parts.push(`<button type="button" data-node-color="vu" class="nt-btn ${curCol === 'vu' ? 'nt-btn-active' : ''}" title="Color VU automático">VU</button>`);
+      }
+      ['#34d399', '#ef4444', '#3b82f6', '#fbbf24', '#f8fafc'].forEach((hx) => {
+        parts.push(`<button type="button" data-node-color="${hx}" class="nt-swatch ${curCol.toLowerCase() === hx ? 'is-active' : ''}" style="background:${hx};" aria-label="${hx}"></button>`);
+      });
+      const pickerVal = HEX_COLOR_RE.test(curCol) ? curCol : '#34d399';
+      parts.push(`<label class="rgb-picker-swatch" title="Color RGB personalizado"><input type="color" data-node-color-rgb value="${pickerVal}" aria-label="Color RGB de salida" /></label>`);
+      parts.push('<span class="w-px h-4 bg-slate-700/80 mx-0.5"></span>');
+    }
+    parts.push(`<button type="button" data-nt-action="rotate" class="nt-btn" title="Rotar 90° (R)">Rotar</button>`);
+    parts.push(`<button type="button" data-nt-action="rename" class="nt-btn" title="Renombrar (F2)">Nombre</button>`);
+    parts.push(`<button type="button" data-nt-action="dup" class="nt-btn" title="Duplicar (Ctrl+D)">Duplicar</button>`);
+    parts.push(`<button type="button" data-nt-action="del" class="nt-btn nt-btn-danger" title="Eliminar (Supr)">Borrar</button>`);
+    el.nodeToolbar.innerHTML = parts.join('');
   }
 
   function renderWires() {
@@ -1249,8 +1297,9 @@
     // Build net color lookup from colored wires in the same net
     const netColorMap = Object.create(null);
     wireInfos.forEach((info) => {
-      if (info.wire.color && WIRE_COLORS[info.wire.color] && !netColorMap[info.netKey]) {
-        netColorMap[info.netKey] = info.wire.color;
+      const wc = info.wire && info.wire.color;
+      if (wc && (WIRE_COLORS[wc] || HEX_COLOR_RE.test(wc)) && !netColorMap[info.netKey]) {
+        netColorMap[info.netKey] = wc;
       }
     });
 
@@ -1331,6 +1380,7 @@
     el.wiringBanner.classList.toggle('hidden', !pendingWire);
     el.stage.classList.toggle('is-wiring', Boolean(pendingWire));
     updateWireToolbar();
+    updateNodeToolbar();
   }
 
   function miniDipGatePath(kind, x, y, rightSide) {
@@ -1498,14 +1548,78 @@
           <span class="text-[9px] font-bold text-slate-500 mt-1">${state.clockFreqHz} Hz</span>
         `;
       } else if (n.type === 'LED') {
+        const lCol = n.color && HEX_COLOR_RE.test(n.color) ? n.color : '#34d399';
+        const lRgb = hexToRgb(lCol);
+        const bulbStyle = ins[0]
+          ? `style="background:radial-gradient(circle at 35% 30%, #ffffff, ${lCol} 48%, ${darkenHex(lCol, 0.52)} 100%);border-color:${lCol};box-shadow:0 0 22px rgba(${lRgb.r},${lRgb.g},${lRgb.b},0.9),0 0 42px rgba(${lRgb.r},${lRgb.g},${lRgb.b},0.45);"`
+          : '';
         innerHtml = `
-          <div class="led-bulb ${ins[0] ? 'led-bulb-on' : ''}"></div>
-          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${ins[0] ? 'text-emerald-300' : 'text-slate-400'} mt-1 truncate max-w-[76px]">${escapeHtml(n.label || 'LED')}</span>
+          <div class="led-bulb ${ins[0] ? 'led-bulb-on' : ''}" ${bulbStyle}></div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${ins[0] ? 'text-white' : 'text-slate-400'} mt-1 truncate max-w-[76px]"${ins[0] ? ` style="color:${lCol};"` : ''}>${escapeHtml(n.label || 'LED')}</span>
+        `;
+      } else if (n.type === 'LED_RGB') {
+        const rgb = CIRCUITS.decodeRgbChannels(ins[0], ins[1], ins[2]);
+        const bulbSt = rgb.on
+          ? `style="background:radial-gradient(circle at 35% 30%, #ffffff, ${rgb.hex} 58%, ${darkenHex(rgb.hex, 0.5)} 100%);border-color:${rgb.hex};box-shadow:0 0 24px ${rgb.glow};"`
+          : 'style="background:#0f172a;"';
+        innerHtml = `
+          <div class="led-rgb-bulb" ${bulbSt}></div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold mt-1.5 truncate max-w-[82px]" style="color:${rgb.on ? rgb.hex : '#94a3b8'};">${escapeHtml(n.label || 'RGB')} · ${rgb.label}</span>
+        `;
+      } else if (n.type === 'LED_BAR') {
+        const vuColors = ['#ef4444', '#f97316', '#fbbf24', '#facc15', '#a3e635', '#34d399', '#22d3ee', '#38bdf8'];
+        const customBarHex = n.color && HEX_COLOR_RE.test(n.color) ? n.color : null;
+        const segs = [];
+        let byteVal = 0;
+        for (let bi = 0; bi < 8; bi += 1) {
+          const on = Boolean(ins[bi]);
+          if (on) byteVal |= (1 << (7 - bi));
+          const col = customBarHex || vuColors[bi];
+          const rgb = hexToRgb(col);
+          segs.push(`<span class="led-bar-seg" style="${on ? `background:${col};border-color:${col};box-shadow:0 0 10px rgba(${rgb.r},${rgb.g},${rgb.b},0.8);` : ''}"></span>`);
+        }
+        innerHtml = `
+          <div class="led-bar-stack">${segs.join('')}</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9px] font-black text-cyan-300 tabular-nums mt-0.5">${escapeHtml(n.label || 'BAR8')} · 0x${byteVal.toString(16).toUpperCase().padStart(2, '0')}</span>
         `;
       } else if (n.type === 'SEVEN_SEG') {
         const decoded = CIRCUITS.decodeSevenSeg(ins);
         const segTitle = n.label && n.label !== '7-SEG' ? n.label : '';
-        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(decoded.segments, decoded.hex, segTitle)}</div>`;
+        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(decoded.segments, decoded.hex, segTitle, n.color)}</div>`;
+      } else if (n.type === 'SEVEN_SEG_RGB') {
+        const decoded = CIRCUITS.decodeSevenSeg(ins.slice(0, 4));
+        const rgb = CIRCUITS.decodeRgbChannels(ins[4], ins[5], ins[6]);
+        const segCol = rgb.on ? rgb.hex : '#334155';
+        const segTitle = n.label && n.label !== '7-RGB' ? n.label : rgb.label;
+        innerHtml = `<div data-node-label="${escapeHtml(n.id)}">${sevenSegSvg(decoded.segments, decoded.hex, segTitle, segCol)}</div>`;
+      } else if (n.type === 'LED_MATRIX') {
+        const mCol = n.color && HEX_COLOR_RE.test(n.color) ? n.color : '#34d399';
+        const mRgb = hexToRgb(mCol);
+        const dots = [];
+        for (let rr = 0; rr < 4; rr += 1) {
+          for (let cc = 0; cc < 4; cc += 1) {
+            const on = Boolean(ins[rr]) && Boolean(ins[4 + cc]);
+            dots.push(`<span class="led-matrix-dot" style="${on ? `background:${mCol};border-color:${mCol};box-shadow:0 0 8px rgba(${mRgb.r},${mRgb.g},${mRgb.b},0.85);` : ''}"></span>`);
+          }
+        }
+        innerHtml = `
+          <div class="led-matrix-grid">${dots.join('')}</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-black mt-1.5" style="color:${isOn ? mCol : '#94a3b8'};">${escapeHtml(n.label || 'MTX 4x4')}</span>
+        `;
+      } else if (n.type === 'BUZZER') {
+        const on = Boolean(ins[0]);
+        innerHtml = `
+          <div class="buzzer-cone ${on ? 'is-on' : ''}">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+          </div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[10px] font-bold ${on ? 'text-amber-300' : 'text-slate-400'} mt-1 truncate max-w-[82px]">${escapeHtml(n.label || 'BUZ')}</span>
+        `;
+      } else if (n.type === 'PROBE') {
+        const on = Boolean(ins[0]);
+        innerHtml = `
+          <div class="probe-badge ${on ? 'is-high' : ''}">${on ? 'HIGH' : 'LOW'}</div>
+          <span data-node-label="${escapeHtml(n.id)}" class="text-[9.5px] font-bold ${on ? 'text-emerald-300' : 'text-slate-500'} mt-1 truncate max-w-[80px]">${escapeHtml(n.label || 'H/L')}</span>
+        `;
       } else if (n.type === 'MUX2') {
         innerHtml = `
           ${gateSymbolSvg('MUX2', isOn, false)}
@@ -1531,7 +1645,7 @@
           </div>
         `;
       } else if (def.category === 'ic') {
-        const col = IC_DOT_COLORS[def.color] || '#22d3ee';
+        const col = getIcAccent(def.color);
         innerHtml = `
           <div class="flex flex-col items-center justify-center gap-0.5 px-6 text-center">
             <span class="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider" style="color:${col};">
@@ -1569,7 +1683,7 @@
           return `<button type="button" ${attr} class="pin-dot ${active ? 'pin-on' : ''} ${pending ? 'pin-pending' : ''}" style="${xStyle} top:${py}px;" title="${escapeHtml(title)}"></button><span class="dip-pin-num" style="${numStyle}">${p.num}</span>`;
         }).join('');
       } else {
-        const showInLabels = n.type === 'SEVEN_SEG' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
+        const showInLabels = n.type === 'SEVEN_SEG' || n.type === 'SEVEN_SEG_RGB' || n.type === 'LED_RGB' || n.type === 'LED_BAR' || n.type === 'LED_MATRIX' || n.type === 'MUX2' || def.category === 'seq' || def.category === 'ic';
         const showOutLabels = def.category === 'seq' || def.category === 'ic';
         const inPins = def.inputs.map((lbl, idx) => {
           const count = def.inputs.length;
@@ -1597,8 +1711,12 @@
       const rot = typeof CIRCUITS.normalizeRot === 'function' ? CIRCUITS.normalizeRot(n.rot) : 0;
       const rotStyle = rot ? ` transform:rotate(${rot}deg);` : '';
       const inputRotStyle = rot ? ` style="top:50%; bottom:auto; transform:translate(-50%,-50%) rotate(${-rot}deg);"` : '';
-      const icClass = def.category === 'ic' ? `gate-node-ic ic-color-${def.color || 'cyan'}` : (def.category === 'dip' ? 'gate-node-dip' : '');
+      const icCustomBorder = def.category === 'ic' && HEX_COLOR_RE.test(def.color || '') ? ` border-color:${def.color};` : '';
+      const icClass = def.category === 'ic' ? `gate-node-ic ${HEX_COLOR_RE.test(def.color || '') ? '' : `ic-color-${def.color || 'cyan'}`}` : (def.category === 'dip' ? 'gate-node-dip' : '');
       const classes = ['gate-node', icClass, isOn ? 'gate-node-on' : '', isSelected ? 'gate-node-selected' : ''].filter(Boolean).join(' ');
+      const hotkeyBadge = (n.type === 'INPUT' || n.type === 'BUTTON') && n.hotkey
+        ? `<span class="node-hotkey-badge" title="Tecla asignada: ${escapeHtml(n.hotkey)}">${escapeHtml(n.hotkey)}</span>`
+        : '';
       const inspectBtn = (def.category === 'ic' && !def.missing)
         ? `<button type="button" data-inspect-ic="${escapeHtml(n.chipId)}" class="node-inspect-btn" title="Abrir circuito interno de este Chip IC" aria-label="Abrir circuito interno"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>`
         : '';
@@ -1611,9 +1729,10 @@
         <div
           data-node-id="${escapeHtml(n.id)}"
           class="${classes}"
-          style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;${rotStyle}"
+          style="left:${n.x}px; top:${n.y}px; width:${def.width}px; height:${def.height}px;${icCustomBorder}${rotStyle}"
           title="${def.category === 'ic' ? escapeHtml((def.name || def.label) + ' · Clic en el ojo para abrir interno · R: Rotar') : 'Doble clic o botón lápiz (F2) para renombrar · R: Rotar'}"
         >
+          ${hotkeyBadge}
           <button type="button" data-edit-node="${escapeHtml(n.id)}" class="node-edit-btn" title="Cambiar etiqueta (F2 o doble clic)" aria-label="Editar etiqueta">
             <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
           </button>
@@ -1677,6 +1796,14 @@
 
   function recomputeAndRender() {
     lastEval = CIRCUITS.evaluateCircuit(state.nodes, state.wires, state.clockState, lastEval.nodeOutputs, lastEval.seqState, state.customChips, 0);
+    state.nodes.forEach((n) => {
+      if (n.type !== 'BUZZER') return;
+      const on = Boolean(lastEval.nodeInputs[n.id] && lastEval.nodeInputs[n.id][0]);
+      if (on && !prevBuzzerState[n.id] && AUDIO && typeof AUDIO.buzzer === 'function') {
+        AUDIO.buzzer();
+      }
+      prevBuzzerState[n.id] = on;
+    });
     renderNodes();
     renderWires();
   }
@@ -2441,7 +2568,7 @@
     });
 
     const a = document.createElement('a');
-    a.download = 'circuito-logico-v1.5-rdev.png';
+    a.download = 'circuito-logico-v2.0-rdev.png';
     a.href = cv.toDataURL('image/png');
     a.click();
     AUDIO.click();
@@ -2674,6 +2801,98 @@
     showToast('Saliste del modo reto');
   }
 
+  function refreshExportModalContent() {
+    if (!EXPORT) return;
+    if (el.exportJsonError) el.exportJsonError.classList.add('hidden');
+    if (el.exportJsonText) {
+      el.exportJsonText.value = EXPORT.exportCircuitJSON({
+        presetId: state.presetId,
+        nodes: state.nodes,
+        wires: state.wires,
+        customChips: state.customChips,
+      });
+    }
+    const modName = el.exportVerilogName ? el.exportVerilogName.value : 'circuito_rdev';
+    const res = EXPORT.exportCircuitVerilog(state.nodes, state.wires, state.customChips, modName);
+    if (el.exportVerilogCode) {
+      el.exportVerilogCode.textContent = res.ok ? res.verilog : `// ${res.error}`;
+    }
+    if (el.exportVerilogStats) {
+      el.exportVerilogStats.textContent = res.ok
+        ? `${res.inputCount} ent. · ${res.outputCount} sal. · ${res.lineCount} líneas`
+        : '';
+    }
+  }
+
+  function switchExportTab(tab) {
+    activeExportTab = tab === 'verilog' ? 'verilog' : 'json';
+    if (el.btnExpTabJson) {
+      el.btnExpTabJson.classList.toggle('is-active', activeExportTab === 'json');
+      el.btnExpTabJson.setAttribute('aria-selected', String(activeExportTab === 'json'));
+    }
+    if (el.btnExpTabVerilog) {
+      el.btnExpTabVerilog.classList.toggle('is-active', activeExportTab === 'verilog');
+      el.btnExpTabVerilog.setAttribute('aria-selected', String(activeExportTab === 'verilog'));
+    }
+    if (el.expPanelJson) el.expPanelJson.classList.toggle('hidden', activeExportTab !== 'json');
+    if (el.expPanelVerilog) el.expPanelVerilog.classList.toggle('hidden', activeExportTab !== 'verilog');
+    refreshExportModalContent();
+  }
+
+  function openExportModal() {
+    if (!el.exportModal) return;
+    closePresetMenu();
+    switchExportTab(activeExportTab);
+    el.exportModal.classList.remove('hidden');
+    el.exportModal.classList.add('flex');
+    AUDIO.click();
+  }
+
+  function closeExportModal() {
+    if (!el.exportModal) return;
+    el.exportModal.classList.add('hidden');
+    el.exportModal.classList.remove('flex');
+  }
+
+  function downloadTextFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function applyImportedJsonText(rawText) {
+    if (!EXPORT) return;
+    const res = EXPORT.importCircuitJSON(rawText);
+    if (!res.ok) {
+      if (el.exportJsonError) {
+        el.exportJsonError.textContent = res.error;
+        el.exportJsonError.classList.remove('hidden');
+      }
+      return;
+    }
+    pushHistory();
+    state.nodes = cloneDeep(res.nodes);
+    state.wires = cloneDeep(res.wires);
+    state.customChips = mergeWithDefaultChips(res.customChips);
+    if (res.presetId && CIRCUITS.PRESETS[res.presetId]) state.presetId = res.presetId;
+    selectedIds.clear();
+    selectedWireId = null;
+    pendingWire = null;
+    lastEval = { nodeOutputs: {}, nodeInputs: {}, wireValues: {}, seqState: {} };
+    renderPalette();
+    renderPresetMenu();
+    recomputeAndRender();
+    fitView();
+    saveState(true);
+    closeExportModal();
+    AUDIO.preset();
+    showToast(`Circuito importado (${res.nodes.length} nodos, ${res.wires.length} cables)`);
+  }
+
   function bindEvents() {
     el.btnTruthTable.addEventListener('click', openTruthTable);
     el.truthCloseX.addEventListener('click', closeTruthTable);
@@ -2742,6 +2961,69 @@
     el.btnLoadPreset.addEventListener('click', () => loadPreset(state.presetId, false));
     el.btnOpenChips && el.btnOpenChips.addEventListener('click', openChipModal);
     if (el.btnOscilloscope) el.btnOscilloscope.addEventListener('click', () => toggleOscilloscope());
+    if (el.btnExportCode) el.btnExportCode.addEventListener('click', openExportModal);
+    if (el.exportCloseX) el.exportCloseX.addEventListener('click', closeExportModal);
+    if (el.exportCloseBtn) el.exportCloseBtn.addEventListener('click', closeExportModal);
+    if (el.btnExpTabJson) el.btnExpTabJson.addEventListener('click', () => switchExportTab('json'));
+    if (el.btnExpTabVerilog) el.btnExpTabVerilog.addEventListener('click', () => switchExportTab('verilog'));
+    if (el.exportVerilogName) el.exportVerilogName.addEventListener('input', refreshExportModalContent);
+    if (el.btnCopyJson) {
+      el.btnCopyJson.addEventListener('click', () => {
+        if (!el.exportJsonText) return;
+        navigator.clipboard && navigator.clipboard.writeText(el.exportJsonText.value).catch(() => {});
+        AUDIO.click();
+        showToast('JSON copiado al portapapeles');
+      });
+    }
+    if (el.btnDownloadJson) {
+      el.btnDownloadJson.addEventListener('click', () => {
+        refreshExportModalContent();
+        downloadTextFile('circuito-logico-rdev.json', el.exportJsonText ? el.exportJsonText.value : '{}', 'application/json');
+        AUDIO.click();
+        showToast('Archivo .json descargado');
+      });
+    }
+    if (el.btnImportJsonText) {
+      el.btnImportJsonText.addEventListener('click', () => {
+        applyImportedJsonText(el.exportJsonText ? el.exportJsonText.value : '');
+      });
+    }
+    if (el.importJsonFile) {
+      el.importJsonFile.addEventListener('change', (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          applyImportedJsonText(String(reader.result || ''));
+          ev.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+    }
+    if (el.btnCopyVerilog) {
+      el.btnCopyVerilog.addEventListener('click', () => {
+        if (!el.exportVerilogCode) return;
+        navigator.clipboard && navigator.clipboard.writeText(el.exportVerilogCode.textContent || '').catch(() => {});
+        AUDIO.click();
+        showToast('Código Verilog copiado al portapapeles');
+      });
+    }
+    if (el.btnDownloadVerilog) {
+      el.btnDownloadVerilog.addEventListener('click', () => {
+        refreshExportModalContent();
+        const mod = el.exportVerilogName ? (EXPORT ? EXPORT.sanitizeVerilogId(el.exportVerilogName.value, 'circuito_rdev') : 'circuito_rdev') : 'circuito_rdev';
+        downloadTextFile(`${mod}.v`, el.exportVerilogCode ? el.exportVerilogCode.textContent : '', 'text/plain;charset=utf-8');
+        AUDIO.click();
+        showToast(`Archivo ${mod}.v descargado`);
+      });
+    }
+    if (el.btnMobileControls && el.toolbarExtraControls) {
+      el.btnMobileControls.addEventListener('click', () => {
+        const open = el.toolbarExtraControls.classList.toggle('is-open');
+        el.btnMobileControls.setAttribute('aria-expanded', String(open));
+        AUDIO.click();
+      });
+    }
     if (el.btnChallenges) el.btnChallenges.addEventListener('click', openChallengesModal);
     if (el.challengesCloseX) el.challengesCloseX.addEventListener('click', closeChallengesModal);
     if (el.challengesCloseBtn) el.challengesCloseBtn.addEventListener('click', closeChallengesModal);
@@ -2883,10 +3165,18 @@
         document.querySelectorAll('[data-chip-color]').forEach((b) => {
           b.classList.toggle('is-active', b.getAttribute('data-chip-color') === chipColor);
         });
+        if (el.chipColorRgb) el.chipColorRgb.value = getIcAccent(chipColor);
         updateChipPreview();
         AUDIO.click();
       });
     });
+    if (el.chipColorRgb) {
+      el.chipColorRgb.addEventListener('input', () => {
+        chipColor = el.chipColorRgb.value;
+        document.querySelectorAll('[data-chip-color]').forEach((b) => b.classList.remove('is-active'));
+        updateChipPreview();
+      });
+    }
     if (el.chipLibraryList) {
       el.chipLibraryList.addEventListener('click', (e) => {
         const placeBtn = e.target.closest('[data-lib-place-chip]');
@@ -2959,6 +3249,98 @@
           saveState(true);
           AUDIO.click();
         }
+      });
+    }
+    if (el.wireColorRgb) {
+      el.wireColorRgb.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.wireColorRgb.addEventListener('input', () => {
+        if (!selectedWireId) return;
+        const w = state.wires.find((x) => x.id === selectedWireId);
+        if (!w) return;
+        w.color = el.wireColorRgb.value;
+        renderWires();
+      });
+      el.wireColorRgb.addEventListener('change', () => {
+        if (!selectedWireId) return;
+        pushHistory();
+        saveState(true);
+        AUDIO.click();
+      });
+    }
+    if (el.nodeToolbar) {
+      el.nodeToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.nodeToolbar.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (selectedIds.size !== 1) return;
+        const nid = Array.from(selectedIds)[0];
+        const n = state.nodes.find((x) => x.id === nid);
+        if (!n) return;
+        const colSw = e.target.closest('[data-node-color]');
+        if (colSw) {
+          pushHistory();
+          const c = colSw.getAttribute('data-node-color');
+          if (c === 'vu') delete n.color;
+          else n.color = c;
+          recomputeAndRender();
+          saveState(true);
+          AUDIO.click();
+          return;
+        }
+        const actBtn = e.target.closest('[data-nt-action]');
+        if (!actBtn) return;
+        const act = actBtn.getAttribute('data-nt-action');
+        if (act === 'toggle') {
+          if (n.type === 'INPUT') {
+            n.value = n.value ? 0 : 1;
+            AUDIO.toggle(Boolean(n.value));
+            recomputeAndRender();
+            recordScopeTick();
+            saveState(true);
+          } else if (n.type === 'BUTTON') {
+            n.value = 1;
+            AUDIO.toggle(true);
+            recomputeAndRender();
+            recordScopeTick();
+            setTimeout(() => { n.value = 0; recomputeAndRender(); recordScopeTick(); }, 220);
+          }
+        } else if (act === 'hotkey') {
+          capturingHotkeyForNodeId = capturingHotkeyForNodeId === n.id ? null : n.id;
+          updateNodeToolbar();
+          if (capturingHotkeyForNodeId) showToast('Pulsa una tecla (0-9, A-Z) o Esc para cancelar');
+        } else if (act === 'clear-hotkey') {
+          pushHistory();
+          delete n.hotkey;
+          capturingHotkeyForNodeId = null;
+          renderNodes();
+          updateNodeToolbar();
+          saveState(true);
+          AUDIO.click();
+          showToast('Tecla rápida retirada');
+        } else if (act === 'rotate') {
+          rotateNodes([nid], 90);
+        } else if (act === 'rename') {
+          editingNodeId = nid;
+          renderNodes();
+        } else if (act === 'dup') {
+          duplicateSelection(new Set([nid]), false);
+        } else if (act === 'del') {
+          deleteNodes([nid]);
+        }
+      });
+      el.nodeToolbar.addEventListener('input', (e) => {
+        const picker = e.target.closest('[data-node-color-rgb]');
+        if (!picker || selectedIds.size !== 1) return;
+        const nid = Array.from(selectedIds)[0];
+        const n = state.nodes.find((x) => x.id === nid);
+        if (!n) return;
+        n.color = picker.value;
+        renderNodes();
+      });
+      el.nodeToolbar.addEventListener('change', (e) => {
+        if (!e.target.closest('[data-node-color-rgb]')) return;
+        pushHistory();
+        saveState(true);
+        AUDIO.click();
       });
     }
     if (el.btnWireReset) {
@@ -3118,7 +3500,7 @@
         }
         return;
       }
-      if (e.target.closest('[data-del-node], [data-rot-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #inspect-banner, #challenge-banner')) return;
+      if (e.target.closest('[data-del-node], [data-rot-node], [data-edit-node], [data-inspect-ic], [data-toggle-input], [data-toggle-555], [data-hold-btn], [data-label-input], #wire-toolbar, #node-toolbar, #inspect-banner, #challenge-banner')) return;
 
       const pin = parsePinAttr(e.target);
       if (pin) {
@@ -3524,7 +3906,13 @@
       const editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
 
       if (e.key === 'Escape') {
-        if (el.challengesModal && !el.challengesModal.classList.contains('hidden')) closeChallengesModal();
+        if (capturingHotkeyForNodeId) {
+          capturingHotkeyForNodeId = null;
+          updateNodeToolbar();
+          return;
+        }
+        if (el.exportModal && !el.exportModal.classList.contains('hidden')) closeExportModal();
+        else if (el.challengesModal && !el.challengesModal.classList.contains('hidden')) closeChallengesModal();
         else if (el.chipModal && !el.chipModal.classList.contains('hidden')) closeChipModal();
         else if (!el.truthModal.classList.contains('hidden')) closeTruthTable();
         else if (el.presetDropdown.classList.contains('is-open')) closePresetMenu();
@@ -3545,8 +3933,98 @@
 
       if (editing) return;
 
+      // Active hotkey capture mode for selected switch / button
+      if (capturingHotkeyForNodeId) {
+        const targetNode = state.nodes.find((x) => x.id === capturingHotkeyForNodeId);
+        if (!targetNode) {
+          capturingHotkeyForNodeId = null;
+          updateNodeToolbar();
+          return;
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault();
+          pushHistory();
+          delete targetNode.hotkey;
+          capturingHotkeyForNodeId = null;
+          renderNodes();
+          updateNodeToolbar();
+          saveState(true);
+          AUDIO.click();
+          showToast('Tecla rápida retirada');
+          return;
+        }
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) {
+          e.preventDefault();
+          const keyChar = e.key.toUpperCase();
+          pushHistory();
+          state.nodes.forEach((x) => {
+            if (x.id !== targetNode.id && x.hotkey === keyChar) delete x.hotkey;
+          });
+          targetNode.hotkey = keyChar;
+          capturingHotkeyForNodeId = null;
+          renderNodes();
+          updateNodeToolbar();
+          saveState(true);
+          AUDIO.click();
+          showToast(`Tecla "${keyChar}" asignada a ${targetNode.label || targetNode.type}`);
+          return;
+        }
+        return;
+      }
+
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+
+      // Spacebar toggles/presses selected switch(es) or button(s)
+      if (!mod && !e.altKey && (e.code === 'Space' || e.key === ' ') && selectedIds.size) {
+        const controls = state.nodes.filter((x) => selectedIds.has(x.id) && (x.type === 'INPUT' || x.type === 'BUTTON'));
+        if (controls.length) {
+          e.preventDefault();
+          if (!e.repeat) {
+            let changed = false;
+            controls.forEach((c) => {
+              if (c.type === 'INPUT') {
+                c.value = c.value ? 0 : 1;
+                changed = true;
+              } else {
+                c.value = 1;
+                activeKeyHoldIds.add(c.id);
+                changed = true;
+              }
+            });
+            if (changed) {
+              AUDIO.toggle(Boolean(controls[0].value));
+              recomputeAndRender();
+              recordScopeTick();
+              saveState(true);
+            }
+          }
+          return;
+        }
+      }
+
+      // Assigned alphanumeric hotkeys (0-9, A-Z) for INPUT / BUTTON nodes
+      if (!mod && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) {
+        const keyChar = e.key.toUpperCase();
+        const bound = state.nodes.filter((x) => (x.type === 'INPUT' || x.type === 'BUTTON') && x.hotkey === keyChar);
+        if (bound.length) {
+          e.preventDefault();
+          if (!e.repeat) {
+            bound.forEach((c) => {
+              if (c.type === 'INPUT') c.value = c.value ? 0 : 1;
+              else {
+                c.value = 1;
+                activeKeyHoldIds.add(c.id);
+              }
+            });
+            AUDIO.toggle(Boolean(bound[0].value));
+            recomputeAndRender();
+            recordScopeTick();
+            saveState(true);
+          }
+          return;
+        }
+      }
 
       if (!mod && !e.altKey && e.key === 'F2' && selectedIds.size === 1) {
         e.preventDefault();
@@ -3614,6 +4092,26 @@
           e.preventDefault();
           deleteNodes(Array.from(selectedIds));
         }
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (!activeKeyHoldIds.size) return;
+      let released = false;
+      activeKeyHoldIds.forEach((id) => {
+        const n = state.nodes.find((x) => x.id === id);
+        const matchSpace = (e.code === 'Space' || e.key === ' ') && selectedIds.has(id);
+        const matchHotkey = n && n.hotkey && e.key.toUpperCase() === n.hotkey;
+        if (n && (matchSpace || matchHotkey)) {
+          n.value = 0;
+          activeKeyHoldIds.delete(id);
+          released = true;
+        }
+      });
+      if (released) {
+        AUDIO.toggle(false);
+        recomputeAndRender();
+        recordScopeTick();
       }
     });
   }

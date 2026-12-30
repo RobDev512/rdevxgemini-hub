@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Laboratorio de Compuertas Lógicas v1.5 · RDev × Gemini • Hub</title>
+  <title>Laboratorio de Compuertas Lógicas v2.0 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Compuertas Lógicas</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.5</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Retos Guiados</span>
+              <span>v2.0</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Exportación &amp; CPUs 4-bit</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Retos guiados con validación por tabla de verdad, osciloscopio digital, Karnaugh, TTL 74xx + NE555 y Chips IC
+            Exportación JSON/Verilog, galería de CPUs de 4 bits, 8 salidas (RGB/Barra/Matriz/Buzzer), teclas rápidas y diseño móvil
           </p>
         </div>
       </div>
@@ -133,90 +133,106 @@
   </header>
 
   <!-- =========================================================================
-       CONTROLES, SELECTOR PERSONALIZADO Y PALETA CON FIGURAS SVG
+       ÁREA DE TRABAJO ADAPTABLE (EN MÓVIL: BARRA → LIENZO → PALETA INFERIOR)
        ========================================================================= -->
-  <section class="w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-4 space-y-3">
-    <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3 relative z-20">
-      <!-- Fila 1: Dropdown personalizado de presets + Reloj + Zoom -->
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[11px] font-bold text-slate-400">Circuito ejemplo:</span>
-          <div id="preset-dropdown" class="custom-dropdown">
-            <button id="preset-trigger" type="button" class="custom-dropdown-btn" aria-haspopup="listbox" aria-expanded="false">
-              <span id="preset-trigger-label" class="truncate">Medio Sumador (Half Adder)</span>
-              <svg class="custom-dropdown-chevron w-4 h-4 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-            <div id="preset-menu" class="custom-dropdown-menu custom-scroll hidden" role="listbox"></div>
-          </div>
-          <button id="btn-load-preset" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95">
-            Cargar
-          </button>
-          <button id="btn-open-chips" type="button" class="px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/45 text-violet-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Empaquetar el circuito o selección como Chip IC reutilizable">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
-            <span>+ Chip IC</span>
-          </button>
-          <button id="btn-oscilloscope" type="button" aria-pressed="false" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Mostrar u ocultar osciloscopio digital / diagrama de tiempos">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 6 5 11 5 11 19 16 19 16 10 22 10"/></svg>
-            <span>Osciloscopio</span>
-          </button>
-          <button id="btn-challenges" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Retos guiados interactivos con validación automática por tabla de verdad">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-            <span>Retos</span>
-            <span id="challenges-progress-badge" class="ch-progress-badge">0/8</span>
-          </button>
-        </div>
+  <div id="workspace-layout" class="workspace-layout flex-1 flex flex-col w-full">
 
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de movimiento">
-            <button id="btn-mode-grid" type="button" class="mode-btn is-active" title="Ajustar a cuadrícula (G)" aria-pressed="true">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-              <span class="hidden sm:inline">Cuadrícula</span>
+    <section id="toolbar-section" class="toolbar-section w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-3 sm:pt-4">
+      <div class="glass-card rounded-2xl p-2.5 sm:p-3.5 space-y-2.5 relative z-20">
+        <!-- Fila rápida (siempre visible en escritorio y móvil) -->
+        <div id="mobile-quick-bar" class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-[11px] font-bold text-slate-400 hidden sm:inline shrink-0">Circuito:</span>
+            <div id="preset-dropdown" class="custom-dropdown min-w-0 flex-1 sm:flex-none">
+              <button id="preset-trigger" type="button" class="custom-dropdown-btn w-full sm:w-auto" aria-haspopup="listbox" aria-expanded="false">
+                <span id="preset-trigger-label" class="truncate">Medio Sumador (Half Adder)</span>
+                <svg class="custom-dropdown-chevron w-4 h-4 text-cyan-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div id="preset-menu" class="custom-dropdown-menu custom-scroll hidden" role="listbox"></div>
+            </div>
+            <button id="btn-load-preset" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 text-xs font-extrabold transition active:scale-95 shrink-0">
+              Cargar
             </button>
-            <button id="btn-mode-free" type="button" class="mode-btn" title="Movimiento libre sin cuadrícula (G)" aria-pressed="false">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
-              <span class="hidden sm:inline">Libre</span>
+            <button id="btn-mobile-controls" type="button" aria-expanded="false" class="md:hidden px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 text-xs font-extrabold inline-flex items-center gap-1 shrink-0" title="Mostrar u ocultar herramientas">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+              <span>Más</span>
             </button>
           </div>
 
-          <div id="grid-step-group" class="grid-step-group inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Medida de cuadrícula">
-            <button type="button" data-grid-step="24" class="grid-step-btn" title="Cuadrícula grande (24 px)">24px</button>
-            <button type="button" data-grid-step="12" class="grid-step-btn is-active" title="Cuadrícula media (12 px)">12px</button>
-            <button type="button" data-grid-step="6" class="grid-step-btn" title="Cuadrícula fina (6 px)">6px</button>
-            <button type="button" data-grid-step="2" class="grid-step-btn" title="Cuadrícula micro (2 px)">2px</button>
-          </div>
+          <div id="toolbar-extra-controls" class="toolbar-extra-controls flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button id="btn-open-chips" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/45 text-violet-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Empaquetar el circuito o selección como Chip IC reutilizable">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+                <span>+ Chip IC</span>
+              </button>
+              <button id="btn-oscilloscope" type="button" aria-pressed="false" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Mostrar u ocultar osciloscopio digital / diagrama de tiempos">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 6 5 11 5 11 19 16 19 16 10 22 10"/></svg>
+                <span>Osciloscopio</span>
+              </button>
+              <button id="btn-challenges" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Retos guiados interactivos con validación automática por tabla de verdad">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                <span>Retos</span>
+                <span id="challenges-progress-badge" class="ch-progress-badge">0/8</span>
+              </button>
+              <button id="btn-export-code" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-200 text-xs font-extrabold transition active:scale-95 inline-flex items-center gap-1.5" title="Exportar o importar JSON y generar código Verilog (.v)">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>JSON / Verilog</span>
+              </button>
+            </div>
 
-          <button id="btn-clock-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-200 inline-flex items-center gap-1.5 transition" title="Iniciar o pausar señal de reloj">
-            <span id="clock-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span id="clock-label">Reloj</span>
-          </button>
-          <button id="btn-clock-freq" type="button" class="px-2 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 tabular-nums transition" title="Cambiar frecuencia del reloj (0.5 / 1 / 2 / 4 Hz)">
-            1 Hz
-          </button>
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <div class="inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Modo de movimiento">
+                <button id="btn-mode-grid" type="button" class="mode-btn is-active" title="Ajustar a cuadrícula (G)" aria-pressed="true">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                  <span class="hidden sm:inline">Cuadrícula</span>
+                </button>
+                <button id="btn-mode-free" type="button" class="mode-btn" title="Movimiento libre sin cuadrícula (G)" aria-pressed="false">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+                  <span class="hidden sm:inline">Libre</span>
+                </button>
+              </div>
 
-          <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
-            <button id="btn-zoom-out" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar (Ctrl + rueda)" aria-label="Alejar">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
-            <span id="zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">100%</span>
-            <button id="btn-zoom-in" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar (Ctrl + rueda)" aria-label="Acercar">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
+              <div id="grid-step-group" class="grid-step-group inline-flex items-center p-1 rounded-xl bg-slate-950/90 border border-slate-800" role="group" aria-label="Medida de cuadrícula">
+                <button type="button" data-grid-step="24" class="grid-step-btn" title="Cuadrícula grande (24 px)">24px</button>
+                <button type="button" data-grid-step="12" class="grid-step-btn is-active" title="Cuadrícula media (12 px)">12px</button>
+                <button type="button" data-grid-step="6" class="grid-step-btn" title="Cuadrícula fina (6 px)">6px</button>
+                <button type="button" data-grid-step="2" class="grid-step-btn" title="Cuadrícula micro (2 px)">2px</button>
+              </div>
+
+              <button id="btn-clock-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-200 inline-flex items-center gap-1.5 transition" title="Iniciar o pausar señal de reloj">
+                <span id="clock-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="clock-label">Reloj</span>
+              </button>
+              <button id="btn-clock-freq" type="button" class="px-2 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 tabular-nums transition" title="Cambiar frecuencia del reloj (0.5 / 1 / 2 / 4 Hz)">
+                1 Hz
+              </button>
+
+              <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+                <button id="btn-zoom-out" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Alejar (Ctrl + rueda)" aria-label="Alejar">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <span id="zoom-label" class="px-1.5 text-[11px] font-bold text-slate-300 tabular-nums min-w-[40px] text-center">100%</span>
+                <button id="btn-zoom-in" type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Acercar (Ctrl + rueda)" aria-label="Acercar">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- Fila 2: Selector dinámico por categorías + botones de la sección activa -->
-      <div class="pt-2.5 border-t border-slate-800/80 space-y-2">
-        <div id="palette-tabs" class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Categorías de componentes"></div>
-        <div id="palette-bar" class="flex flex-wrap items-center gap-1.5 min-h-[32px]"></div>
+    <section id="palette-section" class="palette-section w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3 pb-2 sm:pb-0">
+      <div class="glass-card rounded-2xl p-2.5 sm:p-3.5 space-y-2 relative z-10">
+        <div id="palette-tabs" class="palette-tabs-row flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Categorías de componentes"></div>
+        <div id="palette-bar" class="palette-items-row flex flex-wrap items-center gap-1.5 min-h-[32px]"></div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- =========================================================================
-       LIENZO DE CIRCUITO INTERACTIVO
-       ========================================================================= -->
-  <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4">
+    <!-- =========================================================================
+         LIENZO DE CIRCUITO INTERACTIVO
+         ========================================================================= -->
+    <main id="stage-main" class="stage-main flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-2.5 sm:py-4">
     <div id="challenge-banner" class="challenge-banner hidden" role="region" aria-label="Reto activo">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="min-w-0 flex-1">
@@ -239,8 +255,8 @@
     </div>
 
     <div id="logic-stage" class="logic-stage">
-      <div class="pointer-events-none absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
-        Arrastra pines: Cablear · R: Rotar · Doble clic nodo: Renombrar · Shift+Arrastrar: Seleccionar varios · Clic cable: Color/Borrar · G: Cuadrícula/Libre
+      <div class="hidden sm:block pointer-events-none absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-slate-950/85 border border-slate-700/70 text-[10px] font-semibold text-slate-400">
+        Arrastra pines: Cablear · Espacio: Alternar switch · R: Rotar · Doble clic: Renombrar · Shift+Arrastrar: Seleccionar · Clic cable: Color/Borrar · G: Cuadrícula
       </div>
       <div id="selection-marquee" class="selection-marquee hidden" aria-hidden="true"></div>
       <div id="inspect-banner" class="inspect-banner hidden" role="status">
@@ -259,10 +275,15 @@
         <button type="button" data-wire-color="rose" class="wire-swatch" title="Rosa" style="background:#fb7185;" aria-label="Rosa"></button>
         <button type="button" data-wire-color="violet" class="wire-swatch" title="Violeta" style="background:#a78bfa;" aria-label="Violeta"></button>
         <button type="button" data-wire-color="slate" class="wire-swatch" title="Blanco / Gris" style="background:#f8fafc;" aria-label="Blanco"></button>
+        <label class="rgb-picker-swatch" title="Color RGB personalizado">
+          <input type="color" id="wire-color-rgb" value="#22d3ee" aria-label="Color RGB de cable" />
+        </label>
         <span class="w-px h-5 bg-slate-700/80 mx-1"></span>
         <button id="btn-wire-reset" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-200 disabled:opacity-35 transition" title="Restablecer ruta automática del cable">Ruta auto</button>
         <button id="btn-wire-delete" type="button" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-[11px] font-bold text-rose-200 transition" title="Eliminar cable (Supr)">Borrar</button>
       </div>
+
+      <div id="node-toolbar" class="node-toolbar hidden" role="toolbar" aria-label="Opciones del componente seleccionado"></div>
 
       <div id="logic-world" class="logic-world">
         <svg id="logic-wires-svg" class="logic-wires-svg" viewBox="0 0 6000 4000"></svg>
@@ -291,6 +312,7 @@
       </div>
     </section>
   </main>
+  </div>
 
   <!-- =========================================================================
        MODAL: TABLA DE VERDAD AUTOMÁTICA (sin cierre al clic en fondo)
@@ -366,6 +388,9 @@
               <button type="button" data-chip-color="amber" class="chip-color-swatch" style="background:#fbbf24;" aria-label="Ámbar"></button>
               <button type="button" data-chip-color="violet" class="chip-color-swatch" style="background:#a78bfa;" aria-label="Violeta"></button>
               <button type="button" data-chip-color="rose" class="chip-color-swatch" style="background:#fb7185;" aria-label="Rosa"></button>
+              <label class="rgb-picker-swatch" title="Color RGB personalizado para el Chip IC">
+                <input type="color" id="chip-color-rgb" value="#22d3ee" aria-label="Color RGB de Chip IC" />
+              </label>
             </div>
           </div>
 
@@ -430,8 +455,67 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL SEGURA: EXPORTAR / IMPORTAR JSON Y VERILOG (v2.0)
+       ========================================================================= -->
+  <div id="export-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="export-heading">
+    <div class="glass-card animate-pop-in w-full max-w-3xl rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-2xl border border-emerald-400/45 max-h-[88dvh] flex flex-col gap-3.5">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-500"></div>
+
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 id="export-heading" class="text-base sm:text-lg font-black text-white">Exportar / Importar Circuito (JSON &amp; Verilog)</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Respalda o carga tus diseños en JSON, o genera un módulo Verilog-2001 listo para simulación.</p>
+        </div>
+        <button id="export-close-x" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Cerrar">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-800 self-start" role="tablist" aria-label="Formato de exportación">
+        <button id="btn-exp-tab-json" type="button" role="tab" aria-selected="true" class="modal-tab-btn is-active">JSON (Importar / Exportar)</button>
+        <button id="btn-exp-tab-verilog" type="button" role="tab" aria-selected="false" class="modal-tab-btn">Verilog (.v)</button>
+      </div>
+
+      <div id="exp-panel-json" class="flex-1 flex flex-col gap-2.5 min-h-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-copy-json" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-xs font-extrabold transition">Copiar JSON</button>
+          <button id="btn-download-json" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition">Descargar .json</button>
+          <label class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-100 text-xs font-extrabold transition cursor-pointer">
+            Cargar archivo .json
+            <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
+          </label>
+          <button id="btn-import-json-text" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-100 text-xs font-extrabold transition">Importar desde texto</button>
+        </div>
+        <p id="export-json-error" class="hidden text-[11px] font-bold text-rose-300"></p>
+        <textarea id="export-json-text" spellcheck="false" class="flex-1 min-h-[240px] w-full p-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-[11px] font-mono text-cyan-100 custom-scroll focus:outline-none focus:border-cyan-400/60" placeholder="Pega aquí un JSON exportado de Compuertas Lógicas..."></textarea>
+      </div>
+
+      <div id="exp-panel-verilog" class="hidden flex-1 flex flex-col gap-2.5 min-h-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 font-bold">
+            <span>Módulo:</span>
+            <input id="export-verilog-name" type="text" value="circuito_rdev" maxlength="32" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-emerald-200 focus:outline-none focus:border-emerald-400/60" />
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="export-verilog-stats" class="text-[11px] font-semibold text-slate-400 tabular-nums"></span>
+            <button id="btn-copy-verilog" type="button" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-xs font-extrabold transition">Copiar Verilog</button>
+            <button id="btn-download-verilog" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition">Descargar .v</button>
+          </div>
+        </div>
+        <pre id="export-verilog-code" class="flex-1 min-h-[240px] overflow-auto p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 text-[11px] font-mono text-emerald-200 custom-scroll leading-relaxed"></pre>
+      </div>
+
+      <div class="flex justify-end pt-1 border-t border-slate-800/80">
+        <button id="export-close-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 · Retos Guiados</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
+    <strong>Compuertas Lógicas</strong> · <span class="text-cyan-400/90 font-semibold">v2.0 · Exportación &amp; CPUs 4-bit</span> · RDev × Gemini • Hub · Electrónica Digital Interactiva
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></a>
@@ -440,6 +524,7 @@
   <script src="./js/circuits.js"></script>
   <script src="./js/oscilloscope.js"></script>
   <script src="./js/challenges.js"></script>
+  <script src="./js/export.js"></script>
   <script src="../../js/rdev-cloud.js"></script>
   <script src="./js/app.js"></script>
 </body>

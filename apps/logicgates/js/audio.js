@@ -75,5 +75,8 @@ window.LOGIC_AUDIO = (function () {
       tone(523.25, 0.09, 'triangle', 0.055, 0.055);
       tone(783.99, 0.16, 'sine', 0.06, 0.11);
     },
+    buzzer() {
+      tone(880, 0.11, 'square', 0.032, 0, 860);
+    },
   };
 })();
