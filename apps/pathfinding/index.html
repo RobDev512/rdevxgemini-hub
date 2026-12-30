@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Carrera de Algoritmos en Laberintos v1.4 · RDev × Gemini • Hub</title>
+  <title>Carrera de Algoritmos en Laberintos v1.5 · RDev × Gemini • Hub</title>
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -44,12 +44,12 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-lg font-black tracking-tight text-white truncate">Carrera de Algoritmos</h1>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-extrabold tracking-wide shrink-0">
-              <span>v1.4</span>
-              <span class="hidden sm:inline text-slate-300 font-semibold">· Estadísticas Avanzadas</span>
+              <span>v1.5</span>
+              <span class="hidden sm:inline text-slate-300 font-semibold">· Inspector Paso a Paso</span>
             </span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block truncate">
-            Tiempo real, memoria de cola, factor de ramificación, retos, enlaces #rdev y 7 algoritmos
+            Modo paso a paso con cola/pila, inspección f(n)=g(n)+h(n), estadísticas, retos y 7 algoritmos
           </p>
         </div>
       </div>
@@ -72,10 +72,21 @@
           id="btn-step"
           type="button"
           class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-200 transition active:scale-95 shrink-0"
-          title="Avanzar 1 paso"
-          aria-label="Avanzar un paso"
+          title="Avanzar 1 nodo completo"
+          aria-label="Avanzar un nodo"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+
+        <button
+          id="btn-inspector"
+          type="button"
+          aria-pressed="false"
+          class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-200 transition active:scale-95 shrink-0"
+          title="Inspector paso a paso: cola/pila y f(n)=g(n)+h(n)"
+          aria-label="Abrir inspector paso a paso"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
         </button>
 
         <button
@@ -349,6 +360,9 @@
   <main class="flex-1 w-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-3 sm:px-6 py-4 space-y-4 relative z-10">
     <div id="arena-container" class="grid gap-4"></div>
 
+    <!-- Inspector paso a paso (cola/pila + f(n)=g(n)+h(n)) -->
+    <section id="step-inspector" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-violet-400/35"></section>
+
     <!-- Resumen comparativo al terminar carrera -->
     <section id="race-summary" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-amber-400/30"></section>
   </main>
@@ -406,6 +420,13 @@
           <p><strong>Tiempo real (ms):</strong> cuánto tardó el algoritmo en calcular toda la ruta dentro de tu navegador.</p>
           <p><strong>Memoria de cola (pico):</strong> la mayor cantidad de casillas pendientes que tuvo que recordar al mismo tiempo mientras exploraba.</p>
           <p><strong>Factor de ramificación (b / b*):</strong> promedio de caminos nuevos que abre por casilla (<strong>b</strong>) y factor efectivo (<strong>b*</strong>), donde <strong>1.00</strong> sería caminar directo hacia la meta sin desviarse.</p>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-1.5 text-xs">
+          <p class="text-[11px] font-black uppercase tracking-wider text-violet-300">¿Qué es el Inspector Paso a Paso (f = g + h)?</p>
+          <p><strong>g(n):</strong> costo real acumulado desde el Inicio hasta la casilla actual (incluye terrenos pesados como lodo o pantano).</p>
+          <p><strong>h(n):</strong> estimación heurística de cuánto falta para llegar a la Meta.</p>
+          <p><strong>f(n) = g(n) + h(n):</strong> prioridad total que usa A* para elegir qué casilla visitar primero. Además puedes ver en vivo la diferencia entre una <strong>Cola FIFO</strong> (BFS), una <strong>Pila LIFO</strong> (DFS) y un <strong>Min-Heap</strong> (A*, Dijkstra, Greedy).</p>
         </div>
       </div>
 
@@ -491,7 +512,7 @@
   </div>
 
   <footer class="w-full text-center py-4 px-3 text-xs text-slate-500 border-t border-slate-900/80">
-    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.4 · Estadísticas Avanzadas</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
+    <strong>Carrera de Algoritmos</strong> · <span class="text-cyan-400/90 font-semibold">v1.5 · Inspector Paso a Paso</span> · RDev × Gemini • Hub · A*, Bi-A*, Dijkstra, BFS, Bi-BFS, Greedy y DFS
   </footer>
 
   <a href="../../" id="rdev-hub-back" class="rdev-hub-back" title="Volver a RDev × Gemini • Hub" aria-label="Volver a RDev Hub"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></a>

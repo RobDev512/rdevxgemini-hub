@@ -1,6 +1,7 @@
 /**
  * =========================================================================
- * CARRERA DE ALGORITMOS EN LABERINTOS v1.4 · APP PRINCIPAL
+ * CARRERA DE ALGORITMOS EN LABERINTOS v1.5 · APP PRINCIPAL
+ * - Modo paso a paso con explicación de cola/pila e inspección de f(n)=g(n)+h(n)
  * - Estadísticas avanzadas: tiempo real (ms), memoria de cola y factor de ramificación
  * - Galería de 8 retos, enlaces directos (#rdev) con RLE y exportar/importar JSON
  * - Checkpoints encadenados (1..6), costos configurables por terreno y guía informativa
@@ -82,6 +83,10 @@
 
   let activeChallengeFilter = 'all';
   let currentMazeTitle = '';
+  let inspectorOpen = false;
+  let inspectorAlgoId = null;
+  let inspectorShowF = true;
+  let hoveredCellInfo = null;
 
   const el = {
     toastContainer: document.getElementById('toast-container'),
@@ -89,6 +94,7 @@
     runIcon: document.getElementById('run-icon'),
     runLabel: document.getElementById('run-label'),
     btnStep: document.getElementById('btn-step'),
+    btnInspector: document.getElementById('btn-inspector'),
     btnClearPath: document.getElementById('btn-clear-path'),
     btnClearAll: document.getElementById('btn-clear-all'),
     btnExportPng: document.getElementById('btn-export-png'),
@@ -138,6 +144,7 @@
     chkDiagonals: document.getElementById('chk-diagonals'),
 
     arenaContainer: document.getElementById('arena-container'),
+    stepInspector: document.getElementById('step-inspector'),
     raceSummary: document.getElementById('race-summary'),
   };
 
@@ -581,6 +588,11 @@
       peakFrontier: 0,
       pathReveal: 0,
       completedPaths: [],
+      openMap: new Map(),
+      openSeq: 0,
+      cellMetrics: new Array(total).fill(null),
+      lastVisited: null,
+      nodeStepCount: 0,
       finished: false,
       found: false,
       finishRank: 0,
@@ -950,6 +962,80 @@
       });
     }
 
+    // Inspector overlays (values f, active node highlight, parent line, hover outline)
+    if (inspectorOpen) {
+      if (inspectorShowF) {
+        const showLabels = isHex ? racer.hex.R >= 15 : cellPx >= 24;
+        if (showLabels && Array.isArray(racer.cellMetrics)) {
+          ctx.save();
+          const fontSize = Math.max(8, Math.min(11, Math.floor((isHex ? racer.hex.R * 0.6 : cellPx * 0.34))));
+          ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+              if ((r === state.start.r && c === state.start.c) || (r === state.goal.r && c === state.goal.c)) continue;
+              if (findCheckpointAt(r, c) !== -1) continue;
+              const cm = racer.cellMetrics[r * cols + c];
+              if (!cm || cm.f == null) continue;
+              const pt = cellCenter(r, c, racer);
+              const lbl = Number.isInteger(cm.f) ? String(cm.f) : cm.f.toFixed(1);
+              ctx.fillStyle = cm.state === 'frontier' ? '#f8fafc' : 'rgba(226, 232, 240, 0.88)';
+              ctx.fillText(lbl, pt.x, pt.y + 0.5);
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      if (racer.lastVisited) {
+        const lv = racer.lastVisited;
+        const lvPt = cellCenter(lv.r, lv.c, racer);
+        if (lv.p != null && lv.p >= 0) {
+          const pr = Math.floor(lv.p / cols);
+          const pc = lv.p % cols;
+          const pPt = cellCenter(pr, pc, racer);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([3, 2.5]);
+          ctx.beginPath();
+          ctx.moveTo(pPt.x, pPt.y);
+          ctx.lineTo(lvPt.x, lvPt.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.shadowColor = '#a78bfa';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2.2;
+        if (isHex) {
+          drawHexPath(ctx, lvPt.x, lvPt.y, Math.max(3, racer.hex.R - 1.2));
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(lv.c * cellPx + 1.2, lv.r * cellPx + 1.2, Math.max(0, cellPx - 2.4), Math.max(0, cellPx - 2.4));
+        }
+        ctx.restore();
+      }
+
+      if (hoveredCellInfo && hoveredCellInfo.algoId === racer.algoId) {
+        const hr = hoveredCellInfo.r;
+        const hc = hoveredCellInfo.c;
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        if (isHex) {
+          const hp = cellCenter(hr, hc, racer);
+          drawHexPath(ctx, hp.x, hp.y, Math.max(3, racer.hex.R - 1));
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(hc * cellPx + 1, hr * cellPx + 1, Math.max(0, cellPx - 2), Math.max(0, cellPx - 2));
+        }
+        ctx.restore();
+      }
+    }
+
     // Start marker (emerald)
     const sc = cellCenter(state.start.r, state.start.c, racer);
     ctx.save();
@@ -1001,6 +1087,11 @@
       racer.finished = false;
       racer.found = false;
       racer.finishRank = 0;
+      racer.openMap.clear();
+      racer.openSeq = 0;
+      racer.cellMetrics.fill(null);
+      racer.lastVisited = null;
+      racer.nodeStepCount = 0;
       racer.cardEl.classList.remove('racer-winner');
       racer.badgeEl.className = 'hidden';
       racer.badgeEl.textContent = '';
@@ -1015,6 +1106,7 @@
       if (racer.branchEl) racer.branchEl.textContent = '—';
       drawRacer(racer);
     });
+    renderStepInspector();
   }
 
   function prepareTraces() {
@@ -1036,6 +1128,11 @@
       racer.peakFrontier = 0;
       racer.pathReveal = 0;
       racer.completedPaths = [];
+      racer.openMap.clear();
+      racer.openSeq = 0;
+      racer.cellMetrics.fill(null);
+      racer.lastVisited = null;
+      racer.nodeStepCount = 0;
       racer.finished = false;
       racer.found = false;
       racer.finishRank = 0;
@@ -1064,19 +1161,48 @@
           }
           racer.cellState.fill(0);
           racer.visitOrder.fill(0);
+          racer.openMap.clear();
           changed = true;
           continue;
         }
         const idx = ev.r * cols + ev.c;
         const isRev = ev.side === 'b';
+        const openKey = `${ev.side || 'f'}:${idx}`;
         if (ev.type === 'frontier') {
           if (racer.cellState[idx] === 0) {
             racer.cellState[idx] = isRev ? 3 : 1;
           }
+          racer.openMap.set(openKey, {
+            k: idx,
+            r: ev.r,
+            c: ev.c,
+            g: ev.g,
+            h: ev.h,
+            f: ev.f,
+            p: ev.p,
+            side: ev.side || 'f',
+            seq: racer.openSeq++,
+          });
+          racer.cellMetrics[idx] = { g: ev.g, h: ev.h, f: ev.f, p: ev.p, side: ev.side || 'f', state: 'frontier' };
+          if (racer.lastVisited) racer.lastVisited.addedCount += 1;
         } else {
           racer.cellState[idx] = isRev ? 4 : 2;
           racer.visitedLive += 1;
           racer.visitOrder[idx] = racer.visitedLive;
+          racer.openMap.delete(openKey);
+          racer.nodeStepCount += 1;
+          racer.cellMetrics[idx] = { g: ev.g, h: ev.h, f: ev.f, p: ev.p, side: ev.side || 'f', state: 'visited', stepNum: racer.nodeStepCount };
+          racer.lastVisited = {
+            r: ev.r,
+            c: ev.c,
+            g: ev.g,
+            h: ev.h,
+            f: ev.f,
+            p: ev.p,
+            side: ev.side || 'f',
+            addedCount: 0,
+            stepNum: racer.nodeStepCount,
+          };
           if (typeof ev.q === 'number' && ev.q > racer.peakFrontier) {
             racer.peakFrontier = ev.q;
             if (racer.queueEl) racer.queueEl.textContent = String(racer.peakFrontier);
@@ -1397,7 +1523,7 @@
       }
     });
 
-    if (anyActive) {
+      if (anyActive) {
       AUDIO.step(maxRatio);
       sim.rafId = requestAnimationFrame(tickLoop);
     } else {
@@ -1406,6 +1532,7 @@
       sim.rafId = null;
       updateRunButtonUI();
       renderRaceSummary();
+      renderStepInspector();
     }
   }
 
@@ -1433,7 +1560,243 @@
     }
   }
 
-  function stepOnce() {
+  function fmtVal(v) {
+    if (v == null || !Number.isFinite(v)) return '—';
+    return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  }
+
+  function formatCoord(r, c) {
+    return `(${r}, ${c})`;
+  }
+
+  function cellTerrainInfo(r, c) {
+    const v = state.grid[r] ? state.grid[r][c] : 0;
+    if (v === 1) return 'Muro';
+    if (v === 2) return `Lodo (×${state.terrainCosts[2] || 5})`;
+    if (v === 3) return `Arena (×${state.terrainCosts[3] || 3})`;
+    if (v === 4) return `Pantano (×${state.terrainCosts[4] || 10})`;
+    return 'Libre (×1)';
+  }
+
+  function getOrderedOpenItems(racer) {
+    const meta = ALGO.ALGO_META[racer.algoId];
+    const items = Array.from(racer.openMap.values());
+    if (meta.structKind === 'queue' || meta.structKind === 'bi_queue') {
+      items.sort((a, b) => a.seq - b.seq);
+    } else if (meta.structKind === 'stack') {
+      items.sort((a, b) => b.seq - a.seq);
+    } else {
+      items.sort((a, b) => {
+        const fa = a.f == null ? Infinity : a.f;
+        const fb = b.f == null ? Infinity : b.f;
+        if (fa !== fb) return fa - fb;
+        const ha = a.h == null ? Infinity : a.h;
+        const hb = b.h == null ? Infinity : b.h;
+        if (ha !== hb) return ha - hb;
+        return a.seq - b.seq;
+      });
+    }
+    return items;
+  }
+
+  function buildHoverCardHtml(racer) {
+    if (!hoveredCellInfo || hoveredCellInfo.algoId !== racer.algoId) {
+      return '<p class="text-xs text-slate-400 leading-relaxed">Pasa el cursor sobre cualquier casilla del tablero de <strong class="text-slate-200">' + escapeHtml(ALGO.ALGO_META[racer.algoId].short) + '</strong> para inspeccionar su estado, costo de terreno, nodo padre y valores <strong>f / g / h</strong>.</p>';
+    }
+    const { r, c } = hoveredCellInfo;
+    const cols = state.cols;
+    const idx = r * cols + c;
+    const cm = racer.cellMetrics[idx];
+    const terrain = cellTerrainInfo(r, c);
+    const onPath = Boolean(racer.trace && racer.trace.found && racer.trace.path.some((pt) => pt.r === r && pt.c === c));
+    let stateLabel = state.grid[r][c] === 1 ? 'Muro' : 'Sin explorar';
+    if (r === state.start.r && c === state.start.c) stateLabel = 'Inicio';
+    else if (r === state.goal.r && c === state.goal.c) stateLabel = 'Meta';
+    else if (findCheckpointAt(r, c) !== -1) stateLabel = `Checkpoint #${findCheckpointAt(r, c) + 1}`;
+    else if (onPath) stateLabel = 'Camino óptimo';
+    else if (cm && cm.state === 'visited') stateLabel = `Visitado (paso ${cm.stepNum || '—'})`;
+    else if (cm && cm.state === 'frontier') stateLabel = 'En frontera (pendiente)';
+
+    const parentTxt = cm && cm.p != null && cm.p >= 0
+      ? formatCoord(Math.floor(cm.p / cols), cm.p % cols)
+      : 'Ninguno';
+    return `
+      <div class="space-y-1.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-black text-amber-200 tabular-nums">Casilla ${formatCoord(r, c)}</span>
+          <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200">${escapeHtml(stateLabel)}</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Terreno: <strong class="text-slate-200">${escapeHtml(terrain)}</strong> · Padre: <strong class="text-slate-200 tabular-nums">${escapeHtml(parentTxt)}</strong></p>
+        <div class="flex items-center gap-1.5 pt-0.5 text-[11px] font-bold tabular-nums">
+          <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-violet-200">f=${cm ? fmtVal(cm.f) : '—'}</span>
+          <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-cyan-200">g=${cm ? fmtVal(cm.g) : '—'}</span>
+          <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-200">h=${cm ? fmtVal(cm.h) : '—'}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateInspectorHoverCard() {
+    if (!inspectorOpen || !el.stepInspector) return;
+    const card = document.getElementById('insp-hover-card');
+    if (!card || !sim.racers.length) return;
+    const racer = sim.racers.find((r) => r.algoId === inspectorAlgoId) || sim.racers[0];
+    card.innerHTML = buildHoverCardHtml(racer);
+  }
+
+  function buildStepExplanation(racer, lv) {
+    const meta = ALGO.ALGO_META[racer.algoId];
+    if (!lv) {
+      return `Pulsa <strong>Expandir 1 nodo</strong> para ver cómo <strong>${escapeHtml(meta.name)}</strong> elige la primera casilla desde su ${escapeHtml(meta.structName)}.`;
+    }
+    const coord = formatCoord(lv.r, lv.c);
+    const sideNote = meta.bidirectional ? (lv.side === 'b' ? ' (onda inversa desde Meta)' : ' (onda desde Inicio)') : '';
+    const added = lv.addedCount || 0;
+    const addedTxt = added === 0 ? 'sin añadir nuevos vecinos' : `añadiendo <strong>${added}</strong> ${added === 1 ? 'vecino' : 'vecinos'} a la frontera`;
+    if (racer.algoId === 'astar' || racer.algoId === 'bi_astar') {
+      return `Se eligió ${coord}${sideNote} porque tenía el menor <strong>f=${fmtVal(lv.f)}</strong> (costo real <strong>g=${fmtVal(lv.g)}</strong> + estimación <strong>h=${fmtVal(lv.h)}</strong>), ${addedTxt}.`;
+    }
+    if (racer.algoId === 'dijkstra') {
+      return `Dijkstra eligió ${coord} por tener el menor costo acumulado <strong>g=${fmtVal(lv.g)}</strong> (ignora la heurística, h=0), ${addedTxt}.`;
+    }
+    if (racer.algoId === 'greedy') {
+      return `Greedy eligió ${coord} únicamente por parecer más cerca de la Meta (<strong>h=${fmtVal(lv.h)}</strong>), sin considerar lo ya recorrido (g=${fmtVal(lv.g)}), ${addedTxt}.`;
+    }
+    if (racer.algoId === 'dfs') {
+      return `DFS sacó ${coord} de la cima de la <strong>Pila LIFO</strong> (profundidad <strong>${fmtVal(lv.g)}</strong>), avanzando al fondo antes de retroceder, ${addedTxt}.`;
+    }
+    return `BFS sacó ${coord}${sideNote} del frente de la <strong>Cola FIFO</strong> (profundidad <strong>${fmtVal(lv.g)}</strong>), explorando por capas, ${addedTxt}.`;
+  }
+
+  function renderStepInspector() {
+    if (!el.stepInspector) return;
+    if (!inspectorOpen || !sim.racers.length) {
+      el.stepInspector.classList.add('hidden');
+      if (el.btnInspector) {
+        el.btnInspector.classList.remove('pf-inspector-btn-active');
+        el.btnInspector.setAttribute('aria-pressed', 'false');
+      }
+      return;
+    }
+
+    if (el.btnInspector) {
+      el.btnInspector.classList.add('pf-inspector-btn-active');
+      el.btnInspector.setAttribute('aria-pressed', 'true');
+    }
+
+    if (!inspectorAlgoId || !sim.racers.some((r) => r.algoId === inspectorAlgoId)) {
+      inspectorAlgoId = sim.racers[0].algoId;
+    }
+    const racer = sim.racers.find((r) => r.algoId === inspectorAlgoId) || sim.racers[0];
+    const meta = ALGO.ALGO_META[racer.algoId];
+    const lv = racer.lastVisited;
+    const cols = state.cols;
+    const orderedOpen = getOrderedOpenItems(racer);
+    const previewOpen = orderedOpen.slice(0, 8);
+
+    const tabsHtml = sim.racers.length > 1
+      ? `<div class="flex flex-wrap items-center gap-1.5">${sim.racers.map((r) => {
+          const m = ALGO.ALGO_META[r.algoId];
+          const active = r.algoId === racer.algoId;
+          return `<button type="button" data-insp-algo="${r.algoId}" class="pf-insp-tab${active ? ' is-active' : ''}"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${escapeHtml(m.short)}</button>`;
+        }).join('')}</div>`
+      : '';
+
+    const parentTxt = lv && lv.p != null && lv.p >= 0
+      ? formatCoord(Math.floor(lv.p / cols), lv.p % cols)
+      : 'Ninguno';
+
+    const queueRowsHtml = previewOpen.length
+      ? previewOpen.map((it, i) => {
+          const isNext = i === 0;
+          const sideTag = meta.bidirectional ? `<span class="text-[9px] font-black px-1 rounded ${it.side === 'b' ? 'bg-rose-500/20 text-rose-200' : 'bg-cyan-500/20 text-cyan-200'}">${it.side === 'b' ? '←' : '→'}</span>` : '';
+          return `
+            <div class="pf-queue-row${isNext ? ' pf-queue-row-next' : ''}">
+              <span class="inline-flex items-center gap-1.5 tabular-nums">
+                <span class="text-[10px] font-black ${isNext ? 'text-violet-200' : 'text-slate-500'}">#${i + 1}</span>
+                <span>${formatCoord(it.r, it.c)}</span>
+                ${sideTag}
+                ${isNext ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-violet-500/30 border border-violet-300/50 text-violet-100">PRÓXIMO</span>' : ''}
+              </span>
+              <span class="text-[10px] tabular-nums text-slate-300">f=${fmtVal(it.f)} · g=${fmtVal(it.g)} · h=${fmtVal(it.h)}</span>
+            </div>
+          `;
+        }).join('')
+      : `<p class="text-[11px] text-slate-500 italic py-2">${racer.finished ? 'Estructura vacía: la búsqueda terminó.' : 'Estructura vacía: pulsa "Expandir 1 nodo" para iniciar.'}</p>`;
+
+    el.stepInspector.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h3 class="text-sm font-black text-white flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${meta.color}; box-shadow:0 0 8px ${meta.color};"></span>
+            <span>Inspector Paso a Paso</span>
+          </h3>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/40 text-violet-200 tabular-nums">Paso ${racer.nodeStepCount}</span>
+          ${tabsHtml}
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btn-insp-prev" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition disabled:opacity-40" ${racer.nodeStepCount <= 0 ? 'disabled' : ''}>Paso atrás</button>
+          <button id="btn-insp-next" type="button" class="px-2.5 py-1.5 rounded-lg bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/55 text-xs font-extrabold text-violet-100 transition">Expandir 1 nodo</button>
+          <button id="btn-insp-labels" type="button" class="px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${inspectorShowF ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-100' : 'bg-slate-900 border-slate-700 text-slate-400'}">Valores f</button>
+          <button id="btn-insp-close" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Cerrar inspector">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-violet-300">Nodo actual</p>
+            <span class="text-[10px] font-bold text-slate-400">${escapeHtml(meta.formula)}</span>
+          </div>
+          <div class="pf-eq-box">
+            <span class="pf-eq-pill border-violet-400/40"><span class="text-[9px] text-slate-400 font-bold">f(n)</span><strong class="text-sm text-violet-200 tabular-nums">${lv ? fmtVal(lv.f) : '—'}</strong></span>
+            <span class="text-slate-500 font-black text-xs">=</span>
+            <span class="pf-eq-pill border-cyan-400/35"><span class="text-[9px] text-slate-400 font-bold">g(n)</span><strong class="text-sm text-cyan-200 tabular-nums">${lv ? fmtVal(lv.g) : '—'}</strong></span>
+            <span class="text-slate-500 font-black text-xs">+</span>
+            <span class="pf-eq-pill border-amber-400/35"><span class="text-[9px] text-slate-400 font-bold">h(n)</span><strong class="text-sm text-amber-200 tabular-nums">${lv ? fmtVal(lv.h) : '—'}</strong></span>
+          </div>
+          <p class="text-[11px] text-slate-400">Coord.: <strong class="text-white tabular-nums">${lv ? formatCoord(lv.r, lv.c) : '—'}</strong> · Padre: <strong class="text-slate-200 tabular-nums">${escapeHtml(parentTxt)}</strong></p>
+          <p class="text-[11px] text-slate-300 leading-relaxed">${buildStepExplanation(racer, lv)}</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-cyan-300">${escapeHtml(meta.structName)}</p>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-800 text-cyan-200 tabular-nums">${orderedOpen.length} en espera</span>
+          </div>
+          <div class="pf-queue-list custom-scroll">${queueRowsHtml}</div>
+          ${orderedOpen.length > previewOpen.length ? `<p class="text-[10px] text-slate-500 text-right">+${orderedOpen.length - previewOpen.length} nodos más en espera</p>` : ''}
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+          <p class="text-[11px] font-black uppercase tracking-wider text-amber-300">Inspección de casilla</p>
+          <div id="insp-hover-card">${buildHoverCardHtml(racer)}</div>
+        </div>
+      </div>
+    `;
+    el.stepInspector.classList.remove('hidden');
+  }
+
+  function advanceRacerToNextNode(racer) {
+    if (!racer.trace || racer.finished) return false;
+    const { trace } = racer;
+    if (racer.eventIdx >= trace.events.length) {
+      return advanceRacerSteps(racer, 1);
+    }
+    let sawVisit = false;
+    while (racer.eventIdx < trace.events.length) {
+      const nextEv = trace.events[racer.eventIdx];
+      if (sawVisit && nextEv.type === 'visit') break;
+      if (nextEv.type === 'visit') sawVisit = true;
+      advanceRacerSteps(racer, 1);
+      if (racer.finished) break;
+    }
+    return !racer.finished;
+  }
+
+  function stepNodeForward() {
     AUDIO.unlock();
     if (!sim.running) {
       resetPathsOnly();
@@ -1451,7 +1814,7 @@
     }
     let anyActive = false;
     sim.racers.forEach((racer) => {
-      if (advanceRacerSteps(racer, 1)) anyActive = true;
+      if (advanceRacerToNextNode(racer)) anyActive = true;
     });
     AUDIO.step(0.5);
     if (!anyActive) {
@@ -1460,6 +1823,77 @@
       updateRunButtonUI();
       renderRaceSummary();
     }
+    renderStepInspector();
+  }
+
+  function replayRacerToNodeStep(racer, targetSteps) {
+    const savedTrace = racer.trace;
+    racer.eventIdx = 0;
+    racer.cellState.fill(0);
+    racer.visitOrder.fill(0);
+    racer.visitedLive = 0;
+    racer.peakFrontier = 0;
+    racer.pathReveal = 0;
+    racer.completedPaths = [];
+    racer.openMap.clear();
+    racer.openSeq = 0;
+    racer.cellMetrics.fill(null);
+    racer.lastVisited = null;
+    racer.nodeStepCount = 0;
+    racer.finished = false;
+    racer.found = false;
+    racer.finishRank = 0;
+    racer.cardEl.classList.remove('racer-winner');
+    racer.badgeEl.className = 'hidden';
+    racer.visitedEl.textContent = '0';
+    racer.stepsEl.textContent = '—';
+    racer.costEl.textContent = '—';
+    racer.statusEl.textContent = targetSteps > 0 ? 'Buscando' : 'Listo';
+    racer.statusEl.className = targetSteps > 0
+      ? 'text-[10px] font-extrabold text-cyan-300 truncate'
+      : 'text-[10px] font-extrabold text-slate-300 truncate';
+    if (racer.timeEl) racer.timeEl.textContent = savedTrace ? formatMs(savedTrace.computeMs) : '—';
+    if (racer.queueEl) racer.queueEl.textContent = '0';
+    if (racer.branchEl) racer.branchEl.textContent = '—';
+    racer.trace = savedTrace;
+
+    for (let s = 0; s < targetSteps && !racer.finished; s += 1) {
+      advanceRacerToNextNode(racer);
+    }
+    drawRacer(racer);
+  }
+
+  function stepNodeBackward() {
+    if (!sim.racers.length || sim.racers.every((r) => !r.trace)) return;
+    if (sim.rafId != null) {
+      cancelAnimationFrame(sim.rafId);
+      sim.rafId = null;
+    }
+    sim.running = true;
+    sim.paused = true;
+    el.raceSummary.classList.add('hidden');
+    sim.racers.forEach((racer) => {
+      if (!racer.trace) return;
+      const target = Math.max(0, racer.nodeStepCount - 1);
+      replayRacerToNodeStep(racer, target);
+    });
+    updateRunButtonUI();
+    AUDIO.click();
+    renderStepInspector();
+  }
+
+  function stepOnce() {
+    stepNodeForward();
+  }
+
+  function toggleInspector() {
+    inspectorOpen = !inspectorOpen;
+    if (inspectorOpen && (!inspectorAlgoId || !sim.racers.some((r) => r.algoId === inspectorAlgoId))) {
+      inspectorAlgoId = sim.racers.length ? sim.racers[0].algoId : null;
+    }
+    sim.racers.forEach((r) => drawRacer(r));
+    renderStepInspector();
+    AUDIO.click();
   }
 
   function pointerToCell(canvas, clientX, clientY, racer) {
@@ -1605,8 +2039,36 @@
       });
 
       cv.addEventListener('pointermove', (e) => {
-        if (!sim.activePointer) return;
-        handleCellInteraction(pointerToCell(cv, e.clientX, e.clientY, racer));
+        const cell = pointerToCell(cv, e.clientX, e.clientY, racer);
+        if (sim.activePointer) {
+          handleCellInteraction(cell);
+          return;
+        }
+        if (inspectorOpen) {
+          const changed = !hoveredCellInfo
+            || hoveredCellInfo.algoId !== racer.algoId
+            || !cell
+            || hoveredCellInfo.r !== cell.r
+            || hoveredCellInfo.c !== cell.c;
+          if (changed) {
+            const prevAlgo = hoveredCellInfo ? hoveredCellInfo.algoId : null;
+            hoveredCellInfo = cell ? { algoId: racer.algoId, r: cell.r, c: cell.c } : null;
+            if (prevAlgo && prevAlgo !== racer.algoId) {
+              const prevRacer = sim.racers.find((r) => r.algoId === prevAlgo);
+              if (prevRacer) drawRacer(prevRacer);
+            }
+            drawRacer(racer);
+            updateInspectorHoverCard();
+          }
+        }
+      });
+
+      cv.addEventListener('pointerleave', () => {
+        if (inspectorOpen && hoveredCellInfo && hoveredCellInfo.algoId === racer.algoId) {
+          hoveredCellInfo = null;
+          drawRacer(racer);
+          updateInspectorHoverCard();
+        }
       });
 
       const endDraw = () => {
@@ -1643,7 +2105,7 @@
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 26px Inter, system-ui, sans-serif';
-    ctx.fillText('Carrera de Algoritmos en Laberintos v1.4 · RDev × Gemini', outerPad, 44);
+    ctx.fillText('Carrera de Algoritmos en Laberintos v1.5 · RDev × Gemini', outerPad, 44);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
     const subGeom = state.geometry === 'hex'
@@ -1688,7 +2150,7 @@
     });
 
     const link = document.createElement('a');
-    link.download = 'carrera-laberintos-v1.4-rdev.png';
+    link.download = 'carrera-laberintos-v1.5-rdev.png';
     link.href = out.toDataURL('image/png');
     link.click();
     AUDIO.click();
@@ -1934,6 +2396,33 @@
   function bindEvents() {
     el.btnRunPause.addEventListener('click', toggleRunPause);
     el.btnStep.addEventListener('click', stepOnce);
+    if (el.btnInspector) el.btnInspector.addEventListener('click', toggleInspector);
+    if (el.stepInspector) {
+      el.stepInspector.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-insp-algo]');
+        if (tab) {
+          inspectorAlgoId = tab.getAttribute('data-insp-algo');
+          renderStepInspector();
+          AUDIO.click();
+          return;
+        }
+        if (e.target.closest('#btn-insp-next')) {
+          stepNodeForward();
+        } else if (e.target.closest('#btn-insp-prev')) {
+          stepNodeBackward();
+        } else if (e.target.closest('#btn-insp-labels')) {
+          inspectorShowF = !inspectorShowF;
+          sim.racers.forEach((r) => drawRacer(r));
+          renderStepInspector();
+          AUDIO.click();
+        } else if (e.target.closest('#btn-insp-close')) {
+          inspectorOpen = false;
+          sim.racers.forEach((r) => drawRacer(r));
+          renderStepInspector();
+          AUDIO.click();
+        }
+      });
+    }
     el.btnClearPath.addEventListener('click', () => {
       resetPathsOnly();
       AUDIO.click();
